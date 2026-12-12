@@ -44,7 +44,7 @@
     "axios": "1.21.1",
     "i18next": "^26.4.2",
     "i18next-browser-languagedetector": "^8.2.1",
-    "material-symbols": "^0.48.3",
+    "material-symbols": "^0.50.0",
     "react": "^19.2.8",
     "react-dom": "^19.3.1",
     "react-hook-form": "7.92.0",
