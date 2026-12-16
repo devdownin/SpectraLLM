@@ -17,7 +17,16 @@ import type {
 
 export interface StartScanPayload {
   label?: string;
-  folders: Array<{ source: 'LOCAL'; path: string; preferredRank?: number | null; label?: string }>;
+  folders: Array<{
+    source: 'LOCAL' | 'SHAREPOINT';
+    path?: string;
+    preferredRank?: number | null;
+    label?: string;
+    connectionId?: string;
+    driveId?: string;
+    itemId?: string;
+    siteUrl?: string;
+  }>;
   excludePatterns?: string[];
   nearCopies?: boolean;
   similarityThreshold?: number;
@@ -26,8 +35,10 @@ export interface StartScanPayload {
 
 export const cleaningApi = {
   getCapabilities: () => api.get<CleaningCapabilities>('/ged/cleaning/capabilities'),
-  listFolders: (params?: { source?: string; parent?: string; q?: string; limit?: number }) =>
+  listFolders: (params?: { source?: string; connectionId?: string; parent?: string; q?: string; limit?: number }) =>
     api.get<CleaningFolderListResult>('/ged/cleaning/folders', { params }),
+  testSharePointConnection: (payload: { connectionId: string; siteUrl?: string }) =>
+    api.post<{ status: string; message: string; siteId?: string | null; driveCount?: number }>('/ged/cleaning/sharepoint/test-connection', payload),
   startScan: (payload: StartScanPayload) => api.post<CleaningScan>('/ged/cleaning/scans', payload),
   listScans: (params?: { page?: number; size?: number }) =>
     api.get<{ content: CleaningScan[]; page: number; size: number; totalElements: number; totalPages: number }>(

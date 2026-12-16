@@ -10,6 +10,7 @@ New here? Start with **[Getting Started](getting-started.en.md)**.
 | **[Getting Started](getting-started.en.md)** | Install step by step, download models, pick a Docker profile. |
 | **[User Manual](user/user-manual.en.md)** ([FR](user/user-manual.fr.md)) | A full walkthrough of the web interface — ingestion, playground, fine-tuning, evaluation. |
 | **[Synchronized data sources (FR)](user/data-sources.fr.md)** | Local folders, S3/MinIO and websites: connector setup, schedules, restart checkpoints and deployment. |
+| **[Cleanup module (« Désherber »)](user/cleaning.en.md)** ([FR](user/cleaning.fr.md)) | Read-only analysis of local folders and SharePoint Online: exact copies, text near-copies, old versions, atomic undo and `archive.xlsx`. |
 | **[How Spectra works](user/documentation-pedagogique.en.md)** ([FR](user/documentation-pedagogique.fr.md)) | The ideas in plain language: embeddings, hybrid search + RRF, the RAG strategies, QLoRA/DPO. |
 
 ## Architecture & configuration
@@ -54,6 +55,9 @@ New here? Start with **[Getting Started](getting-started.en.md)**.
 | **[Fine-tuning UI tracking audit (FR)](process/audit-suivi-finetuning-ui.fr.md)** | What a running training job actually shows the user: progress, loss curve, telemetry stream, failure reporting, controls. |
 | **[Python surface audit (FR)](process/audit-python-java.fr.md)** | Every Python dependency inventoried (docparser, reranker, training scripts, CI), with the findings and the options weighed for each. |
 | **[Java migration plan (FR)](process/plan-migration-java.fr.md)** | The execution plan derived from that audit: batches, order, exit criteria, rollback and open decisions to remove Python from the request path. |
+| **[Cleanup — SharePoint M365 guide (FR)](process/cleaning-lot3-sharepoint-m365-guide.fr.md)** | Entra ID `Sites.Selected` read-only setup, connection tests and live tenant verification checklist. |
+| **[Cleanup — near-copy calibration (FR)](process/cleaning-lot5-calibration.fr.md)** | MinHash LSH threshold calibration (`0.85`), `SAME_TEXT` vs `DIFFERENT_VALUES` precision/recall benchmarks. |
+| **[Cleanup — user test checklists (FR)](process/cleaning-user-test-checklist.fr.md)** | Usability validation checklists for exact copies and [versions/archive (Lot 6)](process/cleaning-lot6-user-checklist.fr.md). |
 
 ## Direction
 

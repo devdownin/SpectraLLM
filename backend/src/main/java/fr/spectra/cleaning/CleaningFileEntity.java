@@ -101,6 +101,27 @@ public class CleaningFileEntity {
     @Column(name = "version_signals_json", columnDefinition = "TEXT")
     private String versionSignalsJson;
 
+    @Column(name = "external_id", length = 512)
+    private String externalId;
+
+    @Column(name = "quick_xor_hash", length = 64)
+    private String quickXorHash;
+
+    @Column(name = "office_content_hash", length = 64)
+    private String officeContentHash;
+
+    @Column(name = "web_url", length = 2048)
+    private String webUrl;
+
+    @Column(length = 255)
+    private String etag;
+
+    @Column(name = "retention_label", length = 255)
+    private String retentionLabel;
+
+    @Column(name = "native_version_count")
+    private Integer nativeVersionCount;
+
     protected CleaningFileEntity() {}
 
     public Long getId() { return id; }
@@ -146,4 +167,18 @@ public class CleaningFileEntity {
     public void setShingleCount(Integer shingleCount) { this.shingleCount = shingleCount; }
     public String getVersionSignalsJson() { return versionSignalsJson; }
     public void setVersionSignalsJson(String versionSignalsJson) { this.versionSignalsJson = versionSignalsJson; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+    public String getQuickXorHash() { return quickXorHash; }
+    public void setQuickXorHash(String quickXorHash) { this.quickXorHash = quickXorHash; }
+    public String getOfficeContentHash() { return officeContentHash; }
+    public void setOfficeContentHash(String officeContentHash) { this.officeContentHash = officeContentHash; }
+    public String getWebUrl() { return webUrl; }
+    public void setWebUrl(String webUrl) { this.webUrl = webUrl; }
+    public String getEtag() { return etag; }
+    public void setEtag(String etag) { this.etag = etag; }
+    public String getRetentionLabel() { return retentionLabel; }
+    public void setRetentionLabel(String retentionLabel) { this.retentionLabel = retentionLabel; }
+    public Integer getNativeVersionCount() { return nativeVersionCount; }
+    public void setNativeVersionCount(Integer nativeVersionCount) { this.nativeVersionCount = nativeVersionCount; }
 }

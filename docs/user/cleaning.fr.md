@@ -1,0 +1,95 @@
+# Module « Désherber » (Cleanup)
+
+La page **Désherber** (`/cleanup`) permet d’analyser des dossiers locaux du serveur et des bibliothèques **SharePoint Online** afin d’identifier les **copies exactes**, les **quasi-copies texte** et les **anciennes versions**, puis de préparer un plan de tri exportable (`CSV`, `XLSX`, `archive.xlsx`).
+
+> 🌍 English version : **[cleaning.en.md](cleaning.en.md)**.
+
+---
+
+## Principes et garanties (V1)
+
+- **100 % lecture seule** : le module ne supprime, ne déplace et ne modifie jamais aucun fichier source ni aucune fiche GED. Toutes les décisions restent des propositions jusqu’à l’export et l’action manuelle de l’utilisateur ou de l’administrateur.
+- **Désactivé par défaut** : activer explicitement `SPECTRA_CLEANING_ENABLED=true`.
+- **Confidentialité stricte** :
+  - Aucun texte brut de document n’est stocké en base de données, dans les journaux ni dans les exports (seules des empreintes SHA-256, QuickXorHash, empreintes de contenu Office et signatures MinHash sont conservées).
+  - Aucun chemin de fichier ni contenu documentaire n’est journalisé au niveau `INFO` dans `fr.spectra.cleaning`.
+  - Les secrets Microsoft Entra ID ne sont jamais stockés en clair dans la configuration : seuls les **noms de variables d’environnement** (`secret-env` / `certificate-env`) sont référencés.
+
+---
+
+## Activation et configuration
+
+### 1. Dossiers locaux du serveur
+
+1. Activer le module (`SPECTRA_CLEANING_ENABLED=true`).
+2. Autoriser les racines locales via `SPECTRA_SOURCES_LOCAL_ROOTS` (même liste que pour les [sources synchronisées](data-sources.fr.md)). Les liens symboliques ne sont pas parcourus.
+3. Déclarer les racines nommées dans `application.yml` (ou un fichier de surcharge) avec leur `display-path` poste utilisateur afin que les chemins exportés dans Excel soient directement exploitables :
+
+```yaml
+spectra:
+  cleaning:
+    enabled: true
+    roots:
+      - path: /app/sources/commun
+        label: Partage Commun
+        display-path: \\serveur-fichiers\commun
+```
+
+Si `display-path` est absent, un avertissement est journalisé au démarrage et affiché dans l’interface avant export.
+
+### 2. SharePoint Online (Microsoft Graph, lecture seule)
+
+L’accès à SharePoint Online utilise le flux **OAuth2 client-credentials** sur une application Entra ID limitée aux sites choisis (`Sites.Selected` en lecture seule — voir le [guide M365 détaillé](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)) :
+
+```yaml
+spectra:
+  cleaning:
+    sharepoint:
+      enabled: true
+      concurrency: 2
+      connections:
+        - id: m365-prod
+          label: SharePoint Direction
+          tenant-id: "00000000-0000-0000-0000-000000000000"
+          client-id: "11111111-1111-1111-1111-111111111111"
+          secret-env: SPECTRA_SP_PROD_SECRET
+          sites:
+            - url: https://contoso.sharepoint.com/sites/Direction
+              label: Direction
+```
+
+---
+
+## Parcours utilisateur (`/cleanup`)
+
+L’interface suit un parcours guidé en 4 étapes :
+
+1. **Choisir les dossiers** : sélectionner un ou plusieurs dossiers locaux autorisés et/ou bibliothèques SharePoint Online (jusqu’à 20 dossiers et 200 000 fichiers par défaut). Un bouton **Tester la connexion** vérifie l’accès Entra ID / Microsoft Graph avant de lancer l’analyse.
+2. **Analyser** : suivre l’avancement en temps réel dans le **Centre de tâches** (SSE). Les fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), les raccourcis SharePoint (`remoteItem`) et les carnets OneNote sont ignorés et comptabilisés.
+3. **Passer en revue** :
+   - **Copies exactes** : détectées par empreinte binaire (`SHA-256` local, `QuickXorHash` SharePoint, comparaison croisée local ↔ SharePoint) ainsi que par empreinte de contenu Office (`SAME_OFFICE_CONTENT` pour DOCX/XLSX/PPTX dont seules les métadonnées diffèrent).
+   - **Quasi-copies texte** : extraction texte bornée en taille et en temps, normalisation, indexation **MinHash LSH** (`seuil = 0,85` par défaut), distinction entre `SAME_TEXT` (même texte dans un autre format) et `DIFFERENT_VALUES` (formulaires/factures à montants ou dates divergents, protégés).
+   - **Anciennes versions** : regroupement en familles (nomenclature de version, dates, références `supersedes`, similarité texte) et classement `VERSION_LATEST` / `VERSION_OLDER`.
+   - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement un lot (`Undo` par `batchId`).
+4. **Exporter** :
+   - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes.
+   - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : synthèse des gains par source, onglets détaillés, liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
+
+---
+
+## Garde-fous métier
+
+- **Dernier fichier protégé** : il est impossible de marquer tous les fichiers d’un même groupe comme candidats à la suppression.
+- **Dossiers OneDrive / SharePoint synchronisés** : lorsqu’un dossier local synchronisé avec un site SharePoint analysé est détecté, le statut `REMOVE_CANDIDATE` est bloqué pour éviter toute suppression en cascade.
+- **Étiquettes de rétention M365** : un fichier SharePoint portant une étiquette de rétention active ne peut pas être marqué `REMOVE_CANDIDATE`.
+- **Révocation d’accès en cours d’analyse** : un retour `403` Microsoft Graph en cours de scan bascule proprement le dossier concerné en erreur sans perdre les résultats déjà collectés (`PARTIAL`).
+
+---
+
+## Guides opérationnels associés
+
+- [Guide de configuration et test tenant M365 / SharePoint](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)
+- [Calibration des seuils de quasi-copies texte (Lot 5)](../process/cleaning-lot5-calibration.fr.md)
+- [Checklist de tests utilisateurs — copies exactes](../process/cleaning-user-test-checklist.fr.md)
+- [Checklist de tests utilisateurs — versions et archive (Lot 6)](../process/cleaning-lot6-user-checklist.fr.md)
+- [Référence des variables d’environnement](../configuration.en.md#cleanup-module-désherber)

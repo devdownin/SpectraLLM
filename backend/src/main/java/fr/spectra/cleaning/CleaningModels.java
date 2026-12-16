@@ -7,7 +7,7 @@ public final class CleaningModels {
 
     private CleaningModels() {}
 
-    public static final String ALGORITHM_VERSION = "1.2.0";
+    public static final String ALGORITHM_VERSION = "1.3.0";
 
     public enum ScanStatus {
         PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, CANCELLED, INTERRUPTED

@@ -374,4 +374,75 @@ describe('Cleanup page (Lot 2)', () => {
     const downloadLink = await screen.findByRole('link', { name: /Télécharger le fichier Excel|Download Excel file/i });
     expect(downloadLink).toHaveAttribute('href', '/api/ged/cleaning/scans/scan-l6/archive.xlsx');
   });
+
+  it('renders Lot 3 SharePoint source breakdown, synced OneDrive warning, retention badge and Open in SharePoint link', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null,
+        roots: [{ id: 'r1', label: 'Serveur', displayPath: '\\\\srv\\a', hasDisplayPath: true, available: true }],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000, similarityThreshold: 0.85 },
+        sources: {
+          local: { enabled: true, available: true },
+          sharepoint: { enabled: true, configured: true, connections: [{ id: 'm365', label: 'SP Entreprise', sites: [{ url: 'https://contoso.sharepoint.com/sites/qualite', label: 'Qualité' }] }] },
+        },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-l3', label: 'Mix SharePoint', status: 'COMPLETED', phase: null,
+        filesSeen: 4, filesFailed: 0, bytesSeen: 8000, phaseDone: 4, phaseTotal: 4,
+        algorithmVersion: '1.3.0', error: null, createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
+        folders: [
+          { id: 1, sourceType: 'LOCAL', label: 'OneDrive Local', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 2, bytesSeen: 4000 },
+          { id: 2, sourceType: 'SHAREPOINT', label: 'SP Qualité', position: 1, preferredRank: null, status: 'COMPLETED', error: null, filesSeen: 2, bytesSeen: 4000 },
+        ],
+        summary: {
+          totalFiles: 4, totalBytes: 8000, hashedFiles: 4, exactGroups: 0, exactCopiesRemovable: 0,
+          reclaimableBytes: 1024, reclaimableBytesLocal: 0, reclaimableBytesSharePoint: 1024,
+          acrossFolderGroups: 0, hardLinkFiles: 0,
+          archiveCount: 1, archiveBytes: 1024,
+          issueCounts: {}, folders: [], folderOverlaps: [],
+          duplicateMountWarnings: [{ folderAId: 1, folderALabel: 'OneDrive Local', folderBId: 2, folderBLabel: 'SP Qualité', overlapRatio: 1.0, syncedSharePoint: true }],
+          absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 120, algorithmVersion: '1.3.0',
+        },
+      },
+    });
+    mockListArchive.mockResolvedValue({
+      data: {
+        totalCount: 1, totalBytes: 1024, displayedCount: 1, pendingFamiliesCount: 0, nextCursor: null,
+        items: [{
+          origin: 'MANUAL',
+          familyId: null,
+          currentVersionName: null,
+          currentVersionDisplayPath: null,
+          gedActive: false,
+          file: {
+            id: 300, folderId: 2, folderLabel: 'SP Qualité', sourceType: 'SHAREPOINT',
+            relativePath: 'Contrat_Retenu.bin', displayPath: 'https://contoso.sharepoint.com/sites/qualite/Contrat_Retenu.bin',
+            webUrl: 'https://contoso.sharepoint.com/sites/qualite/Contrat_Retenu.bin',
+            retentionLabel: 'Conservation 10 ans',
+            sizeBytes: 1024, modifiedAt: '2026-02-01T10:00:00Z', extension: 'bin',
+            sha256: 'sha-sp-1', issue: null, suggestion: 'TO_ARCHIVE', reason: 'USER_ARCHIVE',
+            referenceFileId: null, choiceSource: 'USER', gedKnown: false, gedLifecycle: null,
+            groupSize: 0, reclaimableBytes: 0,
+          },
+        }],
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-l3&view=archive']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/copie synchronisée|synced copy/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Conservation 10 ans/i)).toBeInTheDocument();
+    const openSp = await screen.findByRole('link', { name: /Ouvrir dans SharePoint|Open in SharePoint/i });
+    expect(openSp).toHaveAttribute('href', 'https://contoso.sharepoint.com/sites/qualite/Contrat_Retenu.bin');
+  });
 });

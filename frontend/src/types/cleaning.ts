@@ -20,7 +20,11 @@ export interface CleaningCapabilities {
   };
   sources: {
     local: { enabled: boolean; available: boolean };
-    sharepoint: { enabled: boolean; configured: boolean };
+    sharepoint: {
+      enabled: boolean;
+      configured: boolean;
+      connections?: Array<{ id: string; label: string; sites: Array<{ url: string; label: string }> }>;
+    };
   };
 }
 
@@ -67,6 +71,7 @@ export interface CleaningDuplicateMountWarning {
   folderBId: number;
   folderBLabel: string;
   overlapRatio: number;
+  syncedSharePoint?: boolean;
 }
 
 export interface CleaningScanSummary {
@@ -76,10 +81,13 @@ export interface CleaningScanSummary {
   exactGroups: number;
   exactCopiesRemovable: number;
   reclaimableBytes: number;
+  reclaimableBytesLocal?: number;
+  reclaimableBytesSharePoint?: number;
   acrossFolderGroups: number;
   hardLinkFiles: number;
   textComparedFiles?: number;
   sameTextGroups?: number;
+  sameOfficeContentGroups?: number;
   nearCopyGroups?: number;
   differentValuesAlerts?: number;
   reviewCount?: number;
@@ -91,6 +99,9 @@ export interface CleaningScanSummary {
   archiveCount?: number;
   archiveBytes?: number;
   oldVersionsInGed?: number;
+  sharePointSkippedShortcuts?: number;
+  sharePointSkippedOneNote?: number;
+  sharePointBytesDownloaded?: number;
   issueCounts: Record<string, number>;
   folders: CleaningFolderSummary[];
   folderOverlaps: CleaningFolderOverlap[];
@@ -153,6 +164,10 @@ export interface CleaningFileItem {
   gedLifecycle: string | null;
   groupSize: number;
   reclaimableBytes: number;
+  externalId?: string | null;
+  webUrl?: string | null;
+  retentionLabel?: string | null;
+  nativeVersionCount?: number | null;
 }
 
 export interface CleaningExactGroup {

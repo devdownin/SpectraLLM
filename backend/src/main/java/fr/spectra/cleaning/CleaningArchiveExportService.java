@@ -1,5 +1,6 @@
 package fr.spectra.cleaning;
 
+import org.apache.poi.common.usermodel.HyperlinkType;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
@@ -33,6 +34,7 @@ public class CleaningArchiveExportService {
 
     private static final int BATCH_SIZE = 1_000;
     private static final int MAX_ROWS_PER_SHEET = 1_048_575;
+    private static final int MAX_HYPERLINKS_PER_SHEET = 65_530;
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter HUMAN_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
 
@@ -108,6 +110,7 @@ public class CleaningArchiveExportService {
             int sheetIndex = 1;
             Sheet currentSheet = createArchiveSheet(wb, "À archiver", headerStyle);
             int rowInSheet = 1;
+            int hyperlinksInSheet = 0;
             long globalRowNum = 0L;
             long totalBytes = 0L;
             long modifiedOrMissingCount = 0L;
@@ -139,6 +142,7 @@ public class CleaningArchiveExportService {
                         sheetIndex++;
                         currentSheet = createArchiveSheet(wb, "À archiver (" + sheetIndex + ")", headerStyle);
                         rowInSheet = 1;
+                        hyperlinksInSheet = 0;
                     }
 
                     globalRowNum++;
@@ -151,8 +155,11 @@ public class CleaningArchiveExportService {
                     CleaningVersionService.CurrentVersionInfo cur = curByFile.get(item.id());
                     boolean gedActive = item.gedKnown() && (item.gedLifecycle() == null || !"ARCHIVED".equalsIgnoreCase(item.gedLifecycle()));
 
-                    // Live pre-export check (§4.15.8): verify existence, size and mtime before producing file
-                    String verifyNote = checkFileLiveStatus(raw.realPath(), item.sizeBytes(), item.modifiedAt());
+                    // Live pre-export check (§4.15.8) + SharePoint retention label (§4.16.6)
+                    String verifyNote = "SHAREPOINT".equalsIgnoreCase(item.sourceType())
+                            ? (item.retentionLabel() != null && !item.retentionLabel().isBlank()
+                                ? "Étiquette de rétention : " + item.retentionLabel() : "")
+                            : checkFileLiveStatus(raw.realPath(), item.sizeBytes(), item.modifiedAt());
                     if (!verifyNote.isEmpty()) modifiedOrMissingCount++;
 
                     Row row = currentSheet.createRow(rowInSheet++);
@@ -163,7 +170,20 @@ public class CleaningArchiveExportService {
                     setString(row, 2, item.displayPath());
                     setString(row, 3, parentFolder);
                     setString(row, 4, sourceLabel);
-                    setString(row, 5, ""); // Hyperlink reserved for SharePoint web_url (Lot 3)
+                    if (item.webUrl() != null && !item.webUrl().isBlank()) {
+                        Cell linkCell = row.createCell(5, CellType.STRING);
+                        if (hyperlinksInSheet < MAX_HYPERLINKS_PER_SHEET) {
+                            linkCell.setCellValue("Ouvrir");
+                            Hyperlink link = wb.getCreationHelper().createHyperlink(HyperlinkType.URL);
+                            link.setAddress(item.webUrl());
+                            linkCell.setHyperlink(link);
+                            hyperlinksInSheet++;
+                        } else {
+                            linkCell.setCellValue(item.webUrl());
+                        }
+                    } else {
+                        setString(row, 5, "");
+                    }
 
                     Cell mbCell = row.createCell(6, CellType.NUMERIC);
                     mbCell.setCellValue(item.sizeBytes() / (1024.0 * 1024.0));

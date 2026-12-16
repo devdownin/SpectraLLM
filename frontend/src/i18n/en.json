@@ -1734,6 +1734,16 @@
     "archiveRemovedToast": "Document removed from archive list (family unchanged)",
     "archiveAdd": "To archive",
     "archiveAddedToast": "Document added to archive list",
-    "archiveBackToTabs": "Back to tabs"
+    "archiveBackToTabs": "Back to tabs",
+    "sourceLocal": "Server folders",
+    "sourceSharePoint": "SharePoint",
+    "sharePointNotConfigured": "SharePoint is not configured on this server. You can analyze server folders normally; see the documentation to connect SharePoint Online (read-only, Sites.Selected).",
+    "sharePointReadOnlyLimit": "The application reads SharePoint using its own read-only credentials (Sites.Selected): granted site names are visible to all SpectraLLM users.",
+    "openInSharePoint": "Open in SharePoint",
+    "reclaimableBySource": "Server: {{local}} · SharePoint: {{sp}}",
+    "syncedSharePointBanner": "“{{a}}” appears to be the synced copy of “{{b}}”: no extra copies are proposed for removal between them.",
+    "retentionLabelBadge": "Retention label: {{label}}",
+    "motifSameOfficeContent": "Same Office content, saved differently",
+    "sharePointNativeVersions": "SharePoint keeps {{count}} native version(s) of this file"
   }
 }

@@ -716,6 +716,28 @@ const Cleanup: FC = () => {
             </div>
           </div>
 
+          {/* SharePoint source section in launch form (L3-7 — §4.12.5) */}
+          <div className="p-3 bg-surface-container-lowest border border-outline-variant/20 space-y-1.5 text-xs">
+            <p className="font-bold uppercase tracking-widest text-on-surface-variant">{t('cleanup.sourceSharePoint')}</p>
+            {capabilities?.sources?.sharepoint?.configured ? (
+              <div className="space-y-1">
+                <p className="text-on-surface-variant">{t('cleanup.sharePointReadOnlyLimit')}</p>
+                <ul className="space-y-1">
+                  {(capabilities.sources.sharepoint.connections ?? []).map(conn => (
+                    <li key={conn.id} className="text-on-surface">
+                      <strong>{conn.label}</strong> ({conn.sites.map(s => s.label).join(', ')})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-on-surface-variant">
+                {t('cleanup.sharePointNotConfigured')}{' '}
+                <Link to="/documentation" className="underline text-primary">{t('nav.documentation')}</Link>
+              </p>
+            )}
+          </div>
+
           {/* Preferred folders ordering */}
           {selectedFolders.length > 1 && (
             <div className="space-y-2">
@@ -997,6 +1019,15 @@ const Cleanup: FC = () => {
                   <p className="text-sm text-on-surface-variant">
                     {t('cleanup.reclaimableSub', { count: currentScan.summary?.exactCopiesRemovable ?? 0 })}
                   </p>
+                  {((currentScan.summary?.reclaimableBytesSharePoint ?? 0) > 0
+                    || (currentScan.folders?.some(f => f.sourceType === 'SHAREPOINT') ?? false)) && (
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      {t('cleanup.reclaimableBySource', {
+                        local: formatBytes(currentScan.summary?.reclaimableBytesLocal ?? 0, i18n.language),
+                        sp: formatBytes(currentScan.summary?.reclaimableBytesSharePoint ?? 0, i18n.language),
+                      })}
+                    </p>
+                  )}
                   {(currentScan.summary?.archiveCount ?? 0) > 0 && (
                     <p className="text-xs text-secondary mt-1">
                       {t('cleanup.archiveVolumeSub', { size: formatBytes(currentScan.summary?.archiveBytes ?? 0, i18n.language) })}
@@ -1017,7 +1048,9 @@ const Cleanup: FC = () => {
                 )}
                 {(currentScan.summary?.duplicateMountWarnings ?? []).map((w, idx) => (
                   <div key={idx} className="p-3 bg-warning/10 border-l-2 border-warning text-xs">
-                    {t('cleanup.status.duplicateMountBanner', { a: w.folderALabel, b: w.folderBLabel })}
+                    {w.syncedSharePoint
+                      ? t('cleanup.syncedSharePointBanner', { a: w.folderALabel, b: w.folderBLabel })
+                      : t('cleanup.status.duplicateMountBanner', { a: w.folderALabel, b: w.folderBLabel })}
                   </div>
                 ))}
               </div>
@@ -1126,6 +1159,11 @@ const Cleanup: FC = () => {
                               {item.gedActive && (
                                 <Badge tone="warning">{t('cleanup.versionsGedUsed')}</Badge>
                               )}
+                              {item.file.retentionLabel && (
+                                <Badge tone="warning">
+                                  {t('cleanup.retentionLabelBadge', { label: item.file.retentionLabel })}
+                                </Badge>
+                              )}
                             </div>
                             <p className="font-mono text-[11px] break-all text-on-surface-variant">{item.file.displayPath}</p>
                             {item.currentVersionName && (
@@ -1138,16 +1176,27 @@ const Cleanup: FC = () => {
                             <span className="font-mono text-on-surface-variant">
                               {formatBytes(item.file.sizeBytes, i18n.language)}
                             </span>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                void navigator.clipboard?.writeText(item.file.displayPath);
-                                toast.success(t('cleanup.pathCopied'));
-                              }}
-                            >
-                              {t('cleanup.copyPath')}
-                            </Button>
+                            {item.file.webUrl ? (
+                              <a
+                                href={item.file.webUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 border border-outline-variant/30 text-xs text-primary hover:underline"
+                              >
+                                {t('cleanup.openInSharePoint')}
+                              </a>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(item.file.displayPath);
+                                  toast.success(t('cleanup.pathCopied'));
+                                }}
+                              >
+                                {t('cleanup.copyPath')}
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="outline"
@@ -1265,6 +1314,7 @@ const Cleanup: FC = () => {
                   >
                     <option value="REVIEW">{t('cleanup.motifAll')}</option>
                     <option value="SAME_TEXT">{t('cleanup.motifSameText')}</option>
+                    <option value="SAME_OFFICE_CONTENT">{t('cleanup.motifSameOfficeContent')}</option>
                     <option value="NEAR_COPY">{t('cleanup.motifNearCopy')}</option>
                     <option value="HARD_LINK">{t('cleanup.motifHardLink')}</option>
                     <option value="EMPTY">{t('cleanup.motifEmpty')}</option>
@@ -1670,6 +1720,11 @@ const Cleanup: FC = () => {
                                   )}
                                 </div>
                                 {m.evidence && <p className="text-[11px] text-on-surface-variant">{m.evidence}</p>}
+                                {m.file.nativeVersionCount != null && m.file.nativeVersionCount > 0 && (
+                                  <p className="text-[11px] text-on-surface-variant">
+                                    {t('cleanup.sharePointNativeVersions', { count: m.file.nativeVersionCount })}
+                                  </p>
+                                )}
                                 {m.role === 'OLD' && m.gedActive && (
                                   <p className="text-[11px] text-warning flex items-center gap-2 flex-wrap">
                                     <span>⚠ {t('cleanup.versionsGedUsed')}</span>
@@ -1997,16 +2052,30 @@ const Cleanup: FC = () => {
             <div className="space-y-4 text-xs">
               <div className="p-3 bg-surface-container-lowest border border-outline-variant/20 space-y-2">
                 <p className="font-mono break-all">{detailFile.displayPath}</p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(detailFile.displayPath);
-                    toast.success(t('cleanup.pathCopied'));
-                  }}
-                >
-                  {t('cleanup.copyPath')}
-                </Button>
+                {detailFile.retentionLabel && (
+                  <p className="text-warning">{t('cleanup.retentionLabelBadge', { label: detailFile.retentionLabel })}</p>
+                )}
+                {detailFile.webUrl ? (
+                  <a
+                    href={detailFile.webUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block px-3 py-1.5 border border-outline-variant/30 text-xs text-primary hover:underline"
+                  >
+                    {t('cleanup.openInSharePoint')}
+                  </a>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(detailFile.displayPath);
+                      toast.success(t('cleanup.pathCopied'));
+                    }}
+                  >
+                    {t('cleanup.copyPath')}
+                  </Button>
+                )}
               </div>
               {detailFile.reason && (
                 <p>{t(`cleanup.reason.${detailFile.reason}`, { defaultValue: detailFile.reason })}</p>

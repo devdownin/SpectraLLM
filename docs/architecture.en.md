@@ -70,6 +70,7 @@ The core of Spectra. A Spring Boot 4.1 application running on Java 25 with **vir
 - Fine-tuning orchestration
 - Model registry management
 - Hardware profiling and llama-server auto-configuration
+- Optional read-only **Cleanup (« Désherber »)** module (`fr.spectra.cleaning`): local server folders & SharePoint Online (Microsoft Graph `delta`), SHA-256 / QuickXorHash / Office content hashing, MinHash LSH text near-copies, version-family classification, atomic batch corrections/undo, and streaming `archive.xlsx` export
 - REST API + SSE streaming
 
 **Configuration:**

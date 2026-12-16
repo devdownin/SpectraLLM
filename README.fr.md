@@ -73,6 +73,7 @@ Quatre étapes, un flux continu — le tout piloté par une interface web guidé
 - **🔍 Questions** — Recherche hybride (mots-clés + vecteurs) avec re-ranking et **sources citées**. Six stratégies de récupération choisies adaptativement par question — jusqu'à une boucle agentique ReAct pour le raisonnement multi-étapes. **Voyez exactement comment chaque réponse a été construite** : étapes du pipeline en direct, timeline mesurée côté serveur, interrupteurs par module et comparaison A/B d'un module en un clic.
 - **🎓 Fine-tuning** — Spectra construit un dataset d'entraînement à partir de votre corpus, puis grave le savoir dans les poids du modèle (QLoRA/DPO, CPU ou GPU). Les réponses approuvées alimentent une boucle d'apprentissage continu.
 - **📦 Déploiement** — En sortie, un fichier GGUF unique, exécutable partout (llama.cpp, Ollama, LM Studio…). Évaluation intégrée, comparaison A/B et benchmarks d'ablation prouvent le gain à chaque étape.
+- **🧹 Désherber (Cleanup)** — Module optionnel 100 % lecture seule (`/cleanup`) analysant les dossiers locaux du serveur et **SharePoint Online** pour repérer copies exactes, quasi-copies texte (MinHash LSH) et anciennes versions, avec révision sécurisée, annulation atomique et export streaming `archive.xlsx`. Voir le [guide Désherber](docs/user/cleaning.fr.md) ([EN](docs/user/cleaning.en.md)).
 
 | | |
 |:---:|:---:|
@@ -93,6 +94,7 @@ Tout est accessible depuis l'**[index de la documentation](docs/README.md)**, ou
 | **[Architecture & Services](docs/architecture.en.md)** | Chaque service en détail : internals RAG, ingestion, évaluation, stack technique |
 | **[Configuration](docs/configuration.en.md)** | Toutes les variables d'environnement, endpoints de santé, métriques Prometheus |
 | **[Manuel utilisateur](docs/user/user-manual.fr.md)** ([EN](docs/user/user-manual.en.md)) | Parcours complet de l'interface web |
+| **[Module « Désherber »](docs/user/cleaning.fr.md)** ([EN](docs/user/cleaning.en.md)) | Analyse lecture seule : doublons, quasi-copies, anciennes versions et SharePoint Online |
 | **[Référence technique](docs/tech/technical-doc.fr.md)** | Détail au niveau implémentation |
 | **[Comment marche Spectra](docs/user/documentation-pedagogique.fr.md)** ([EN](docs/user/documentation-pedagogique.en.md)) | Les idées en clair : embeddings, BM25 + RRF, les stratégies RAG, DPO/QLoRA |
 | **[Guide llama.cpp](docs/tech/llama-cpp.fr.md)** | Détails et réglages du moteur d'inférence |

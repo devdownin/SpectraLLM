@@ -17,8 +17,16 @@ public final class CleaningDtos {
             String source,
             String path,
             Integer preferredRank,
-            String label
-    ) {}
+            String label,
+            String connectionId,
+            String driveId,
+            String itemId,
+            String siteUrl
+    ) {
+        public FolderRequest(String source, String path, Integer preferredRank, String label) {
+            this(source, path, preferredRank, label, null, null, null, null);
+        }
+    }
 
     public record ScanRequest(
             String label,
@@ -44,8 +52,13 @@ public final class CleaningDtos {
             String folderALabel,
             long folderBId,
             String folderBLabel,
-            double overlapRatio
-    ) {}
+            double overlapRatio,
+            boolean syncedSharePoint
+    ) {
+        public DuplicateMountWarning(long folderAId, String folderALabel, long folderBId, String folderBLabel, double overlapRatio) {
+            this(folderAId, folderALabel, folderBId, folderBLabel, overlapRatio, false);
+        }
+    }
 
     public record FolderSummary(
             long id,
@@ -69,10 +82,13 @@ public final class CleaningDtos {
             long exactGroups,
             long exactCopiesRemovable,
             long reclaimableBytes,
+            long reclaimableBytesLocal,
+            long reclaimableBytesSharePoint,
             long acrossFolderGroups,
             long hardLinkFiles,
             long textComparedFiles,
             long sameTextGroups,
+            long sameOfficeContentGroups,
             long nearCopyGroups,
             long differentValuesAlerts,
             long reviewCount,
@@ -84,6 +100,9 @@ public final class CleaningDtos {
             long archiveCount,
             long archiveBytes,
             long oldVersionsInGed,
+            long sharePointSkippedShortcuts,
+            long sharePointSkippedOneNote,
+            long sharePointBytesDownloaded,
             Map<String, Long> issueCounts,
             List<FolderSummary> folders,
             List<FolderOverlap> folderOverlaps,
@@ -114,8 +133,21 @@ public final class CleaningDtos {
             boolean gedKnown,
             String gedLifecycle,
             int groupSize,
-            long reclaimableBytes
-    ) {}
+            long reclaimableBytes,
+            String externalId,
+            String webUrl,
+            String retentionLabel,
+            Integer nativeVersionCount
+    ) {
+        public FileItem(long id, long folderId, String folderLabel, String sourceType, String relativePath,
+                        String displayPath, long sizeBytes, Instant modifiedAt, String extension, String sha256,
+                        String issue, String suggestion, String reason, Long referenceFileId, String choiceSource,
+                        boolean gedKnown, String gedLifecycle, int groupSize, long reclaimableBytes) {
+            this(id, folderId, folderLabel, sourceType, relativePath, displayPath, sizeBytes, modifiedAt,
+                    extension, sha256, issue, suggestion, reason, referenceFileId, choiceSource,
+                    gedKnown, gedLifecycle, groupSize, reclaimableBytes, null, null, null, null);
+        }
+    }
 
     public record ExactGroupItem(
             String sha256,

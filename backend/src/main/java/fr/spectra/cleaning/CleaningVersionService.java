@@ -53,6 +53,7 @@ public class CleaningVersionService {
     private final CleaningVersionFamilyRepository familyRepo;
     private final CleaningVersionMemberRepository memberRepo;
     private final CleaningQueryService queryService;
+    private final SharePointCleaningSource sharePointSource;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -62,6 +63,7 @@ public class CleaningVersionService {
                                   CleaningVersionFamilyRepository familyRepo,
                                   CleaningVersionMemberRepository memberRepo,
                                   CleaningQueryService queryService,
+                                  SharePointCleaningSource sharePointSource,
                                   JdbcTemplate jdbcTemplate,
                                   PlatformTransactionManager txManager) {
         this.properties = properties;
@@ -69,6 +71,7 @@ public class CleaningVersionService {
         this.familyRepo = familyRepo;
         this.memberRepo = memberRepo;
         this.queryService = queryService;
+        this.sharePointSource = sharePointSource;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -355,6 +358,29 @@ public class CleaningVersionService {
 
         // 6. Deduplicate NEAR_COPY relations for pairs already shown in a version family (§4.15.6)
         if (!familyFileIds.isEmpty()) {
+            // 6a. Fetch native SharePoint version counts ONLY for SharePoint members of version families (§4.16.5)
+            Map<Long, CleaningScanFolderEntity> folderById = queryService.loadFolderMap(scanId);
+            Long[] famIdsArr = familyFileIds.toArray(Long[]::new);
+            List<Object[]> nativeUpdates = new ArrayList<>();
+            jdbcTemplate.query("""
+                    SELECT id, folder_id, external_id FROM cleaning_files
+                    WHERE scan_id = ? AND id = ANY(?) AND external_id IS NOT NULL
+                    """, rs -> {
+                long fid = rs.getLong(1);
+                CleaningScanFolderEntity folder = folderById.get(rs.getLong(2));
+                String extId = rs.getString(3);
+                if (folder != null && folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT && extId.contains(":")) {
+                    int sep = extId.indexOf(':');
+                    Integer count = sharePointSource.fetchNativeVersionCount(
+                            folder.getConnectionId(), extId.substring(0, sep), extId.substring(sep + 1));
+                    if (count != null) nativeUpdates.add(new Object[]{count, fid});
+                }
+            }, scanId, (Object) famIdsArr);
+            if (!nativeUpdates.isEmpty()) {
+                txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                        "UPDATE cleaning_files SET native_version_count = ? WHERE id = ?", nativeUpdates));
+            }
+
             txTemplate.executeWithoutResult(st -> jdbcTemplate.update("""
                     DELETE FROM cleaning_relations r
                     WHERE r.scan_id = ?
@@ -909,12 +935,14 @@ public class CleaningVersionService {
             CleaningDtos.ScanSummary updated = new CleaningDtos.ScanSummary(
                     prev.totalFiles(), prev.totalBytes(), prev.hashedFiles(),
                     prev.exactGroups(), prev.exactCopiesRemovable(), prev.reclaimableBytes(),
+                    prev.reclaimableBytesLocal(), prev.reclaimableBytesSharePoint(),
                     prev.acrossFolderGroups(), prev.hardLinkFiles(),
-                    prev.textComparedFiles(), prev.sameTextGroups(), prev.nearCopyGroups(),
+                    prev.textComparedFiles(), prev.sameTextGroups(), prev.sameOfficeContentGroups(), prev.nearCopyGroups(),
                     prev.differentValuesAlerts(), prev.reviewCount(),
                     prev.versionFamiliesTotal(), prev.versionFamiliesEstablished(),
                     prev.versionFamiliesProbable(), prev.versionFamiliesUnknown(),
                     pendingVal, archiveCount, archiveBytes, prev.oldVersionsInGed(),
+                    prev.sharePointSkippedShortcuts(), prev.sharePointSkippedOneNote(), prev.sharePointBytesDownloaded(),
                     prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
                     prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
                     prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());

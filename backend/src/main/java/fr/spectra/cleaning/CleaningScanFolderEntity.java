@@ -44,6 +44,18 @@ public class CleaningScanFolderEntity {
     @Column(name = "bytes_seen", nullable = false)
     private long bytesSeen;
 
+    @Column(name = "connection_id", length = 128)
+    private String connectionId;
+
+    @Column(name = "drive_id", length = 255)
+    private String driveId;
+
+    @Column(name = "item_id", length = 255)
+    private String itemId;
+
+    @Column(name = "delta_token", columnDefinition = "TEXT")
+    private String deltaToken;
+
     protected CleaningScanFolderEntity() {}
 
     public CleaningScanFolderEntity(String scanId, CleaningModels.SourceType sourceType,
@@ -73,4 +85,12 @@ public class CleaningScanFolderEntity {
     public void setFilesSeen(long filesSeen) { this.filesSeen = filesSeen; }
     public long getBytesSeen() { return bytesSeen; }
     public void setBytesSeen(long bytesSeen) { this.bytesSeen = bytesSeen; }
+    public String getConnectionId() { return connectionId; }
+    public void setConnectionId(String connectionId) { this.connectionId = connectionId; }
+    public String getDriveId() { return driveId; }
+    public void setDriveId(String driveId) { this.driveId = driveId; }
+    public String getItemId() { return itemId; }
+    public void setItemId(String itemId) { this.itemId = itemId; }
+    public String getDeltaToken() { return deltaToken; }
+    public void setDeltaToken(String deltaToken) { this.deltaToken = deltaToken; }
 }

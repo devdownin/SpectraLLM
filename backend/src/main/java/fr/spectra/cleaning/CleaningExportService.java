@@ -212,9 +212,11 @@ public class CleaningExportService {
             headerStyle.setFont(headerFont);
 
             String[] headers = {
-                    "Dossier", "Emplacement exact", "Chemin relatif", "Taille (octets)", "Modifié le (UTC)",
+                    "Dossier", "Source", "Emplacement exact", "Chemin relatif", "Lien web", "ID externe",
+                    "Taille (octets)", "Modifié le (UTC)",
                     "SHA-256", "Problème", "Suggestion", "Raison", "Origine du choix",
-                    "Type de relation", "Score estimé", "Alerte valeurs", "Dans SpectraLLM", "Statut GED"
+                    "Type de relation", "Score estimé", "Alerte valeurs", "Étiquette de rétention",
+                    "Dans SpectraLLM", "Statut GED"
             };
             Row hRow = planSheet.createRow(0);
             for (int c = 0; c < headers.length; c++) {
@@ -227,21 +229,25 @@ public class CleaningExportService {
             streamRowsWithRelations(scan.getId(), scope, folderById, (item, rel) -> {
                 Row row = planSheet.createRow((int) rowIdx[0]++);
                 setString(row, 0, item.folderLabel());
-                setString(row, 1, item.displayPath());
-                setString(row, 2, item.relativePath());
-                Cell sizeCell = row.createCell(3, CellType.NUMERIC);
+                setString(row, 1, "SHAREPOINT".equalsIgnoreCase(item.sourceType()) ? "SharePoint" : "Serveur");
+                setString(row, 2, item.displayPath());
+                setString(row, 3, item.relativePath());
+                setString(row, 4, item.webUrl() != null ? item.webUrl() : "");
+                setString(row, 5, item.externalId() != null ? item.externalId() : "");
+                Cell sizeCell = row.createCell(6, CellType.NUMERIC);
                 sizeCell.setCellValue((double) item.sizeBytes());
-                setString(row, 4, item.modifiedAt() != null ? ISO_DATE.format(item.modifiedAt()) : "");
-                setString(row, 5, item.sha256() != null ? item.sha256() : "");
-                setString(row, 6, item.issue() != null ? item.issue() : "");
-                setString(row, 7, item.suggestion() != null ? item.suggestion() : "");
-                setString(row, 8, item.reason() != null ? item.reason() : "");
-                setString(row, 9, item.choiceSource() != null ? item.choiceSource() : "");
-                setString(row, 10, rel != null ? rel.relationType() : "");
-                setString(row, 11, rel != null ? String.format(Locale.ROOT, "%.0f%%", rel.score() * 100.0) : "");
-                setString(row, 12, rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "");
-                setString(row, 13, item.gedKnown() ? "Oui" : "Non");
-                setString(row, 14, item.gedLifecycle() != null ? item.gedLifecycle() : "");
+                setString(row, 7, item.modifiedAt() != null ? ISO_DATE.format(item.modifiedAt()) : "");
+                setString(row, 8, item.sha256() != null ? item.sha256() : "");
+                setString(row, 9, item.issue() != null ? item.issue() : "");
+                setString(row, 10, item.suggestion() != null ? item.suggestion() : "");
+                setString(row, 11, item.reason() != null ? item.reason() : "");
+                setString(row, 12, item.choiceSource() != null ? item.choiceSource() : "");
+                setString(row, 13, rel != null ? rel.relationType() : "");
+                setString(row, 14, rel != null ? String.format(Locale.ROOT, "%.0f%%", rel.score() * 100.0) : "");
+                setString(row, 15, rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "");
+                setString(row, 16, item.retentionLabel() != null ? item.retentionLabel() : "");
+                setString(row, 17, item.gedKnown() ? "Oui" : "Non");
+                setString(row, 18, item.gedLifecycle() != null ? item.gedLifecycle() : "");
                 onProgress.accept(rowIdx[0] - 1);
             });
 
@@ -279,9 +285,10 @@ public class CleaningExportService {
             w.write("# ATTENTION : ANALYSE PARTIELLE — certains dossiers ou fichiers n'ont pas ete analyses en entier.\r\n");
         }
         w.write(String.join(sep,
-                "Dossier", "Emplacement exact", "Chemin relatif", "Taille (octets)", "Modifie le (UTC)",
+                "Dossier", "Source", "Emplacement exact", "Chemin relatif", "Lien web", "ID externe",
+                "Taille (octets)", "Modifie le (UTC)",
                 "SHA-256", "Probleme", "Suggestion", "Raison", "Origine",
-                "Type relation", "Score estime", "Alerte valeurs", "Dans SpectraLLM", "Statut GED"));
+                "Type relation", "Score estime", "Alerte valeurs", "Etiquette retention", "Dans SpectraLLM", "Statut GED"));
         w.write("\r\n");
 
         long[] count = {0};
@@ -291,8 +298,11 @@ public class CleaningExportService {
             try {
                 w.write(String.join(sep,
                         csvCell(item.folderLabel(), sep),
+                        csvCell("SHAREPOINT".equalsIgnoreCase(item.sourceType()) ? "SharePoint" : "Serveur", sep),
                         csvCell(item.displayPath(), sep),
                         csvCell(item.relativePath(), sep),
+                        csvCell(item.webUrl(), sep),
+                        csvCell(item.externalId(), sep),
                         String.valueOf(item.sizeBytes()),
                         csvCell(item.modifiedAt() != null ? ISO_DATE.format(item.modifiedAt()) : "", sep),
                         csvCell(item.sha256(), sep),
@@ -303,6 +313,7 @@ public class CleaningExportService {
                         csvCell(rel != null ? rel.relationType() : "", sep),
                         csvCell(rel != null ? String.format(Locale.ROOT, "%.0f%%", rel.score() * 100.0) : "", sep),
                         csvCell(rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "", sep),
+                        csvCell(item.retentionLabel(), sep),
                         item.gedKnown() ? "Oui" : "Non",
                         csvCell(item.gedLifecycle(), sep)));
                 w.write("\r\n");

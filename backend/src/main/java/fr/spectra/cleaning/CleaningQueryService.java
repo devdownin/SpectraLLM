@@ -410,12 +410,17 @@ public class CleaningQueryService {
         String sourceType = folder != null ? folder.getSourceType().name() : "LOCAL";
         String relPath = rs.getString("relative_path");
         String realPath = rs.getString("real_path");
-        String displayPath = localSource.resolveDisplayPath(realPath)
-                .orElse(folderLabel.isEmpty() ? relPath : folderLabel + "/" + relPath);
+        String webUrl = rs.getString("web_url");
+        String displayPath = "SHAREPOINT".equalsIgnoreCase(sourceType) && webUrl != null && !webUrl.isBlank()
+                ? webUrl
+                : localSource.resolveDisplayPath(realPath)
+                        .orElse(folderLabel.isEmpty() ? relPath : folderLabel + "/" + relPath);
         Timestamp modTs = rs.getTimestamp("modified_at");
         Instant modifiedAt = modTs != null ? modTs.toInstant() : null;
         long refIdRaw = rs.getLong("reference_file_id");
         Long refId = rs.wasNull() ? null : refIdRaw;
+        int nvcRaw = rs.getInt("native_version_count");
+        Integer nativeVersionCount = rs.wasNull() ? null : nvcRaw;
 
         return new CleaningDtos.FileItem(
                 rs.getLong("id"),
@@ -436,7 +441,11 @@ public class CleaningQueryService {
                 rs.getBoolean("ged_known"),
                 rs.getString("ged_lifecycle"),
                 rs.getInt("group_size"),
-                rs.getLong("reclaimable_bytes"));
+                rs.getLong("reclaimable_bytes"),
+                rs.getString("external_id"),
+                webUrl,
+                rs.getString("retention_label"),
+                nativeVersionCount);
     }
 
     private record CursorKey(long numVal, String strVal, long id) {}
