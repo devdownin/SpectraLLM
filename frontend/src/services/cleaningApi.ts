@@ -1,5 +1,6 @@
 import api from './api';
 import type {
+  CleaningArchiveResponse,
   CleaningBulkJobStatus,
   CleaningCapabilities,
   CleaningCorrectionResult,
@@ -11,6 +12,7 @@ import type {
   CleaningFolderOverlap,
   CleaningRelationGroup,
   CleaningScan,
+  CleaningVersionFamily,
 } from '../types/cleaning';
 
 export interface StartScanPayload {
@@ -76,4 +78,32 @@ export const cleaningApi = {
   getBulkJob: (jobId: string) => api.get<CleaningBulkJobStatus>(`/ged/cleaning/bulk-jobs/${jobId}`),
   undo: (scanId: string, undoToken: string) =>
     api.post<CleaningCorrectionResult>(`/ged/cleaning/scans/${scanId}/undo/${undoToken}`),
+
+  // Lot 6: Version families, Archive synthesis & archive.xlsx
+  listVersionFamilies: (
+    scanId: string,
+    params?: { order?: string; status?: string; folderId?: number; q?: string; cursor?: string; limit?: number },
+  ) => api.get<CleaningCursorPage<CleaningVersionFamily>>(`/ged/cleaning/scans/${scanId}/version-families`, { params }),
+  patchVersionFamily: (
+    scanId: string,
+    familyId: number,
+    payload: { action: 'CONFIRM' | 'REJECT' | 'SET_CURRENT' | 'REORDER' | 'REMOVE_MEMBER'; currentFileId?: number; orderedFileIds?: number[]; fileId?: number },
+  ) => api.patch<CleaningVersionFamily>(`/ged/cleaning/scans/${scanId}/version-families/${familyId}`, payload),
+  confirmEstablishedFamilies: (scanId: string) =>
+    api.post<{ confirmedFamilies: number; archivedFiles: number; archiveCount: number; archiveBytes: number }>(
+      `/ged/cleaning/scans/${scanId}/version-families/confirm`,
+    ),
+  listArchive: (
+    scanId: string,
+    params?: { folderId?: number; origin?: string; ged?: boolean; sort?: string; cursor?: string; limit?: number },
+  ) => api.get<CleaningArchiveResponse>(`/ged/cleaning/scans/${scanId}/archive`, { params }),
+  addToArchive: (scanId: string, fileId: number) =>
+    api.put<{ scanId: string; fileId: number; archiveCount: number; archiveBytes: number }>(
+      `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
+    ),
+  removeFromArchive: (scanId: string, fileId: number) =>
+    api.delete<{ scanId: string; fileId: number; removed: boolean; archiveCount: number; archiveBytes: number }>(
+      `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
+    ),
+  archiveXlsxUrl: (scanId: string) => `/api/ged/cleaning/scans/${scanId}/archive.xlsx`,
 };

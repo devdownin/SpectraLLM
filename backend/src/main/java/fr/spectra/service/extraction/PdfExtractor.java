@@ -51,6 +51,9 @@ public class PdfExtractor implements DocumentExtractor {
         if (info.getAuthor() != null) meta.put("author", info.getAuthor());
         if (info.getSubject() != null) meta.put("subject", info.getSubject());
         if (info.getCreationDate() != null) meta.put("creationDate", info.getCreationDate().getTime().toString());
+        if (info.getModificationDate() != null) {
+            meta.put("modifiedDate", info.getModificationDate().toInstant().toString());
+        }
         return meta;
     }
 }

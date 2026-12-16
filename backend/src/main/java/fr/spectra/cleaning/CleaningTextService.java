@@ -95,6 +95,8 @@ public class CleaningTextService {
             String textHash,
             String valuesHash,
             byte[] minhash,
+            Integer shingleCount,
+            String versionSignalsJson,
             String issue // null, NO_TEXT, TEXT_TOO_SHORT
     ) {}
 
@@ -129,30 +131,44 @@ public class CleaningTextService {
         int minWords = properties.getMinWords();
         int timeoutSec = properties.getExtractionTimeoutSeconds();
 
-        // 1. Load all readable, non-empty, text-extractible files in this scan
+        // 1. Load all readable, non-empty files in this scan; populate name_key & filename signals for ALL files
         List<CandidateRow> allCandidates = new ArrayList<>();
+        List<Object[]> nameKeyUpdates = new ArrayList<>(BATCH_SIZE);
         jdbcTemplate.query("""
                 SELECT id, folder_id, relative_path, real_path, file_name_lower, extension, size_bytes, modified_at, sha256
                 FROM cleaning_files
                 WHERE scan_id = ? AND issue IS NULL AND size_bytes > 0
                 ORDER BY id ASC
                 """, rs -> {
+            long id = rs.getLong("id");
+            String relPath = rs.getString("relative_path");
+            String fileNameLower = rs.getString("file_name_lower");
             String ext = rs.getString("extension");
             long size = rs.getLong("size_bytes");
+
+            CleaningVersionSignals.NameSignals ns = CleaningVersionSignals.parseFileName(relPath, fileNameLower);
+            String baseSignalsJson = CleaningVersionSignals.toJson(
+                    CleaningVersionSignals.extractSignals(ns, null, null));
+            nameKeyUpdates.add(new Object[]{ns.nameKey(), baseSignalsJson, id});
+            if (nameKeyUpdates.size() >= BATCH_SIZE) {
+                flushNameKeyUpdates(nameKeyUpdates);
+            }
+
             if (size <= maxBytes && isTextExtractible(ext)) {
                 Timestamp ts = rs.getTimestamp("modified_at");
                 allCandidates.add(new CandidateRow(
-                        rs.getLong("id"),
+                        id,
                         rs.getLong("folder_id"),
-                        rs.getString("relative_path"),
+                        relPath,
                         rs.getString("real_path"),
-                        rs.getString("file_name_lower"),
+                        fileNameLower,
                         ext,
                         size,
                         ts != null ? ts.toInstant() : null,
                         rs.getString("sha256")));
             }
         }, scanId);
+        flushNameKeyUpdates(nameKeyUpdates);
 
         if (allCandidates.isEmpty()) {
             onProgress.accept(0L, 0L);
@@ -257,10 +273,22 @@ public class CleaningTextService {
                 textComparedFiles += grp.size();
             }
             for (CandidateRow row : grp) {
+                // Re-merge row's own filename signals with extracted text/metadata signals when copies have different filenames!
+                String rowSignalsJson = out.versionSignalsJson();
+                if (grp.size() > 1 && row.id() != grp.get(0).id() && rowSignalsJson != null) {
+                    CleaningVersionSignals.NameSignals rowNs = CleaningVersionSignals.parseFileName(row.relativePath(), row.fileNameLower());
+                    CleaningVersionSignals.SignalPayload base = CleaningVersionSignals.fromJson(rowSignalsJson);
+                    rowSignalsJson = CleaningVersionSignals.toJson(new CleaningVersionSignals.SignalPayload(
+                            rowNs.nameVersion(), rowNs.statusWord(), rowNs.inArchiveFolder(), rowNs.hasVersionOrStatusMarker(),
+                            base.textVersion(), base.supersedesMention(), base.supersedesTarget(),
+                            base.effectiveDate(), base.docRef(), base.internalModifiedDate(), base.docxRevision()));
+                }
                 fileUpdates.add(new Object[]{
                         out.textHash(),
                         out.valuesHash(),
                         out.minhash(),
+                        out.shingleCount(),
+                        rowSignalsJson,
                         out.issue(),
                         row.id()
                 });
@@ -435,17 +463,18 @@ public class CleaningTextService {
         } catch (TimeoutException e) {
             future.cancel(true);
             log.debug("Extraction texte expirée après {} s pour le fichier id={}", timeoutSec, row.id());
-            return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         } catch (Exception e) {
             log.debug("Extraction texte échouée pour le fichier id={} ({})", row.id(), e.getClass().getSimpleName());
-            return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         }
     }
 
     private ExtractionOutcome extractSingle(CandidateRow row, int minWords) {
         if (row.realPath() == null) {
-            return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         }
+        CleaningVersionSignals.NameSignals ns = CleaningVersionSignals.parseFileName(row.relativePath(), row.fileNameLower());
         try {
             String contentType = extractorFactory.resolveContentType("file." + row.extension());
             DocumentExtractor extractor = extractorFactory.getExtractor(contentType);
@@ -453,41 +482,47 @@ public class CleaningTextService {
             String fileName = p.getFileName() != null ? p.getFileName().toString() : ("file." + row.extension());
 
             String rawText;
+            Map<String, String> docMetadata;
             try (InputStream in = localSource.openStream(p)) {
                 ExtractedDocument doc = extractor.extract(fileName, in);
                 rawText = doc != null ? doc.text() : null;
+                docMetadata = doc != null ? doc.metadata() : Map.of();
             }
 
             // Immediately normalize and discard rawText (zero text persisted or logged!)
             String normalized = CleaningMinHash.normalizeText(rawText);
+            String signalsJson = CleaningVersionSignals.toJson(
+                    CleaningVersionSignals.extractSignals(ns, normalized, docMetadata));
+
             if (normalized.isEmpty()) {
-                return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+                return new ExtractionOutcome(null, null, null, 0, signalsJson, CleaningModels.FileIssue.NO_TEXT.name());
             }
             List<String> words = CleaningMinHash.tokenizeWords(normalized);
             if (words.isEmpty()) {
-                return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+                return new ExtractionOutcome(null, null, null, 0, signalsJson, CleaningModels.FileIssue.NO_TEXT.name());
             }
 
             String textHash = CleaningMinHash.computeTextHash(normalized);
             String valuesHash = CleaningMinHash.computeValuesHash(normalized);
+            int shingleCount = Math.max(0, words.size() - CleaningMinHash.SHINGLE_SIZE + 1);
 
             if (words.size() < minWords) {
                 // Under minWords: mark TEXT_TOO_SHORT and do NOT search for near copies (§4.5)
-                return new ExtractionOutcome(textHash, valuesHash, null, CleaningModels.FileIssue.TEXT_TOO_SHORT.name());
+                return new ExtractionOutcome(textHash, valuesHash, null, shingleCount, signalsJson, CleaningModels.FileIssue.TEXT_TOO_SHORT.name());
             }
             byte[] minhash = CleaningMinHash.computeMinHash(words, minWords);
-            return new ExtractionOutcome(textHash, valuesHash, minhash, null);
+            return new ExtractionOutcome(textHash, valuesHash, minhash, shingleCount, signalsJson, null);
         } catch (Exception e) {
             // Corrupt PDF/DOCX or unreadable content never stops the scan (L5-1)
             log.debug("Module Désherber : extraction texte impossible pour id={} ({})", row.id(), e.getClass().getSimpleName());
-            return new ExtractionOutcome(null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         }
     }
 
     private ExtractionOutcome findReusableOutcome(String currentScanId, CandidateRow row) {
         if (row.realPath() == null || row.modifiedAt() == null) return null;
         List<ExtractionOutcome> found = jdbcTemplate.query("""
-                SELECT f.text_hash, f.values_hash, f.minhash, f.issue
+                SELECT f.text_hash, f.values_hash, f.minhash, f.shingle_count, f.version_signals_json, f.issue
                 FROM cleaning_files f
                 JOIN cleaning_scans s ON s.id = f.scan_id
                 WHERE f.real_path = ?
@@ -498,14 +533,31 @@ public class CleaningTextService {
                   AND (f.text_hash IS NOT NULL OR f.issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                 ORDER BY f.id DESC
                 LIMIT 1
-                """, (rs, i) -> new ExtractionOutcome(
-                rs.getString("text_hash"),
-                rs.getString("values_hash"),
-                rs.getBytes("minhash"),
-                rs.getString("issue")),
+                """, (rs, i) -> {
+                int sc = rs.getInt("shingle_count");
+                Integer scBoxed = rs.wasNull() ? null : sc;
+                return new ExtractionOutcome(
+                        rs.getString("text_hash"),
+                        rs.getString("values_hash"),
+                        rs.getBytes("minhash"),
+                        scBoxed,
+                        rs.getString("version_signals_json"),
+                        rs.getString("issue"));
+                },
                 row.realPath(), row.sizeBytes(), Timestamp.from(row.modifiedAt()),
                 currentScanId, CleaningModels.ALGORITHM_VERSION);
         return found.isEmpty() ? null : found.get(0);
+    }
+
+    private void flushNameKeyUpdates(List<Object[]> buffer) {
+        if (buffer.isEmpty()) return;
+        List<Object[]> batch = new ArrayList<>(buffer);
+        buffer.clear();
+        txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
+                UPDATE cleaning_files
+                SET name_key = ?, version_signals_json = COALESCE(version_signals_json, ?)
+                WHERE id = ?
+                """, batch));
     }
 
     private void flushTextUpdates(List<Object[]> buffer) {
@@ -514,7 +566,9 @@ public class CleaningTextService {
         buffer.clear();
         txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
                 UPDATE cleaning_files
-                SET text_hash = ?, values_hash = ?, minhash = ?, issue = COALESCE(issue, ?)
+                SET text_hash = ?, values_hash = ?, minhash = ?, shingle_count = ?,
+                    version_signals_json = COALESCE(?, version_signals_json),
+                    issue = COALESCE(issue, ?)
                 WHERE id = ?
                 """, batch));
     }

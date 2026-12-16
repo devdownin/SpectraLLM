@@ -534,6 +534,9 @@ public class CleaningCorrectionService {
                     prev.acrossFolderGroups(), prev.hardLinkFiles(),
                     prev.textComparedFiles(), prev.sameTextGroups(), prev.nearCopyGroups(),
                     prev.differentValuesAlerts(), prev.reviewCount(),
+                    prev.versionFamiliesTotal(), prev.versionFamiliesEstablished(),
+                    prev.versionFamiliesProbable(), prev.versionFamiliesUnknown(),
+                    prev.versionFamiliesPending(), prev.archiveCount(), prev.archiveBytes(), prev.oldVersionsInGed(),
                     prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
                     prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
                     prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());

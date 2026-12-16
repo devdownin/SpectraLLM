@@ -92,6 +92,15 @@ public class CleaningFileEntity {
     @Column(name = "reclaimable_bytes", nullable = false)
     private long reclaimableBytes;
 
+    @Column(name = "name_key", length = 512)
+    private String nameKey;
+
+    @Column(name = "shingle_count")
+    private Integer shingleCount;
+
+    @Column(name = "version_signals_json", columnDefinition = "TEXT")
+    private String versionSignalsJson;
+
     protected CleaningFileEntity() {}
 
     public Long getId() { return id; }
@@ -131,4 +140,10 @@ public class CleaningFileEntity {
     public void setGroupSize(int groupSize) { this.groupSize = groupSize; }
     public long getReclaimableBytes() { return reclaimableBytes; }
     public void setReclaimableBytes(long reclaimableBytes) { this.reclaimableBytes = reclaimableBytes; }
+    public String getNameKey() { return nameKey; }
+    public void setNameKey(String nameKey) { this.nameKey = nameKey; }
+    public Integer getShingleCount() { return shingleCount; }
+    public void setShingleCount(Integer shingleCount) { this.shingleCount = shingleCount; }
+    public String getVersionSignalsJson() { return versionSignalsJson; }
+    public void setVersionSignalsJson(String versionSignalsJson) { this.versionSignalsJson = versionSignalsJson; }
 }

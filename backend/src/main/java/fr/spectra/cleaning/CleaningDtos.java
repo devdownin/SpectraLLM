@@ -76,6 +76,14 @@ public final class CleaningDtos {
             long nearCopyGroups,
             long differentValuesAlerts,
             long reviewCount,
+            long versionFamiliesTotal,
+            long versionFamiliesEstablished,
+            long versionFamiliesProbable,
+            long versionFamiliesUnknown,
+            long versionFamiliesPending,
+            long archiveCount,
+            long archiveBytes,
+            long oldVersionsInGed,
             Map<String, Long> issueCounts,
             List<FolderSummary> folders,
             List<FolderOverlap> folderOverlaps,
@@ -190,5 +198,63 @@ public final class CleaningDtos {
             boolean hasDifferentValues,
             double maxScore,
             List<RelationMemberItem> members
+    ) {}
+
+    // ── Lot 6: Version families & Archive synthesis ──────────────────────────
+
+    public record VersionMemberDto(
+            long id,
+            FileItem file,
+            Integer versionRank,
+            String role,
+            String evidence,
+            String choiceSource,
+            boolean gedActive,
+            List<String> companionFormats
+    ) {}
+
+    public record VersionFamilyDto(
+            long id,
+            String label,
+            String membership,
+            String orderStatus,
+            String userStatus,
+            boolean hasGedOld,
+            boolean gedAlertPriority,
+            int memberCount,
+            String contradictionNote,
+            List<VersionMemberDto> members
+    ) {}
+
+    public record FamilyPatchRequest(
+            String action, // CONFIRM, REJECT, SET_CURRENT, REORDER, REMOVE_MEMBER
+            Long currentFileId,
+            List<Long> orderedFileIds,
+            Long fileId
+    ) {}
+
+    public record BatchConfirmResult(
+            long confirmedFamilies,
+            long archivedFiles,
+            long archiveCount,
+            long archiveBytes
+    ) {}
+
+    public record ArchiveFileItem(
+            FileItem file,
+            String origin, // VERSION_FAMILY, MANUAL
+            Long familyId,
+            String currentVersionName,
+            String currentVersionDisplayPath,
+            boolean gedActive
+    ) {}
+
+    public record ArchiveListResponse(
+            long totalCount,
+            long totalBytes,
+            long displayedCount,
+            long pendingFamiliesCount,
+            List<ArchiveFileItem> items,
+            String nextCursor
     ) {}
 }

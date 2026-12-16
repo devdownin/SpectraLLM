@@ -52,6 +52,7 @@ public class CleaningScanService {
     private final CleaningScanFolderRepository folderRepo;
     private final CleaningFileRepository fileRepo;
     private final CleaningTextService textService;
+    private final CleaningVersionService versionService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -80,6 +81,7 @@ public class CleaningScanService {
                                CleaningScanFolderRepository folderRepo,
                                CleaningFileRepository fileRepo,
                                CleaningTextService textService,
+                               CleaningVersionService versionService,
                                JdbcTemplate jdbcTemplate,
                                PlatformTransactionManager txManager) {
         this.properties = properties;
@@ -88,6 +90,7 @@ public class CleaningScanService {
         this.folderRepo = folderRepo;
         this.fileRepo = fileRepo;
         this.textService = textService;
+        this.versionService = versionService;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -282,17 +285,10 @@ public class CleaningScanService {
             throw new ScanConflictException("Impossible de supprimer une analyse en cours.");
         }
         long t0 = System.nanoTime();
-        // Delete cleaning_relations first in batches (FK references cleaning_files)
-        while (true) {
-            List<Long> relIds = jdbcTemplate.queryForList(
-                    "SELECT id FROM cleaning_relations WHERE scan_id = ? ORDER BY id ASC LIMIT ?",
-                    Long.class, scanId, DELETE_BATCH_SIZE);
-            if (relIds.isEmpty()) break;
-            Long maxRelId = relIds.get(relIds.size() - 1);
-            txTemplate.executeWithoutResult(status -> jdbcTemplate.update(
-                    "DELETE FROM cleaning_relations WHERE scan_id = ? AND id <= ?", scanId, maxRelId));
-            if (relIds.size() < DELETE_BATCH_SIZE) break;
-        }
+        // Delete cleaning_version_members, cleaning_version_families, and cleaning_relations first (FK references cleaning_files)
+        deleteByScanInBatches("cleaning_version_members", scanId);
+        deleteByScanInBatches("cleaning_version_families", scanId);
+        deleteByScanInBatches("cleaning_relations", scanId);
         long totalFilesDeleted = 0L;
         while (true) {
             List<Long> ids = jdbcTemplate.queryForList(
@@ -471,10 +467,21 @@ public class CleaningScanService {
                 return;
             }
 
-            // Phase 4: PLANNING (L2-6 + summary)
+            // Read-only GED link marking before VERSIONS so RAG usage alerts on old versions are accurate (§4.15.4)
+            markGedLinksReadOnly(scanId);
+
+            // Phase 4: VERSIONS (L6-2 & L6-3: family formation & order classification)
+            updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.VERSIONS, 0, null, null);
+            CleaningVersionService.VersionsPhaseStats versionStats = versionService.runVersionsPhase(scanId, cancelled);
+            if (cancelled.get()) {
+                finishCancelled(scanId);
+                return;
+            }
+
+            // Phase 5: PLANNING (L2-6 + summary)
             updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.PLANNING, 0, null, null);
             CleaningDtos.ScanSummary summary = runPlanningPhase(
-                    scanId, folders, hashedCount, textStats, duplicateMountWarnings,
+                    scanId, folders, hashedCount, textStats, versionStats, duplicateMountWarnings,
                     absorbedFolders, incompleteFolders, maxFilesReached.get(),
                     (System.nanoTime() - startNanos) / 1_000_000L);
 
@@ -668,6 +675,7 @@ public class CleaningScanService {
             List<CleaningScanFolderEntity> folders,
             long hashedFiles,
             CleaningTextService.TextPhaseStats textStats,
+            CleaningVersionService.VersionsPhaseStats versionStats,
             List<CleaningDtos.DuplicateMountWarning> duplicateMountWarnings,
             List<String> absorbedFolders,
             List<String> incompleteFolders,
@@ -852,6 +860,8 @@ public class CleaningScanService {
                 acrossFolderGroups, hardLinkFiles,
                 textStats.textComparedFiles(), textStats.sameTextGroups(), textStats.nearCopyGroups(),
                 textStats.differentValuesAlerts(), reviewCount,
+                versionStats.totalFamilies(), versionStats.established(), versionStats.probable(),
+                versionStats.unknown(), versionStats.pending(), 0L, 0L, versionStats.oldVersionsInGed(),
                 issueCounts, folderSummaries, overlaps,
                 duplicateMountWarnings, absorbedFolders, incompleteFolders,
                 maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION);
@@ -1026,6 +1036,19 @@ public class CleaningScanService {
             try { out.add(fs.getPathMatcher("glob:" + p.trim())); } catch (Exception ignored) {}
         }
         return out;
+    }
+
+    private void deleteByScanInBatches(String tableName, String scanId) {
+        while (true) {
+            List<Long> ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM " + tableName + " WHERE scan_id = ? ORDER BY id ASC LIMIT ?",
+                    Long.class, scanId, DELETE_BATCH_SIZE);
+            if (ids.isEmpty()) break;
+            Long maxId = ids.get(ids.size() - 1);
+            txTemplate.executeWithoutResult(status -> jdbcTemplate.update(
+                    "DELETE FROM " + tableName + " WHERE scan_id = ? AND id <= ?", scanId, maxId));
+            if (ids.size() < DELETE_BATCH_SIZE) break;
+        }
     }
 
     private void flushFileInserts(List<Object[]> buffer) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FC } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -48,9 +48,16 @@ const Cleanup: FC = () => {
 
   const scanIdParam = searchParams.get('scan');
   const rawView = searchParams.get('view');
-  const viewParam: 'exact' | 'review' | 'incomplete' =
-    rawView === 'incomplete' ? 'incomplete' : rawView === 'review' ? 'review' : 'exact';
+  const viewParam: 'exact' | 'versions' | 'review' | 'incomplete' | 'archive' =
+    rawView === 'incomplete' ? 'incomplete'
+      : rawView === 'review' ? 'review'
+      : rawView === 'versions' ? 'versions'
+      : rawView === 'archive' ? 'archive'
+      : 'exact';
   const motifParam = searchParams.get('motif') ?? 'REVIEW';
+  const archiveOriginParam = searchParams.get('origin') ?? '';
+  const archiveGedParam = searchParams.get('ged') === 'true' ? true : undefined;
+  const archiveSortParam = searchParams.get('archiveSort') ?? 'folder';
   const qParam = searchParams.get('q') ?? '';
   const folderIdParam = searchParams.get('folderId') ? Number(searchParams.get('folderId')) : undefined;
   const acrossParam = searchParams.get('across') === 'true';
@@ -83,6 +90,7 @@ const Cleanup: FC = () => {
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CleaningScan | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmBatchVersions, setConfirmBatchVersions] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportScope, setExportScope] = useState<'removable' | 'all'>('removable');
   const [exportFormat, setExportFormat] = useState<'xlsx' | 'csv' | 'json'>('xlsx');
@@ -210,6 +218,30 @@ const Cleanup: FC = () => {
     enabled: Boolean(scanIdParam) && isScanReadyForResults && viewParam === 'review' && !isRelationMotif,
   });
 
+  const { data: versionsPage, isLoading: loadingVersions } = useQuery({
+    queryKey: ['cleaning-versions', scanIdParam, folderIdParam, qParam, cursorParam],
+    queryFn: () => cleaningApi.listVersionFamilies(scanIdParam!, {
+      folderId: folderIdParam,
+      q: qParam || undefined,
+      cursor: cursorParam,
+      limit: 50,
+    }).then(r => r.data),
+    enabled: Boolean(scanIdParam) && isScanReadyForResults && viewParam === 'versions',
+  });
+
+  const { data: archivePage, isLoading: loadingArchive } = useQuery({
+    queryKey: ['cleaning-archive', scanIdParam, folderIdParam, archiveOriginParam, archiveGedParam, archiveSortParam, cursorParam],
+    queryFn: () => cleaningApi.listArchive(scanIdParam!, {
+      folderId: folderIdParam,
+      origin: archiveOriginParam || undefined,
+      ged: archiveGedParam,
+      sort: archiveSortParam,
+      cursor: cursorParam,
+      limit: 50,
+    }).then(r => r.data),
+    enabled: Boolean(scanIdParam) && isScanReadyForResults && viewParam === 'archive',
+  });
+
   const { data: incompletePage, isLoading: loadingIncomplete } = useQuery({
     queryKey: ['cleaning-incomplete', scanIdParam, folderIdParam, qParam, cursorParam],
     queryFn: () => cleaningApi.listFiles(scanIdParam!, {
@@ -252,8 +284,61 @@ const Cleanup: FC = () => {
   const refreshAfterCorrection = () => {
     queryClient.invalidateQueries({ queryKey: ['cleaning-scan', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-groups', scanIdParam] });
+    queryClient.invalidateQueries({ queryKey: ['cleaning-versions', scanIdParam] });
+    queryClient.invalidateQueries({ queryKey: ['cleaning-archive', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-scans'] });
   };
+
+  const patchFamilyMutation = useMutation({
+    mutationFn: (vars: { familyId: number; action: 'CONFIRM' | 'REJECT' | 'SET_CURRENT' | 'REORDER' | 'REMOVE_MEMBER'; currentFileId?: number; fileId?: number }) =>
+      cleaningApi.patchVersionFamily(scanIdParam!, vars.familyId, {
+        action: vars.action,
+        currentFileId: vars.currentFileId,
+        fileId: vars.fileId,
+      }),
+    onSuccess: (_, vars) => {
+      refreshAfterCorrection();
+      if (vars.action === 'CONFIRM') toast.success(t('cleanup.versionsConfirmedToast'));
+      else if (vars.action === 'REJECT') toast.success(t('cleanup.versionsRejectedToast'));
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const batchConfirmVersionsMutation = useMutation({
+    mutationFn: () => cleaningApi.confirmEstablishedFamilies(scanIdParam!),
+    onSuccess: (res) => {
+      setConfirmBatchVersions(false);
+      refreshAfterCorrection();
+      toast.success(t('cleanup.versionsBatchConfirmed', { count: res.data.confirmedFamilies, files: res.data.archivedFiles }));
+    },
+    onError: (err) => {
+      setConfirmBatchVersions(false);
+      toast.error(apiErrorMessage(err));
+    },
+  });
+
+  const addToArchiveMutation = useMutation({
+    mutationFn: (fileId: number) => cleaningApi.addToArchive(scanIdParam!, fileId),
+    onSuccess: () => {
+      refreshAfterCorrection();
+      toast.success(t('cleanup.archiveAddedToast'));
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const removeFromArchiveMutation = useMutation({
+    mutationFn: (fileId: number) => cleaningApi.removeFromArchive(scanIdParam!, fileId),
+    onSuccess: (_, fileId) => {
+      refreshAfterCorrection();
+      toast.success(t('cleanup.archiveRemovedToast'), {
+        action: {
+          label: t('cleanup.undo'),
+          onClick: () => { addToArchiveMutation.mutate(fileId); },
+        },
+      });
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
 
   const showUndoableToast = (res: CleaningCorrectionResult) => {
     const label = t('cleanup.correctionApplied', { size: formatBytes(res.reclaimableBytes, i18n.language) });
@@ -823,9 +908,22 @@ const Cleanup: FC = () => {
               ← {t('cleanup.backToList')}
             </Button>
             {isScanReadyForResults && (
-              <Button icon="download" onClick={() => { setShowExportModal(true); setExportedOnce(false); setExportJob(null); }}>
-                {t('cleanup.exportPlan')}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={viewParam === 'archive' ? 'primary' : 'outline'}
+                  onClick={() => {
+                    updateUrlParams({ view: viewParam === 'archive' ? 'exact' : 'archive', cursor: undefined });
+                    setCursorHistory([]);
+                  }}
+                >
+                  {viewParam === 'archive'
+                    ? t('cleanup.archiveBackToTabs')
+                    : t('cleanup.toArchiveButton', { count: currentScan.summary?.archiveCount ?? 0 })}
+                </Button>
+                <Button icon="download" onClick={() => { setShowExportModal(true); setExportedOnce(false); setExportJob(null); }}>
+                  {t('cleanup.exportPlan')}
+                </Button>
+              </div>
             )}
           </div>
 
@@ -899,6 +997,11 @@ const Cleanup: FC = () => {
                   <p className="text-sm text-on-surface-variant">
                     {t('cleanup.reclaimableSub', { count: currentScan.summary?.exactCopiesRemovable ?? 0 })}
                   </p>
+                  {(currentScan.summary?.archiveCount ?? 0) > 0 && (
+                    <p className="text-xs text-secondary mt-1">
+                      {t('cleanup.archiveVolumeSub', { size: formatBytes(currentScan.summary?.archiveBytes ?? 0, i18n.language) })}
+                    </p>
+                  )}
                 </div>
 
                 {currentScan.status === 'PARTIAL' && (
@@ -919,7 +1022,149 @@ const Cleanup: FC = () => {
                 ))}
               </div>
 
-              {/* Tabs: Exact Copies | To Review | Incomplete Analysis */}
+              {/* Separate Synthesis View: Documents to Archive (/cleanup?scan={id}&view=archive — §4.15.7) */}
+              {viewParam === 'archive' ? (
+                <div className="space-y-4">
+                  <div className="p-5 bg-surface-container border border-outline-variant/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-headline font-bold text-lg">{t('cleanup.archiveTitle')}</h3>
+                        <p className="text-sm font-medium text-secondary">
+                          {t('cleanup.archiveTotals', {
+                            count: archivePage?.totalCount ?? currentScan.summary?.archiveCount ?? 0,
+                            size: formatBytes(archivePage?.totalBytes ?? currentScan.summary?.archiveBytes ?? 0, i18n.language),
+                          })}
+                        </p>
+                        {archivePage && archivePage.displayedCount !== archivePage.totalCount && (
+                          <p className="text-xs text-on-surface-variant">
+                            {t('cleanup.archiveDisplayed', { displayed: archivePage.displayedCount })}
+                          </p>
+                        )}
+                      </div>
+                      {(archivePage?.totalCount ?? 0) > 0 && (
+                        <a
+                          href={cleaningApi.archiveXlsxUrl(currentScan.id)}
+                          className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-primary text-on-primary text-xs font-bold uppercase tracking-widest hover:opacity-90"
+                        >
+                          {t('cleanup.archiveDownloadXlsx')}
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-xs text-on-surface-variant border-l-2 border-secondary pl-3">
+                      {t('cleanup.archiveReadOnlyReminder')}
+                    </p>
+                    {(archivePage?.pendingFamiliesCount ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => updateUrlParams({ view: 'versions', cursor: undefined })}
+                        className="text-xs underline text-primary"
+                      >
+                        {t('cleanup.archivePendingLink', { count: archivePage!.pendingFamiliesCount })}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Archive filters */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {(currentScan.folders?.length ?? 0) > 1 && (
+                      <select
+                        value={folderIdParam ?? ''}
+                        onChange={e => updateUrlParams({ folderId: e.target.value || undefined, cursor: undefined })}
+                        className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                      >
+                        <option value="">{t('cleanup.filterFolderAll')}</option>
+                        {currentScan.folders?.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                      </select>
+                    )}
+                    <select
+                      value={archiveOriginParam}
+                      onChange={e => updateUrlParams({ origin: e.target.value || undefined, cursor: undefined })}
+                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                    >
+                      <option value="">{t('cleanup.archiveFilterOriginAll')}</option>
+                      <option value="VERSION_FAMILY">{t('cleanup.archiveFilterOriginFamily')}</option>
+                      <option value="MANUAL">{t('cleanup.archiveFilterOriginManual')}</option>
+                    </select>
+                    <select
+                      value={archiveGedParam ? 'true' : ''}
+                      onChange={e => updateUrlParams({ ged: e.target.value || undefined, cursor: undefined })}
+                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                    >
+                      <option value="">{t('cleanup.archiveFilterGedAll')}</option>
+                      <option value="true">{t('cleanup.archiveFilterGedActive')}</option>
+                    </select>
+                    <select
+                      value={archiveSortParam}
+                      onChange={e => updateUrlParams({ archiveSort: e.target.value, cursor: undefined })}
+                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                    >
+                      <option value="folder">{t('cleanup.archiveSortFolder')}</option>
+                      <option value="name">{t('cleanup.archiveSortName')}</option>
+                      <option value="date">{t('cleanup.archiveSortDate')}</option>
+                      <option value="size">{t('cleanup.archiveSortSize')}</option>
+                    </select>
+                  </div>
+
+                  {loadingArchive ? (
+                    <Skeleton className="h-48" />
+                  ) : !archivePage || archivePage.items.length === 0 ? (
+                    <EmptyState
+                      icon="inventory_2"
+                      title={t('cleanup.archiveEmptyTitle')}
+                      description={t('cleanup.archiveEmptyDesc')}
+                    />
+                  ) : (
+                    <div className="divide-y divide-outline-variant/20 bg-surface-container border border-outline-variant/20">
+                      {archivePage.items.map(item => (
+                        <div key={item.file.id} className="p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Badge tone="secondary">{t('cleanup.badge.TO_ARCHIVE')}</Badge>
+                              <span className="font-headline font-bold text-sm">
+                                {item.file.relativePath.split('/').pop() ?? item.file.relativePath}
+                              </span>
+                              {item.gedActive && (
+                                <Badge tone="warning">{t('cleanup.versionsGedUsed')}</Badge>
+                              )}
+                            </div>
+                            <p className="font-mono text-[11px] break-all text-on-surface-variant">{item.file.displayPath}</p>
+                            {item.currentVersionName && (
+                              <p className="text-[11px] text-on-surface-variant">
+                                {t('cleanup.archiveCurrentToKeep', { name: item.currentVersionName })}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-on-surface-variant">
+                              {formatBytes(item.file.sizeBytes, i18n.language)}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(item.file.displayPath);
+                                toast.success(t('cleanup.pathCopied'));
+                              }}
+                            >
+                              {t('cleanup.copyPath')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={removeFromArchiveMutation.isPending}
+                              onClick={() => removeFromArchiveMutation.mutate(item.file.id)}
+                            >
+                              {t('cleanup.archiveRemove')}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+              <>
+              {/* Tabs: Exact Copies | Old Versions | To Review | Incomplete Analysis */}
               <div role="tablist" className="flex flex-wrap gap-2 border-b border-outline-variant/20 pb-2">
                 <button
                   type="button"
@@ -931,6 +1176,17 @@ const Cleanup: FC = () => {
                   }`}
                 >
                   {t('cleanup.tabExact', { count: currentScan.summary?.exactGroups ?? 0 })}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewParam === 'versions'}
+                  onClick={() => { updateUrlParams({ view: 'versions', cursor: undefined }); setCursorHistory([]); }}
+                  className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
+                    viewParam === 'versions' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+                  }`}
+                >
+                  {t('cleanup.tabVersions', { count: currentScan.summary?.versionFamiliesTotal ?? 0 })}
                 </button>
                 <button
                   type="button"
@@ -1348,6 +1604,124 @@ const Cleanup: FC = () => {
                 </div>
               )}
 
+              {/* Old Versions tab (Lot 6 — §4.15.6) */}
+              {viewParam === 'versions' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-surface-container-lowest border-l-2 border-secondary text-xs">
+                    <span className="text-on-surface-variant">{t('cleanup.versionsLatestNote')}</span>
+                    {(currentScan.summary?.versionFamiliesEstablished ?? 0) > 0 && (currentScan.summary?.versionFamiliesPending ?? 0) > 0 && (
+                      <Button
+                        size="sm"
+                        onClick={() => setConfirmBatchVersions(true)}
+                      >
+                        {t('cleanup.versionsConfirmEstablished', { count: currentScan.summary!.versionFamiliesEstablished })}
+                      </Button>
+                    )}
+                  </div>
+                  {loadingVersions ? (
+                    <Skeleton className="h-48" />
+                  ) : !versionsPage || versionsPage.items.length === 0 ? (
+                    <p className="text-sm text-on-surface-variant py-8 text-center">{t('cleanup.noResults')}</p>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-xs text-on-surface-variant">{t('cleanup.totalResults', { count: versionsPage.total })}</p>
+                      {versionsPage.items.map(fam => (
+                        <div key={fam.id} className="bg-surface-container border border-outline-variant/20 divide-y divide-outline-variant/10">
+                          <div className="p-4 flex flex-wrap items-center justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-headline font-bold text-sm">{fam.label}</span>
+                                <Badge tone={fam.orderStatus === 'ESTABLISHED' ? 'success' : 'warning'}>
+                                  {t(`cleanup.orderStatus.${fam.orderStatus}`)}
+                                </Badge>
+                                <Badge tone={fam.userStatus === 'CONFIRMED' ? 'secondary' : 'neutral'}>
+                                  {t(`cleanup.familyUserStatus.${fam.userStatus}`)}
+                                </Badge>
+                                {fam.membership === 'POSSIBLE' && (
+                                  <Badge tone="warning">{t('cleanup.familyMembershipPossible')}</Badge>
+                                )}
+                              </div>
+                              {fam.gedAlertPriority && (
+                                <p className="text-xs text-warning font-medium">⚠ {t('cleanup.versionsGedPriority')}</p>
+                              )}
+                              {fam.contradictionNote && (
+                                <p className="text-xs text-warning">{fam.contradictionNote}</p>
+                              )}
+                              {fam.orderStatus === 'UNKNOWN' && (
+                                <p className="text-xs text-on-surface-variant">{t('cleanup.versionsUnknownPrompt')}</p>
+                              )}
+                            </div>
+                            <span className="text-xs text-on-surface-variant">{fam.memberCount} versions</span>
+                          </div>
+                          {fam.members.map(m => (
+                            <div key={m.id} className="p-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <Badge tone={m.role === 'CURRENT' ? 'success' : m.role === 'OLD' ? 'secondary' : 'warning'}>
+                                    {t(`cleanup.versionRole.${m.role}`)}
+                                  </Badge>
+                                  <button type="button" onClick={() => setDetailFile(m.file)} className="font-mono hover:underline truncate text-left">
+                                    {truncateMiddle(`${m.file.folderLabel}/${m.file.relativePath}`)}
+                                  </button>
+                                  {m.companionFormats.length > 0 && (
+                                    <span className="text-[11px] text-on-surface-variant">
+                                      (+ {m.companionFormats.map(e => e.toUpperCase()).join(', ')})
+                                    </span>
+                                  )}
+                                </div>
+                                {m.evidence && <p className="text-[11px] text-on-surface-variant">{m.evidence}</p>}
+                                {m.role === 'OLD' && m.gedActive && (
+                                  <p className="text-[11px] text-warning flex items-center gap-2 flex-wrap">
+                                    <span>⚠ {t('cleanup.versionsGedUsed')}</span>
+                                    <Link to="/documents" className="underline text-primary">{t('cleanup.versionsViewGedSheet')}</Link>
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {m.role !== 'CURRENT' && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={patchFamilyMutation.isPending}
+                                    onClick={() => patchFamilyMutation.mutate({ familyId: fam.id, action: 'SET_CURRENT', currentFileId: m.file.id })}
+                                  >
+                                    {t('cleanup.versionsSetCurrent')}
+                                  </Button>
+                                )}
+                                <span className="font-mono text-on-surface-variant">
+                                  {formatBytes(m.file.sizeBytes, i18n.language)}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                          <div className="p-3 px-4 flex flex-wrap gap-2 bg-surface-container-lowest/40">
+                            {fam.userStatus !== 'CONFIRMED' && fam.orderStatus !== 'UNKNOWN' && (
+                              <Button
+                                size="sm"
+                                disabled={patchFamilyMutation.isPending}
+                                onClick={() => patchFamilyMutation.mutate({ familyId: fam.id, action: 'CONFIRM' })}
+                              >
+                                {t('cleanup.versionsConfirm')}
+                              </Button>
+                            )}
+                            {fam.userStatus !== 'REJECTED' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={patchFamilyMutation.isPending}
+                                onClick={() => patchFamilyMutation.mutate({ familyId: fam.id, action: 'REJECT' })}
+                              >
+                                {t('cleanup.versionsReject')}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Review tab (Lot 5: SAME_TEXT, NEAR_COPY, DIFFERENT_VALUES first, HARD_LINK, EMPTY, TEMPORARY) */}
               {viewParam === 'review' && (
                 <div className="space-y-4">
@@ -1536,6 +1910,8 @@ const Cleanup: FC = () => {
                   </div>
                 )
               )}
+              </>
+              )}
             </div>
           )}
         </section>
@@ -1649,7 +2025,20 @@ const Cleanup: FC = () => {
               </details>
             </div>
           }
-          actions={<Button variant="outline" onClick={() => setDetailFile(null)}>{t('cleanup.cancel')}</Button>}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              {detailFile.suggestion !== 'TO_ARCHIVE' && detailFile.suggestion !== 'REMOVE_CANDIDATE' && scanIdParam && (
+                <Button
+                  variant="outline"
+                  disabled={addToArchiveMutation.isPending}
+                  onClick={() => addToArchiveMutation.mutate(detailFile.id)}
+                >
+                  {t('cleanup.archiveAdd')}
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setDetailFile(null)}>{t('cleanup.cancel')}</Button>
+            </div>
+          }
         />
       )}
 
@@ -1749,6 +2138,15 @@ const Cleanup: FC = () => {
         busy={cancelMutation.isPending}
         onCancel={() => setConfirmCancel(false)}
         onConfirm={() => { if (scanIdParam) cancelMutation.mutate(scanIdParam); }}
+      />
+      <ConfirmDialog
+        open={confirmBatchVersions}
+        title={t('cleanup.versionsConfirmEstablishedTitle', { count: currentScan?.summary?.versionFamiliesEstablished ?? 0 })}
+        message={t('cleanup.versionsConfirmEstablishedMessage', { count: currentScan?.summary?.versionFamiliesEstablished ?? 0 })}
+        confirmLabel={t('confirm.confirm')}
+        busy={batchConfirmVersionsMutation.isPending}
+        onCancel={() => setConfirmBatchVersions(false)}
+        onConfirm={() => batchConfirmVersionsMutation.mutate()}
       />
       <ConfirmDialog
         open={pendingBulk !== null}

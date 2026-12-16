@@ -83,6 +83,14 @@ export interface CleaningScanSummary {
   nearCopyGroups?: number;
   differentValuesAlerts?: number;
   reviewCount?: number;
+  versionFamiliesTotal?: number;
+  versionFamiliesEstablished?: number;
+  versionFamiliesProbable?: number;
+  versionFamiliesUnknown?: number;
+  versionFamiliesPending?: number;
+  archiveCount?: number;
+  archiveBytes?: number;
+  oldVersionsInGed?: number;
   issueCounts: Record<string, number>;
   folders: CleaningFolderSummary[];
   folderOverlaps: CleaningFolderOverlap[];
@@ -212,4 +220,46 @@ export interface CleaningRelationGroup {
   hasDifferentValues: boolean;
   maxScore: number;
   members: CleaningRelationMember[];
+}
+
+export interface CleaningVersionMember {
+  id: number;
+  file: CleaningFileItem;
+  versionRank: number | null;
+  role: 'CURRENT' | 'OLD' | 'UNORDERED';
+  evidence: string | null;
+  choiceSource: 'RULE' | 'USER';
+  gedActive: boolean;
+  companionFormats: string[];
+}
+
+export interface CleaningVersionFamily {
+  id: number;
+  label: string;
+  membership: 'CONFIRMED_BY_RULE' | 'POSSIBLE';
+  orderStatus: 'ESTABLISHED' | 'PROBABLE' | 'UNKNOWN';
+  userStatus: 'PENDING' | 'CONFIRMED' | 'REJECTED';
+  hasGedOld: boolean;
+  gedAlertPriority: boolean;
+  memberCount: number;
+  contradictionNote: string | null;
+  members: CleaningVersionMember[];
+}
+
+export interface CleaningArchiveItem {
+  file: CleaningFileItem;
+  origin: 'VERSION_FAMILY' | 'MANUAL';
+  familyId: number | null;
+  currentVersionName: string | null;
+  currentVersionDisplayPath: string | null;
+  gedActive: boolean;
+}
+
+export interface CleaningArchiveResponse {
+  totalCount: number;
+  totalBytes: number;
+  displayedCount: number;
+  pendingFamiliesCount: number;
+  items: CleaningArchiveItem[];
+  nextCursor: string | null;
 }

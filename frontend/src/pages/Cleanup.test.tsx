@@ -11,6 +11,8 @@ const mockGetScan = vi.fn();
 const mockListGroups = vi.fn();
 const mockListGroupFiles = vi.fn();
 const mockListRelationGroups = vi.fn();
+const mockListVersionFamilies = vi.fn();
+const mockListArchive = vi.fn();
 const mockPatchGroup = vi.fn();
 const mockExecuteBulk = vi.fn();
 const mockUndo = vi.fn();
@@ -22,6 +24,9 @@ vi.mock('../services/cleaningApi', () => ({
     getScan: (...args: unknown[]) => mockGetScan(...args),
     listGroups: (...args: unknown[]) => mockListGroups(...args),
     listRelationGroups: (...args: unknown[]) => mockListRelationGroups(...args),
+    listVersionFamilies: (...args: unknown[]) => mockListVersionFamilies(...args),
+    listArchive: (...args: unknown[]) => mockListArchive(...args),
+    archiveXlsxUrl: (id: string) => `/api/ged/cleaning/scans/${id}/archive.xlsx`,
     listGroupFiles: (...args: unknown[]) => mockListGroupFiles(...args),
     listFiles: vi.fn().mockResolvedValue({ data: { items: [], nextCursor: null, previousCursor: null, total: 0 } }),
     listFolders: vi.fn().mockResolvedValue({ data: { folders: [], truncated: false, totalDirectChildren: 0 } }),
@@ -308,5 +313,65 @@ describe('Cleanup page (Lot 2)', () => {
     expect(await screen.findByText(/Comparaison côte à côte|Side-by-side comparison/i)).toBeInTheDocument();
     expect(screen.getByText('\\\\srv\\a\\Facture_Janvier.txt')).toBeInTheDocument();
     expect(screen.getByText('\\\\srv\\a\\Facture_Mars.txt')).toBeInTheDocument();
+  });
+
+  it('renders Lot 6 Archive synthesis view with full displayPath and Excel download link', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null,
+        roots: [{ id: 'r1', label: 'Partage', displayPath: '\\\\srv\\a', hasDisplayPath: true, available: true }],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000, similarityThreshold: 0.85 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-l6', label: 'Analyse Lot 6', status: 'COMPLETED', phase: null,
+        filesSeen: 5, filesFailed: 0, bytesSeen: 10000, phaseDone: 5, phaseTotal: 5,
+        algorithmVersion: '1.2.0', error: null, createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'RH', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 5, bytesSeen: 10000 }],
+        summary: {
+          totalFiles: 5, totalBytes: 10000, hashedFiles: 5, exactGroups: 0, exactCopiesRemovable: 0,
+          reclaimableBytes: 0, acrossFolderGroups: 0, hardLinkFiles: 0,
+          versionFamiliesTotal: 1, versionFamiliesEstablished: 1, versionFamiliesPending: 0,
+          archiveCount: 1, archiveBytes: 2048, oldVersionsInGed: 1,
+          issueCounts: {}, folders: [], folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 120, algorithmVersion: '1.2.0',
+        },
+      },
+    });
+    mockListArchive.mockResolvedValue({
+      data: {
+        totalCount: 1, totalBytes: 2048, displayedCount: 1, pendingFamiliesCount: 0, nextCursor: null,
+        items: [{
+          origin: 'VERSION_FAMILY',
+          familyId: 42,
+          currentVersionName: 'Procedure_v4.docx',
+          currentVersionDisplayPath: '\\\\srv\\a\\RH\\Procedure_v4.docx',
+          gedActive: true,
+          file: {
+            id: 200, folderId: 1, folderLabel: 'RH', sourceType: 'LOCAL',
+            relativePath: 'Procedure_v3.docx', displayPath: '\\\\srv\\a\\RH\\Procedure_v3.docx',
+            sizeBytes: 2048, modifiedAt: '2025-03-12T10:00:00Z', extension: 'docx',
+            sha256: 'sha-v3', issue: null, suggestion: 'TO_ARCHIVE', reason: 'OLD_VERSION_CONFIRMED',
+            referenceFileId: null, choiceSource: 'USER', gedKnown: true, gedLifecycle: 'INGESTED',
+            groupSize: 0, reclaimableBytes: 0,
+          },
+        }],
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-l6&view=archive']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('\\\\srv\\a\\RH\\Procedure_v3.docx')).toBeInTheDocument();
+    const downloadLink = await screen.findByRole('link', { name: /Télécharger le fichier Excel|Download Excel file/i });
+    expect(downloadLink).toHaveAttribute('href', '/api/ged/cleaning/scans/scan-l6/archive.xlsx');
   });
 });

@@ -7,7 +7,7 @@ public final class CleaningModels {
 
     private CleaningModels() {}
 
-    public static final String ALGORITHM_VERSION = "1.1.0";
+    public static final String ALGORITHM_VERSION = "1.2.0";
 
     public enum ScanStatus {
         PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, CANCELLED, INTERRUPTED
@@ -39,5 +39,21 @@ public final class CleaningModels {
 
     public enum RelationType {
         SAME_TEXT, SAME_OFFICE_CONTENT, NEAR_COPY
+    }
+
+    public enum FamilyMembership {
+        CONFIRMED_BY_RULE, POSSIBLE
+    }
+
+    public enum OrderStatus {
+        ESTABLISHED, PROBABLE, UNKNOWN
+    }
+
+    public enum FamilyUserStatus {
+        PENDING, CONFIRMED, REJECTED
+    }
+
+    public enum VersionRole {
+        CURRENT, OLD, UNORDERED
     }
 }

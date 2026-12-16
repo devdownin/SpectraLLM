@@ -30,19 +30,25 @@ public class CleaningController {
     private final CleaningQueryService queryService;
     private final CleaningExportService exportService;
     private final CleaningCorrectionService correctionService;
+    private final CleaningVersionService versionService;
+    private final CleaningArchiveExportService archiveExportService;
 
     public CleaningController(CleaningProperties properties,
                               LocalCleaningSource localSource,
                               CleaningScanService scanService,
                               CleaningQueryService queryService,
                               CleaningExportService exportService,
-                              CleaningCorrectionService correctionService) {
+                              CleaningCorrectionService correctionService,
+                              CleaningVersionService versionService,
+                              CleaningArchiveExportService archiveExportService) {
         this.properties = properties;
         this.localSource = localSource;
         this.scanService = scanService;
         this.queryService = queryService;
         this.exportService = exportService;
         this.correctionService = correctionService;
+        this.versionService = versionService;
+        this.archiveExportService = archiveExportService;
     }
 
     @GetMapping("/capabilities")
@@ -379,6 +385,119 @@ public class CleaningController {
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(job.fileName(), StandardCharsets.UTF_8).build().toString())
+                .body(body);
+    }
+
+    // ── Lot 6: Version families, Archive synthesis & archive.xlsx ────────────
+
+    @GetMapping("/scans/{id}/version-families")
+    @Operation(summary = "Familles d'anciennes versions paginées (GED en tête, puis établi/probable/inconnu)")
+    public ResponseEntity<?> listVersionFamilies(
+            @PathVariable String id,
+            @RequestParam(required = false) String order,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "50") int limit) {
+        try {
+            return ResponseEntity.ok(versionService.listFamilies(id, order, status, folderId, q, cursor, limit));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PatchMapping("/scans/{id}/version-families/{familyId}")
+    @Operation(summary = "Décide sur une famille (CONFIRM, REJECT, SET_CURRENT, REORDER, REMOVE_MEMBER)")
+    public ResponseEntity<?> patchVersionFamily(
+            @PathVariable String id,
+            @PathVariable long familyId,
+            @RequestBody CleaningDtos.FamilyPatchRequest request) {
+        try {
+            return ResponseEntity.ok(versionService.patchFamily(id, familyId, request));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/scans/{id}/version-families/confirm")
+    @Operation(summary = "Confirme en lot uniquement les familles à l'ordre ESTABLISHED")
+    public ResponseEntity<?> confirmEstablishedFamilies(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(versionService.confirmEstablishedBatch(id));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/scans/{id}/archive")
+    @Operation(summary = "Synthèse des documents à archiver (anciennes versions confirmées + ajouts manuels)")
+    public ResponseEntity<?> listArchive(
+            @PathVariable String id,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(required = false) String origin,
+            @RequestParam(required = false) Boolean ged,
+            @RequestParam(defaultValue = "folder") String sort,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "50") int limit) {
+        try {
+            return ResponseEntity.ok(versionService.listArchive(id, folderId, origin, ged, sort, cursor, limit));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PutMapping("/scans/{id}/archive/{fileId}")
+    @Operation(summary = "Ajoute manuellement un document à la liste À archiver (refuse les copies exactes en trop)")
+    public ResponseEntity<?> addManualArchive(@PathVariable String id, @PathVariable long fileId) {
+        try {
+            return ResponseEntity.ok(versionService.addManualArchive(id, fileId));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (CleaningVersionService.ExactCopyArchiveConflictException e) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", e.getMessage());
+            body.put("referenceFileId", e.getReferenceFileId());
+            return ResponseEntity.status(409).body(body);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/scans/{id}/archive/{fileId}")
+    @Operation(summary = "Retire un document de la liste À archiver sans défaire sa famille")
+    public ResponseEntity<?> removeFromArchive(@PathVariable String id, @PathVariable long fileId) {
+        try {
+            return ResponseEntity.ok(versionService.removeFromArchive(id, fileId));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/scans/{id}/archive.xlsx")
+    @Operation(summary = "Télécharge documents-a-archiver-AAAA-MM-JJ.xlsx en flux (feuilles À archiver + À lire)")
+    public ResponseEntity<StreamingResponseBody> downloadArchiveXlsx(@PathVariable String id) {
+        try {
+            exportService.requireExportableScan(id);
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).build();
+        }
+        String fileName = archiveExportService.buildArchiveFileName();
+        StreamingResponseBody body = out -> archiveExportService.writeArchiveXlsx(id, out);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(fileName, StandardCharsets.UTF_8).build().toString())
                 .body(body);
     }
 
