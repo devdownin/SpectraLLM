@@ -14,6 +14,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -61,7 +63,8 @@ public class CleaningCorrectionService {
             String token,
             String scanId,
             List<FileSnapshot> files,
-            Map<Long, Integer> previousFolderRanks
+            Map<Long, Integer> previousFolderRanks,
+            CleaningDecisionService.ExactGroupDecisionSnapshot decisions
     ) {}
 
     private static final class BulkJobState {
@@ -75,6 +78,7 @@ public class CleaningCorrectionService {
         volatile long reclaimableBytes;
         volatile long exactCopiesRemovable;
         volatile String error;
+        volatile long finishedAtMillis;
 
         BulkJobState(String scanId, String action, long total) {
             this.scanId = scanId;
@@ -92,12 +96,16 @@ public class CleaningCorrectionService {
     private final CleaningScanFolderRepository folderRepo;
     private final CleaningQueryService queryService;
     private final CleaningDecisionService decisionService;
+    private final SharePointCleaningSource sharePointSource;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
 
     private final Map<String, Deque<UndoSnapshot>> undoStacks = new ConcurrentHashMap<>();
     private final Map<String, BulkJobState> bulkJobs = new ConcurrentHashMap<>();
+    /** Une seule correction à la fois par analyse : lignes, décisions et résumé restent cohérents. */
+    private final Map<String, ReentrantLock> scanLocks = new ConcurrentHashMap<>();
+    private static final long FINISHED_JOB_RETENTION_MS = 60L * 60L * 1000L;
     private final ExecutorService bulkExecutor = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "cleaning-bulk");
         t.setDaemon(true);
@@ -108,12 +116,14 @@ public class CleaningCorrectionService {
                                      CleaningScanFolderRepository folderRepo,
                                      CleaningQueryService queryService,
                                      CleaningDecisionService decisionService,
+                                     SharePointCleaningSource sharePointSource,
                                      JdbcTemplate jdbcTemplate,
                                      PlatformTransactionManager txManager) {
         this.scanRepo = scanRepo;
         this.folderRepo = folderRepo;
         this.queryService = queryService;
         this.decisionService = decisionService;
+        this.sharePointSource = sharePointSource;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -128,6 +138,10 @@ public class CleaningCorrectionService {
     }
 
     public CleaningDtos.CorrectionResult patchGroup(String scanId, String sha256, CleaningDtos.GroupPatchRequest req, String actor) {
+        return withScanLock(scanId, () -> doPatchGroup(scanId, sha256, req, actor));
+    }
+
+    private CleaningDtos.CorrectionResult doPatchGroup(String scanId, String sha256, CleaningDtos.GroupPatchRequest req, String actor) {
         requireEditableScan(scanId);
         if (req == null || req.action() == null || req.action().isBlank()) {
             throw new IllegalArgumentException("Une action est requise (SET_REFERENCE, KEEP_ALL, RESET_TO_RULE).");
@@ -141,14 +155,20 @@ public class CleaningCorrectionService {
         }
 
         List<FileSnapshot> undoFiles = snapshotRows(rows);
-        List<Object[]> updates = computeGroupUpdates(rows, action, req.referenceFileId(), null, folderById);
+        CleaningRemovalGuard guard = newGuard(scanId, folderById);
+        List<Object[]> updates = computeGroupUpdates(rows, action, req.referenceFileId(), null, folderById, guard);
         if (updates.isEmpty()) {
             throw new IllegalArgumentException("Action ou fichier de référence invalide.");
         }
 
-        txTemplate.executeWithoutResult(st -> applyFileUpdatesBatched(updates));
+        CleaningDecisionService.ExactGroupDecisionSnapshot decisionsBefore =
+                decisionService.snapshotExactGroupDecisions(scanId, List.of(sha256));
+        txTemplate.executeWithoutResult(st -> {
+            guard.persistFetchedLabels(jdbcTemplate);
+            applyFileUpdatesBatched(updates);
+        });
         decisionService.persistExactGroupDecision(scanId, sha256, action, actor);
-        String token = recordUndo(scanId, undoFiles, null);
+        String token = recordUndo(scanId, undoFiles, null, decisionsBefore);
         long[] totals = recomputeAndSaveSummary(scanId);
         return new CleaningDtos.CorrectionResult(scanId, 1L, totals[0], totals[1], token);
     }
@@ -156,6 +176,10 @@ public class CleaningCorrectionService {
     // ── L4-2: Preferred folders (manual USER choices survive!) ───────────────
 
     public CleaningDtos.CorrectionResult updatePreferredFolders(String scanId, CleaningDtos.PreferredFoldersRequest req) {
+        return withScanLock(scanId, () -> doUpdatePreferredFolders(scanId, req));
+    }
+
+    private CleaningDtos.CorrectionResult doUpdatePreferredFolders(String scanId, CleaningDtos.PreferredFoldersRequest req) {
         requireEditableScan(scanId);
         List<Long> preferredIds = req != null && req.preferredFolderIds() != null ? req.preferredFolderIds() : List.of();
         List<CleaningScanFolderEntity> folders = folderRepo.findByScanIdOrderByPositionAsc(scanId);
@@ -178,18 +202,24 @@ public class CleaningCorrectionService {
 
         List<FileSnapshot> undoFiles = new ArrayList<>();
         List<Object[]> allUpdates = new ArrayList<>();
-        for (String sha : ruleShas) {
-            List<GroupRow> rows = loadGroupRows(scanId, sha);
-            if (rows.size() < 2) continue;
-            undoFiles.addAll(snapshotRows(rows));
-            allUpdates.addAll(computeGroupUpdates(rows, "RESET_TO_RULE", null, null, folderById));
+        CleaningRemovalGuard guard = newGuard(scanId, folderById);
+        for (int start = 0; start < ruleShas.size(); start += BATCH_SIZE) {
+            List<String> chunk = ruleShas.subList(start, Math.min(ruleShas.size(), start + BATCH_SIZE));
+            Map<String, List<GroupRow>> bySha = loadGroupRowsBatch(scanId, chunk);
+            for (String sha : chunk) {
+                List<GroupRow> rows = bySha.get(sha);
+                if (rows == null || rows.size() < 2) continue;
+                undoFiles.addAll(snapshotRows(rows));
+                allUpdates.addAll(computeGroupUpdates(rows, "RESET_TO_RULE", null, null, folderById, guard));
+            }
         }
 
         txTemplate.executeWithoutResult(st -> {
             folderRepo.saveAll(folders);
+            guard.persistFetchedLabels(jdbcTemplate);
             applyFileUpdatesBatched(allUpdates);
         });
-        String token = recordUndo(scanId, undoFiles, prevRanks);
+        String token = recordUndo(scanId, undoFiles, prevRanks, null);
         long[] totals = recomputeAndSaveSummary(scanId);
         return new CleaningDtos.CorrectionResult(scanId, ruleShas.size(), totals[0], totals[1], token);
     }
@@ -218,16 +248,19 @@ public class CleaningCorrectionService {
         }
 
         if (actualCount <= ASYNC_BULK_THRESHOLD) {
-            CleaningDtos.CorrectionResult res = runBulkAtomic(scanId, action, req.preferredFolderId(), targetShas, null);
+            CleaningDtos.CorrectionResult res = withScanLock(scanId,
+                    () -> runBulkAtomic(scanId, action, req.preferredFolderId(), targetShas, null));
             return new BulkDispatchResult(false, res, null);
         }
 
+        purgeFinishedBulkJobs();
         BulkJobState job = new BulkJobState(scanId, action, actualCount);
         bulkJobs.put(job.jobId, job);
         bulkExecutor.submit(() -> {
             job.status = "RUNNING";
             try {
-                CleaningDtos.CorrectionResult res = runBulkAtomic(scanId, action, req.preferredFolderId(), targetShas, job);
+                CleaningDtos.CorrectionResult res = withScanLock(scanId,
+                        () -> runBulkAtomic(scanId, action, req.preferredFolderId(), targetShas, job));
                 job.undoToken = res.undoToken();
                 job.reclaimableBytes = res.reclaimableBytes();
                 job.exactCopiesRemovable = res.exactCopiesRemovable();
@@ -237,6 +270,8 @@ public class CleaningCorrectionService {
                 log.warn("Action en masse {} échouée : {}", job.jobId, e.getMessage());
                 job.error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 job.status = "FAILED";
+            } finally {
+                job.finishedAtMillis = System.currentTimeMillis();
             }
         });
         return new BulkDispatchResult(true, null, job.snapshot());
@@ -250,6 +285,10 @@ public class CleaningCorrectionService {
     // ── Atomic Undo ──────────────────────────────────────────────────────────
 
     public CleaningDtos.CorrectionResult undo(String scanId, String undoToken) {
+        return withScanLock(scanId, () -> doUndo(scanId, undoToken));
+    }
+
+    private CleaningDtos.CorrectionResult doUndo(String scanId, String undoToken) {
         requireEditableScan(scanId);
         Deque<UndoSnapshot> stack = undoStacks.get(scanId);
         UndoSnapshot found = null;
@@ -288,6 +327,9 @@ public class CleaningCorrectionService {
             }
             applyFileUpdatesBatched(restoreUpdates);
         });
+        if (snapshot.decisions() != null) {
+            decisionService.restoreExactGroupDecisions(snapshot.decisions());
+        }
 
         long[] totals = recomputeAndSaveSummary(scanId);
         return new CleaningDtos.CorrectionResult(scanId, snapshot.files().size(), totals[0], totals[1], null);
@@ -303,6 +345,8 @@ public class CleaningCorrectionService {
         }
 
         Map<Long, CleaningScanFolderEntity> folderById = queryService.loadFolderMap(scanId);
+        CleaningRemovalGuard guard = newGuard(scanId, folderById);
+        List<String> affectedShas = new ArrayList<>();
 
         // Fast bulk path: load all rows for targetShas in chunks using H2 = ANY(?)
         List<FileSnapshot> undoFiles = new ArrayList<>(targetShas.size() * 2);
@@ -325,20 +369,33 @@ public class CleaningCorrectionService {
                     if (!hasFolderMember) continue;
                 }
 
-                List<Object[]> groupUpdates = computeGroupUpdates(rows, action, null, preferredFolderId, folderById);
+                List<Object[]> groupUpdates = computeGroupUpdates(rows, action, null, preferredFolderId, folderById, guard);
                 if (!groupUpdates.isEmpty()) {
                     undoFiles.addAll(snapshotRows(rows));
                     allUpdates.addAll(groupUpdates);
+                    affectedShas.add(sha);
                     affectedGroups++;
                 }
             }
             if (job != null) job.processed = Math.min(targetShas.size(), start + shaChunk.size());
         }
 
-        // Single atomic transaction (all-or-nothing) with batched JDBC updates!
-        txTemplate.executeWithoutResult(st -> applyFileUpdatesBatched(allUpdates));
+        // Les décisions humaines (KEEP_ALL, RESET_TO_RULE) sont enregistrées comme pour un groupe seul,
+        // pour être reprises à l'analyse suivante. PREFER_FOLDER reste un choix de règle propre à l'analyse.
+        boolean persistDecisions = !"PREFER_FOLDER".equals(action);
+        CleaningDecisionService.ExactGroupDecisionSnapshot decisionsBefore = persistDecisions
+                ? decisionService.snapshotExactGroupDecisions(scanId, affectedShas) : null;
 
-        String token = recordUndo(scanId, undoFiles, null);
+        // Single atomic transaction (all-or-nothing) with batched JDBC updates!
+        txTemplate.executeWithoutResult(st -> {
+            guard.persistFetchedLabels(jdbcTemplate);
+            applyFileUpdatesBatched(allUpdates);
+        });
+        if (persistDecisions) {
+            decisionService.persistExactGroupDecisions(scanId, affectedShas, action, "api");
+        }
+
+        String token = recordUndo(scanId, undoFiles, null, decisionsBefore);
         long[] totals = recomputeAndSaveSummary(scanId);
         return new CleaningDtos.CorrectionResult(scanId, affectedGroups, totals[0], totals[1], token);
     }
@@ -387,13 +444,15 @@ public class CleaningCorrectionService {
     private record GroupRow(
             long id, long folderId, String sha256, String relativePath, String fileNameLower,
             long sizeBytes, Instant modifiedAt, String fileKey,
-            String suggestion, String reason, Long referenceFileId, String choiceSource, long reclaimableBytes
+            String suggestion, String reason, Long referenceFileId, String choiceSource, long reclaimableBytes,
+            String externalId, String retentionLabel
     ) {}
 
     private List<GroupRow> loadGroupRows(String scanId, String sha256) {
         return jdbcTemplate.query("""
                 SELECT id, folder_id, sha256, relative_path, file_name_lower, size_bytes, modified_at,
-                       file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes
+                       file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes,
+                       external_id, retention_label
                 FROM cleaning_files
                 WHERE scan_id = ? AND sha256 = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                 ORDER BY id ASC
@@ -405,7 +464,8 @@ public class CleaningCorrectionService {
         String[] arr = shas.toArray(String[]::new);
         jdbcTemplate.query("""
                 SELECT id, folder_id, sha256, relative_path, file_name_lower, size_bytes, modified_at,
-                       file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes
+                       file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes,
+                       external_id, retention_label
                 FROM cleaning_files
                 WHERE scan_id = ? AND sha256 = ANY(?) AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                 ORDER BY id ASC
@@ -425,11 +485,13 @@ public class CleaningCorrectionService {
                 rs.getString("relative_path"), rs.getString("file_name_lower"),
                 rs.getLong("size_bytes"), ts != null ? ts.toInstant() : null,
                 rs.getString("file_key"), rs.getString("suggestion"), rs.getString("reason"),
-                refId, rs.getString("choice_source"), rs.getLong("reclaimable_bytes"));
+                refId, rs.getString("choice_source"), rs.getLong("reclaimable_bytes"),
+                rs.getString("external_id"), rs.getString("retention_label"));
     }
 
     private List<Object[]> computeGroupUpdates(List<GroupRow> rows, String action, Long requestedRefId,
-                                               Long preferredFolderId, Map<Long, CleaningScanFolderEntity> folderById) {
+                                               Long preferredFolderId, Map<Long, CleaningScanFolderEntity> folderById,
+                                               CleaningRemovalGuard guard) {
         List<Object[]> updates = new ArrayList<>(rows.size());
         switch (action) {
             case "KEEP_ALL" -> {
@@ -451,7 +513,7 @@ public class CleaningCorrectionService {
                 if (requestedRefId == null) return List.of();
                 GroupRow ref = rows.stream().filter(r -> r.id() == requestedRefId).findFirst().orElse(null);
                 if (ref == null) return List.of();
-                buildReferenceGroupUpdates(rows, ref, "USER_CHOICE", CleaningModels.ChoiceSource.USER.name(), updates);
+                buildReferenceGroupUpdates(rows, ref, "USER_CHOICE", CleaningModels.ChoiceSource.USER.name(), updates, guard);
             }
             case "PREFER_FOLDER" -> {
                 if (preferredFolderId == null) return List.of();
@@ -460,37 +522,49 @@ public class CleaningCorrectionService {
                         .sorted((a, b) -> compareForRule(a, b, folderById))
                         .toList();
                 if (inFolder.isEmpty()) return List.of();
-                buildReferenceGroupUpdates(rows, inFolder.get(0), "PREFERRED_FOLDER", CleaningModels.ChoiceSource.RULE.name(), updates);
+                buildReferenceGroupUpdates(rows, inFolder.get(0), "PREFERRED_FOLDER", CleaningModels.ChoiceSource.RULE.name(), updates, guard);
             }
             case "RESET_TO_RULE" -> {
                 List<GroupRow> ordered = new ArrayList<>(rows);
                 ordered.sort((a, b) -> compareForRule(a, b, folderById));
                 GroupRow ref = ordered.get(0);
                 String ruleReason = determineRuleReason(ref, ordered.get(1), folderById);
-                buildReferenceGroupUpdates(ordered, ref, ruleReason, CleaningModels.ChoiceSource.RULE.name(), updates);
+                buildReferenceGroupUpdates(ordered, ref, ruleReason, CleaningModels.ChoiceSource.RULE.name(), updates, guard);
             }
             default -> { return List.of(); }
         }
         return updates;
     }
 
+    /**
+     * Désigne {@code ref} comme référence du groupe. Une copie n'est proposée à la suppression que si
+     * aucun garde-fou de l'analyse ne s'y oppose (lien physique, OneDrive synchronisé, étiquette de
+     * rétention) : une correction ne rouvre jamais une suppression bloquée.
+     */
     private static void buildReferenceGroupUpdates(List<GroupRow> rows, GroupRow ref, String refReason,
-                                                   String choiceSource, List<Object[]> updates) {
+                                                   String choiceSource, List<Object[]> updates,
+                                                   CleaningRemovalGuard guard) {
         Set<String> seenFileKeys = new HashSet<>();
         if (ref.fileKey() != null) seenFileKeys.add(ref.fileKey());
-        int distinctPhysical = 1;
         List<GroupRow> physicalCopies = new ArrayList<>();
-        List<GroupRow> hardLinks = new ArrayList<>();
+        List<Object[]> reviewUpdates = new ArrayList<>();
         for (GroupRow r : rows) {
             if (r.id() == ref.id()) continue;
             if (r.fileKey() != null && !seenFileKeys.add(r.fileKey())) {
-                hardLinks.add(r);
-            } else {
-                distinctPhysical++;
-                physicalCopies.add(r);
+                reviewUpdates.add(new Object[]{
+                        CleaningModels.Suggestion.REVIEW.name(), CleaningRemovalGuard.REASON_HARD_LINK,
+                        ref.id(), choiceSource, 0L, r.id()});
+                continue;
             }
+            String blocked = guard.blockingReason(ref.folderId(), r.id(), r.folderId(), r.externalId(), r.retentionLabel());
+            if (blocked != null) {
+                reviewUpdates.add(new Object[]{
+                        CleaningModels.Suggestion.REVIEW.name(), blocked, ref.id(), choiceSource, 0L, r.id()});
+                continue;
+            }
+            physicalCopies.add(r);
         }
-        long groupReclaimable = ref.sizeBytes() * Math.max(0, distinctPhysical - 1);
+        long groupReclaimable = ref.sizeBytes() * physicalCopies.size();
         updates.add(new Object[]{
                 CleaningModels.Suggestion.KEEP.name(), refReason, ref.id(), choiceSource, groupReclaimable, ref.id()
         });
@@ -499,11 +573,7 @@ public class CleaningCorrectionService {
                     CleaningModels.Suggestion.REMOVE_CANDIDATE.name(), "EXACT_COPY", ref.id(), choiceSource, 0L, copy.id()
             });
         }
-        for (GroupRow hl : hardLinks) {
-            updates.add(new Object[]{
-                    CleaningModels.Suggestion.REVIEW.name(), "HARD_LINK", ref.id(), choiceSource, 0L, hl.id()
-            });
-        }
+        updates.addAll(reviewUpdates);
     }
 
     private void applyFileUpdatesBatched(List<Object[]> updates) {
@@ -549,7 +619,8 @@ public class CleaningCorrectionService {
                     prev.sharePointSkippedShortcuts(), prev.sharePointSkippedOneNote(), prev.sharePointBytesDownloaded(),
                     prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
                     prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
-                    prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());
+                    prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion(),
+                    prev.decisionsCarriedOver(), prev.decisionsNeedingReview(), countValidatedFiles(scanId));
             try {
                 scan.setSummaryJson(mapper.writeValueAsString(updated));
                 scanRepo.save(scan);
@@ -558,11 +629,12 @@ public class CleaningCorrectionService {
         return new long[]{recVal, remVal};
     }
 
-    private String recordUndo(String scanId, List<FileSnapshot> files, Map<Long, Integer> prevRanks) {
+    private String recordUndo(String scanId, List<FileSnapshot> files, Map<Long, Integer> prevRanks,
+                              CleaningDecisionService.ExactGroupDecisionSnapshot decisions) {
         String token = UUID.randomUUID().toString();
         Deque<UndoSnapshot> stack = undoStacks.computeIfAbsent(scanId, k -> new ArrayDeque<>());
         synchronized (stack) {
-            stack.addFirst(new UndoSnapshot(token, scanId, files, prevRanks));
+            stack.addFirst(new UndoSnapshot(token, scanId, files, prevRanks, decisions));
             while (stack.size() > MAX_UNDO_PER_SCAN) stack.removeLast();
         }
         return token;
@@ -574,6 +646,36 @@ public class CleaningCorrectionService {
             out.add(new FileSnapshot(r.id(), r.suggestion(), r.reason(), r.referenceFileId(), r.choiceSource(), r.reclaimableBytes()));
         }
         return out;
+    }
+
+    private <T> T withScanLock(String scanId, Supplier<T> action) {
+        ReentrantLock lock = scanLocks.computeIfAbsent(scanId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void purgeFinishedBulkJobs() {
+        long cutoff = System.currentTimeMillis() - FINISHED_JOB_RETENTION_MS;
+        bulkJobs.values().removeIf(j -> j.finishedAtMillis > 0 && j.finishedAtMillis < cutoff);
+    }
+
+    private CleaningRemovalGuard newGuard(String scanId, Map<Long, CleaningScanFolderEntity> folderById) {
+        CleaningDtos.ScanSummary summary = scanRepo.findById(scanId).map(queryService::parseSummary).orElse(null);
+        Set<String> syncedPairs = summary != null
+                ? CleaningRemovalGuard.syncedFolderPairs(summary.duplicateMountWarnings()) : Set.of();
+        return new CleaningRemovalGuard(folderById, syncedPairs, sharePointSource);
+    }
+
+    private long countValidatedFiles(String scanId) {
+        Long n = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM cleaning_files
+                WHERE scan_id = ? AND (choice_source = 'USER' OR decision_status IN ('CARRIED_OVER', 'VALIDATED'))
+                """, Long.class, scanId);
+        return n != null ? n : 0L;
     }
 
     private CleaningScanEntity requireEditableScan(String scanId) {

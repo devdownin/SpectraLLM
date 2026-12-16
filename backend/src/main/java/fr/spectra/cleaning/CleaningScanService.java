@@ -936,14 +936,8 @@ public class CleaningScanService {
         for (CleaningScanFolderEntity f : folders) folderById.put(f.getId(), f);
 
         // Synced OneDrive + SharePoint folder pairs MUST block REMOVE_CANDIDATE between them (L3-6)
-        Set<String> syncedFolderPairs = new HashSet<>();
-        for (CleaningDtos.DuplicateMountWarning w : duplicateMountWarnings) {
-            if (w.syncedSharePoint()) {
-                long lo = Math.min(w.folderAId(), w.folderBId());
-                long hi = Math.max(w.folderAId(), w.folderBId());
-                syncedFolderPairs.add(lo + ":" + hi);
-            }
-        }
+        Set<String> syncedFolderPairs = CleaningRemovalGuard.syncedFolderPairs(duplicateMountWarnings);
+        CleaningRemovalGuard guard = new CleaningRemovalGuard(folderById, syncedFolderPairs, sharePointSource);
 
         // Find all SHA-256 hashes appearing >= 2 times (including NO_TEXT / TEXT_TOO_SHORT: exact copy takes precedence per §4.7 & §4.12.7)
         List<String> dupShas = jdbcTemplate.queryForList("""
@@ -967,7 +961,6 @@ public class CleaningScanService {
         Map<String, long[]> overlapAcc = new HashMap<>(); // "minId:maxId" -> [groups, copies, reclaimableBytes]
 
         List<Object[]> planUpdates = new ArrayList<>(INSERT_BATCH_SIZE);
-        List<Object[]> retentionUpdates = new ArrayList<>();
 
         for (String sha : dupShas) {
             List<PlanMember> members = jdbcTemplate.query("""
@@ -1003,23 +996,14 @@ public class CleaningScanService {
                     hardLinks.add(m);
                     continue;
                 }
-                long lo = Math.min(ref.folderId(), m.folderId());
-                long hi = Math.max(ref.folderId(), m.folderId());
-                if (syncedFolderPairs.contains(lo + ":" + hi)) {
+                String blocked = guard.blockingReason(ref.folderId(), m.id(), m.folderId(), m.externalId(), null);
+                if (CleaningRemovalGuard.REASON_SYNCED.equals(blocked)) {
                     blockedSyncedCopies.add(m);
                     continue;
                 }
-                CleaningScanFolderEntity mf = folderById.get(m.folderId());
-                if (mf != null && mf.getSourceType() == CleaningModels.SourceType.SHAREPOINT
-                        && m.externalId() != null && m.externalId().contains(":")) {
-                    int sep = m.externalId().indexOf(':');
-                    String label = sharePointSource.fetchRetentionLabel(
-                            mf.getConnectionId(), m.externalId().substring(0, sep), m.externalId().substring(sep + 1));
-                    if (label != null && !label.isBlank()) {
-                        retentionUpdates.add(new Object[]{label, m.id()});
-                        blockedRetentionCopies.add(m);
-                        continue;
-                    }
+                if (CleaningRemovalGuard.REASON_RETENTION.equals(blocked)) {
+                    blockedRetentionCopies.add(m);
+                    continue;
                 }
                 physicalCopies.add(m);
             }
@@ -1120,10 +1104,7 @@ public class CleaningScanService {
             }
         }
         flushPlanUpdates(planUpdates);
-        if (!retentionUpdates.isEmpty()) {
-            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                    "UPDATE cleaning_files SET retention_label = ? WHERE id = ?", retentionUpdates));
-        }
+        txTemplate.executeWithoutResult(st -> guard.persistFetchedLabels(jdbcTemplate));
 
         // L3-5: Detect SAME_OFFICE_CONTENT relations (different binary sha256, identical office_content_hash -> REVIEW, NEVER REMOVE_CANDIDATE)
         long sameOfficeContentGroups = detectSameOfficeContent(scanId, folderById);
@@ -1171,7 +1152,7 @@ public class CleaningScanService {
                 .toList();
 
         // P2 (§6): Apply saved human decisions across scans (unchanged real_path + sha256) and flag changed files
-        CleaningDecisionService.CarryOverStats carryStats = decisionService.applySavedDecisions(scanId, folderById);
+        CleaningDecisionService.CarryOverStats carryStats = decisionService.applySavedDecisions(scanId, folderById, syncedFolderPairs);
         // Recompute exact-group reclaimable & archive totals after decision carry-over
         long finalExactRemovable = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM cleaning_files WHERE scan_id = ? AND suggestion = 'REMOVE_CANDIDATE'", Long.class, scanId);

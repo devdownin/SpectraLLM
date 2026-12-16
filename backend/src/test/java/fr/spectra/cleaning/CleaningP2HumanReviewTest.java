@@ -206,6 +206,64 @@ class CleaningP2HumanReviewTest {
         assertThat(proposedMember.file().relativePath()).contains("v3");
     }
 
+    private long decisionsFor(String sha) {
+        return decisionRepo.findAll().stream().filter(d -> sha.equals(d.getSha256())).count();
+    }
+
+    @Test
+    void correctionsPersistDecisionsInBulk_undoRestoresThem_andCarriedOverGroupsStayVisible() throws Exception {
+        Path dirA = Files.createDirectories(rootDir.resolve("p2-undo-a-" + UUID.randomUUID()));
+        Path dirB = Files.createDirectories(rootDir.resolve("p2-undo-b-" + UUID.randomUUID()));
+        byte[] contrat = "Contrat cadre de maintenance des equipements de peage, edition 2026.".getBytes(StandardCharsets.UTF_8);
+        byte[] facture = "Facture recapitulative des interventions de viabilite hivernale, lot nord.".getBytes(StandardCharsets.UTF_8);
+        Files.write(dirA.resolve("contrat.txt"), contrat);
+        Files.write(dirB.resolve("contrat.txt"), contrat);
+        Files.write(dirA.resolve("facture.txt"), facture);
+        Files.write(dirB.resolve("facture.txt"), facture);
+        List<CleaningDtos.FolderRequest> folders = List.of(
+                new CleaningDtos.FolderRequest("LOCAL", dirA.toString(), null, "Dossier A"),
+                new CleaningDtos.FolderRequest("LOCAL", dirB.toString(), null, "Dossier B"));
+
+        CleaningScanEntity scan1 = scanService.runScanSync(new CleaningDtos.ScanRequest("Undo 1", folders, null, true, 0.70, false));
+        scansToClean.add(scan1.getId());
+        String contratSha = jdbcTemplate.queryForObject(
+                "SELECT MIN(sha256) FROM cleaning_files WHERE scan_id = ? AND file_name_lower = 'contrat.txt'", String.class, scan1.getId());
+        String factureSha = jdbcTemplate.queryForObject(
+                "SELECT MIN(sha256) FROM cleaning_files WHERE scan_id = ? AND file_name_lower = 'facture.txt'", String.class, scan1.getId());
+        correctionService.patchGroup(scan1.getId(), contratSha, new CleaningDtos.GroupPatchRequest("KEEP_ALL", null), "alice");
+        assertThat(decisionsFor(contratSha)).isEqualTo(2L);
+
+        // Un groupe ignoré repris à l'analyse suivante reste listé (et donc modifiable).
+        CleaningScanEntity scan2 = scanService.runScanSync(new CleaningDtos.ScanRequest("Undo 2", folders, null, true, 0.70, false));
+        scansToClean.add(scan2.getId());
+        assertThat(queryService.listExactGroups(scan2.getId(), null, null, "reclaimable", null, null, 20).items())
+                .extracting(CleaningDtos.ExactGroupItem::sha256)
+                .contains(contratSha, factureSha);
+        long carried = queryService.parseSummary(scan2).decisionsCarriedOver();
+        assertThat(carried).isGreaterThanOrEqualTo(2L);
+
+        // Annuler une correction annule aussi la décision enregistrée.
+        CleaningDtos.CorrectionResult single = correctionService.patchGroup(
+                scan2.getId(), factureSha, new CleaningDtos.GroupPatchRequest("KEEP_ALL", null), "alice");
+        assertThat(decisionsFor(factureSha)).isEqualTo(2L);
+        correctionService.undo(scan2.getId(), single.undoToken());
+        assertThat(decisionsFor(factureSha)).isZero();
+
+        // Une action en masse enregistre ses décisions comme une action sur un seul groupe, et s'annule de même.
+        CleaningDtos.CorrectionResult bulk = correctionService.executeBulk(scan2.getId(), new CleaningDtos.BulkActionRequest(
+                "KEEP_ALL", null, new CleaningDtos.BulkCriteria(null, null, null, List.of(factureSha)), null, null)).syncResult();
+        assertThat(decisionsFor(factureSha)).isEqualTo(2L);
+        assertThat(decisionRepo.findAll()).filteredOn(d -> factureSha.equals(d.getSha256()))
+                .allMatch(d -> d.getDecision() == CleaningModels.HumanDecision.IGNORE_GROUP);
+        correctionService.undo(scan2.getId(), bulk.undoToken());
+        assertThat(decisionsFor(factureSha)).isZero();
+        assertThat(decisionsFor(contratSha)).isEqualTo(2L);
+
+        // Les corrections conservent les compteurs de reprise du résumé.
+        CleaningScanEntity reloaded = scanService.getScan(scan2.getId()).orElseThrow();
+        assertThat(queryService.parseSummary(reloaded).decisionsCarriedOver()).isEqualTo(carried);
+    }
+
     @Test
     void onDemandTextDiffAndValidatedPlanExport() throws Exception {
         Path dir = Files.createDirectories(rootDir.resolve("p2-diff-export-" + UUID.randomUUID()));
