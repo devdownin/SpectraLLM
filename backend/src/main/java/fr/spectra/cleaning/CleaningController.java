@@ -29,17 +29,20 @@ public class CleaningController {
     private final CleaningScanService scanService;
     private final CleaningQueryService queryService;
     private final CleaningExportService exportService;
+    private final CleaningCorrectionService correctionService;
 
     public CleaningController(CleaningProperties properties,
                               LocalCleaningSource localSource,
                               CleaningScanService scanService,
                               CleaningQueryService queryService,
-                              CleaningExportService exportService) {
+                              CleaningExportService exportService,
+                              CleaningCorrectionService correctionService) {
         this.properties = properties;
         this.localSource = localSource;
         this.scanService = scanService;
         this.queryService = queryService;
         this.exportService = exportService;
+        this.correctionService = correctionService;
     }
 
     @GetMapping("/capabilities")
@@ -214,6 +217,87 @@ public class CleaningController {
             return ResponseEntity.ok(queryService.getFolderOverlaps(id));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
+        }
+    }
+
+    // ── Lot 4: Corrections, preferred folders, bulk actions & atomic undo ────
+
+    @PatchMapping("/scans/{id}/groups/{sha256}")
+    @Operation(summary = "Corrige un groupe exact (changer la référence, tout garder, revenir à la règle)")
+    public ResponseEntity<?> patchGroup(
+            @PathVariable String id,
+            @PathVariable String sha256,
+            @RequestBody CleaningDtos.GroupPatchRequest request) {
+        try {
+            return ResponseEntity.ok(correctionService.patchGroup(id, sha256, request));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/scans/{id}/preferred-folders")
+    @Operation(summary = "Met à jour les dossiers privilégiés et recalcule les références non manuelles")
+    public ResponseEntity<?> updatePreferredFolders(
+            @PathVariable String id,
+            @RequestBody CleaningDtos.PreferredFoldersRequest request) {
+        try {
+            return ResponseEntity.ok(correctionService.updatePreferredFolders(id, request));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/scans/{id}/bulk")
+    @Operation(summary = "Action en masse par critère (synchrone <= 1 000, asynchrone > 1 000)")
+    public ResponseEntity<?> executeBulk(
+            @PathVariable String id,
+            @RequestBody CleaningDtos.BulkActionRequest request) {
+        try {
+            CleaningCorrectionService.BulkDispatchResult res = correctionService.executeBulk(id, request);
+            if (res.async()) {
+                return ResponseEntity.accepted().body(res.asyncJob());
+            }
+            return ResponseEntity.ok(res.syncResult());
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (CleaningCorrectionService.CountMismatchException e) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "error", e.getMessage(),
+                    "actualCount", e.getActualCount(),
+                    "expectedCount", e.getExpectedCount(),
+                    "requiresConfirmation", true));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/bulk-jobs/{jobId}")
+    @Operation(summary = "Progression d'une action en masse asynchrone")
+    public ResponseEntity<?> getBulkJob(@PathVariable String jobId) {
+        return correctionService.getBulkJob(jobId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/scans/{id}/undo/{undoToken}")
+    @Operation(summary = "Annule atomiquement une correction unitaire ou en masse")
+    public ResponseEntity<?> undo(
+            @PathVariable String id,
+            @PathVariable String undoToken) {
+        try {
+            return ResponseEntity.ok(correctionService.undo(id, undoToken));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
         }
     }
 

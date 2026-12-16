@@ -11,6 +11,8 @@ import Skeleton from '../components/Skeleton';
 import { cleaningApi } from '../services/cleaningApi';
 import { apiErrorMessage } from '../lib/apiError';
 import type {
+  CleaningBulkJobStatus,
+  CleaningCorrectionResult,
   CleaningExactGroup,
   CleaningExportJob,
   CleaningFileItem,
@@ -75,6 +77,26 @@ const Cleanup: FC = () => {
   const [exportSeparator, setExportSeparator] = useState<';' | ','>(i18n.language.startsWith('fr') ? ';' : ',');
   const [exportJob, setExportJob] = useState<CleaningExportJob | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
+
+  // Lot 4: Selection, bulk action confirmation, async bulk job
+  const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [excludedShas, setExcludedShas] = useState<Set<string>>(new Set());
+  const [pendingBulk, setPendingBulk] = useState<{
+    action: 'KEEP_ALL' | 'RESET_TO_RULE' | 'PREFER_FOLDER';
+    expectedCount: number;
+    preferredFolderId?: number;
+    preferredFolderLabel?: string;
+    mismatchNotice?: string;
+  } | null>(null);
+  const [bulkJob, setBulkJob] = useState<CleaningBulkJobStatus | null>(null);
+
+  // Changing any filter/search/folder/sort/view clears selection so we never act on hidden rows
+  useEffect(() => {
+    setSelectedShas(new Set());
+    setSelectAllMatching(false);
+    setExcludedShas(new Set());
+  }, [qParam, folderIdParam, acrossParam, sortParam, viewParam, scanIdParam]);
 
   // Sync search input with URL q param on Back/Forward navigation
   useEffect(() => {
@@ -186,6 +208,109 @@ const Cleanup: FC = () => {
     }, 1500);
     return () => clearInterval(iv);
   }, [exportJob]);
+
+  const refreshAfterCorrection = () => {
+    queryClient.invalidateQueries({ queryKey: ['cleaning-scan', scanIdParam] });
+    queryClient.invalidateQueries({ queryKey: ['cleaning-groups', scanIdParam] });
+    queryClient.invalidateQueries({ queryKey: ['cleaning-scans'] });
+  };
+
+  const showUndoableToast = (res: CleaningCorrectionResult) => {
+    const label = t('cleanup.correctionApplied', { size: formatBytes(res.reclaimableBytes, i18n.language) });
+    if (res.undoToken && scanIdParam) {
+      const token = res.undoToken;
+      toast.success(label, {
+        action: {
+          label: t('cleanup.undo'),
+          onClick: () => {
+            void cleaningApi.undo(scanIdParam, token).then(u => {
+              refreshAfterCorrection();
+              toast.success(t('cleanup.undoSuccess', { size: formatBytes(u.data.reclaimableBytes, i18n.language) }));
+            });
+          },
+        },
+      });
+    } else {
+      toast.success(label);
+    }
+  };
+
+  // Poll async bulk job (> 1,000 items)
+  useEffect(() => {
+    if (!bulkJob || (bulkJob.status !== 'PENDING' && bulkJob.status !== 'RUNNING')) return;
+    const iv = setInterval(async () => {
+      try {
+        const res = await cleaningApi.getBulkJob(bulkJob.jobId);
+        setBulkJob(res.data);
+        if (res.data.status === 'COMPLETED') {
+          refreshAfterCorrection();
+          showUndoableToast({
+            scanId: res.data.scanId,
+            affectedGroups: res.data.processed,
+            reclaimableBytes: res.data.reclaimableBytes,
+            exactCopiesRemovable: res.data.exactCopiesRemovable,
+            undoToken: res.data.undoToken,
+          });
+        } else if (res.data.status === 'FAILED') {
+          toast.error(res.data.error ?? 'Bulk action failed');
+        }
+      } catch {
+        clearInterval(iv);
+      }
+    }, 1000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bulkJob]);
+
+  const patchGroupMutation = useMutation({
+    mutationFn: (vars: { sha256: string; action: 'SET_REFERENCE' | 'KEEP_ALL' | 'RESET_TO_RULE'; referenceFileId?: number }) =>
+      cleaningApi.patchGroup(scanIdParam!, vars.sha256, { action: vars.action, referenceFileId: vars.referenceFileId }),
+    onSuccess: (res) => {
+      refreshAfterCorrection();
+      showUndoableToast(res.data);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
+  const executePendingBulk = async () => {
+    if (!pendingBulk || !scanIdParam) return;
+    try {
+      const payload = {
+        action: pendingBulk.action,
+        preferredFolderId: pendingBulk.preferredFolderId,
+        criteria: pendingBulk.action === 'PREFER_FOLDER'
+          ? { folderId: pendingBulk.preferredFolderId }
+          : selectAllMatching
+            ? { folderId: folderIdParam, across: acrossParam || undefined, q: qParam || undefined }
+            : { sha256s: Array.from(selectedShas) },
+        excludeSha256s: selectAllMatching ? Array.from(excludedShas) : undefined,
+        expectedCount: pendingBulk.expectedCount,
+      };
+      const res = await cleaningApi.executeBulk(scanIdParam, payload);
+      if (res.status === 202 && 'jobId' in res.data) {
+        setBulkJob(res.data as CleaningBulkJobStatus);
+      } else {
+        refreshAfterCorrection();
+        showUndoableToast(res.data as CleaningCorrectionResult);
+      }
+      setPendingBulk(null);
+      setSelectedShas(new Set());
+      setSelectAllMatching(false);
+      setExcludedShas(new Set());
+    } catch (err: unknown) {
+      const resp = (err as { response?: { status?: number; data?: { actualCount?: number; expectedCount?: number; requiresConfirmation?: boolean } } })?.response;
+      if (resp?.status === 409 && resp.data?.requiresConfirmation && typeof resp.data.actualCount === 'number') {
+        setPendingBulk({
+          ...pendingBulk,
+          expectedCount: resp.data.actualCount,
+          mismatchNotice: t('cleanup.bulkCountChanged', { actual: resp.data.actualCount, expected: resp.data.expectedCount ?? pendingBulk.expectedCount }),
+        });
+        return;
+      }
+      toast.error(apiErrorMessage(err));
+      setPendingBulk(null);
+    }
+  };
 
   const startMutation = useMutation({
     mutationFn: () => {
@@ -786,7 +911,7 @@ const Cleanup: FC = () => {
               {/* Exact Copies tab */}
               {viewParam === 'exact' && (
                 <div className="space-y-4">
-                  {/* Read-only folder overlaps box */}
+                  {/* Folder overlaps box with interactive Keep Folder buttons (Lot 4) */}
                   {(currentScan.summary?.folderOverlaps?.length ?? 0) > 0 && (
                     <div className="p-4 bg-surface-container border border-outline-variant/20 space-y-2">
                       <h3 className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
@@ -794,14 +919,48 @@ const Cleanup: FC = () => {
                       </h3>
                       <ul className="divide-y divide-outline-variant/10 text-xs">
                         {currentScan.summary!.folderOverlaps.slice(0, 5).map((ov, i) => (
-                          <li key={i} className="py-2 flex flex-wrap justify-between gap-2">
-                            <span className="font-medium">{ov.folderALabel} ↔ {ov.folderBLabel}</span>
-                            <span className="text-on-surface-variant">
-                              {t('cleanup.overlapsCopies', { copies: ov.sharedCopies, size: formatBytes(ov.reclaimableBytes, i18n.language) })}
-                            </span>
+                          <li key={i} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="font-medium">{ov.folderALabel} ↔ {ov.folderBLabel}</span>
+                              <span className="ml-2 text-on-surface-variant">
+                                {t('cleanup.overlapsCopies', { copies: ov.sharedCopies, size: formatBytes(ov.reclaimableBytes, i18n.language) })}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPendingBulk({
+                                  action: 'PREFER_FOLDER',
+                                  expectedCount: ov.sharedGroups,
+                                  preferredFolderId: ov.folderAId,
+                                  preferredFolderLabel: ov.folderALabel,
+                                })}
+                              >
+                                {t('cleanup.keepFolder', { folder: ov.folderALabel })}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setPendingBulk({
+                                  action: 'PREFER_FOLDER',
+                                  expectedCount: ov.sharedGroups,
+                                  preferredFolderId: ov.folderBId,
+                                  preferredFolderLabel: ov.folderBLabel,
+                                })}
+                              >
+                                {t('cleanup.keepFolder', { folder: ov.folderBLabel })}
+                              </Button>
+                            </div>
                           </li>
                         ))}
                       </ul>
+                    </div>
+                  )}
+
+                  {bulkJob && (bulkJob.status === 'PENDING' || bulkJob.status === 'RUNNING') && (
+                    <div className="p-3 bg-surface-container border-l-2 border-primary text-xs">
+                      {t('cleanup.bulkRunning', { done: bulkJob.processed, total: bulkJob.total })}
                     </div>
                   )}
 
@@ -831,7 +990,83 @@ const Cleanup: FC = () => {
                     )
                   ) : (
                     <>
-                      <p className="text-xs text-on-surface-variant">{t('cleanup.totalResults', { count: groupsPage.total })}</p>
+                      {/* Bulk selection header bar (page vs all matching criteria) */}
+                      {(() => {
+                        const pageShas = groupsPage.items.map(g => g.sha256);
+                        const allPageSelected = pageShas.length > 0 && pageShas.every(s => selectAllMatching ? !excludedShas.has(s) : selectedShas.has(s));
+                        const effectiveSelectedCount = selectAllMatching
+                          ? Math.max(0, groupsPage.total - excludedShas.size)
+                          : selectedShas.size;
+                        return (
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <label className="flex items-center gap-2 min-h-[36px] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={allPageSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedShas(new Set(pageShas));
+                                      setSelectAllMatching(false);
+                                      setExcludedShas(new Set());
+                                    } else {
+                                      setSelectedShas(new Set());
+                                      setSelectAllMatching(false);
+                                      setExcludedShas(new Set());
+                                    }
+                                  }}
+                                />
+                                <span>{t('cleanup.selectPage')}</span>
+                              </label>
+                              <span className="text-on-surface-variant">{t('cleanup.totalResults', { count: groupsPage.total })}</span>
+                            </div>
+
+                            {effectiveSelectedCount > 0 && (
+                              <div className="p-3 bg-surface-container-high border border-primary/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <strong className="text-primary">{t('cleanup.selectedGroups', { count: effectiveSelectedCount })}</strong>
+                                  {allPageSelected && !selectAllMatching && groupsPage.total > pageShas.length && (
+                                    <button
+                                      type="button"
+                                      onClick={() => { setSelectAllMatching(true); setExcludedShas(new Set()); }}
+                                      className="underline text-primary"
+                                    >
+                                      {t('cleanup.selectAllMatching', { count: groupsPage.total })}
+                                    </button>
+                                  )}
+                                  {selectAllMatching && (
+                                    <span className="text-on-surface-variant">{t('cleanup.allMatchingSelected', { count: effectiveSelectedCount })}</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setPendingBulk({ action: 'KEEP_ALL', expectedCount: effectiveSelectedCount })}
+                                  >
+                                    {t('cleanup.keepAll')}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setPendingBulk({ action: 'RESET_TO_RULE', expectedCount: effectiveSelectedCount })}
+                                  >
+                                    {t('cleanup.resetToRule')}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => { setSelectedShas(new Set()); setSelectAllMatching(false); setExcludedShas(new Set()); }}
+                                  >
+                                    {t('cleanup.clearSelection')}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       <div className="space-y-3">
                         {groupsPage.items.map(group => {
                           const expanded = Boolean(expandedGroups[group.sha256]);
@@ -839,24 +1074,54 @@ const Cleanup: FC = () => {
                           const visibleCopies = [...group.sampleCopies, ...(extra?.items ?? [])];
                           const remaining = Math.max(0, group.fileCount - 1 - visibleCopies.length);
                           const refName = group.referenceFile.relativePath.split('/').pop() ?? group.referenceFile.relativePath;
+                          const isChecked = selectAllMatching ? !excludedShas.has(group.sha256) : selectedShas.has(group.sha256);
                           return (
                             <div key={group.sha256} className="bg-surface-container border border-outline-variant/20">
-                              <button
-                                type="button"
-                                aria-expanded={expanded}
-                                onClick={() => setExpandedGroups(prev => ({ ...prev, [group.sha256]: !expanded }))}
-                                className="w-full p-4 min-h-[44px] flex flex-wrap items-center justify-between gap-2 text-left hover:bg-surface-container-high/50"
-                              >
-                                <span className="font-headline font-bold text-sm truncate">{refName}</span>
-                                <span className="flex items-center gap-3 text-xs text-on-surface-variant shrink-0">
-                                  <span>{t('cleanup.groupCopiesCount', { count: group.fileCount })}</span>
-                                  <strong className="text-primary">{formatBytes(group.reclaimableBytes, i18n.language)}</strong>
-                                  <span>{expanded ? '▴' : '▾'}</span>
-                                </span>
-                              </button>
+                              <div className="flex items-center">
+                                <label className="pl-3 pr-1 min-h-[44px] flex items-center cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={refName}
+                                    checked={isChecked}
+                                    onChange={(e) => {
+                                      if (selectAllMatching) {
+                                        setExcludedShas(prev => {
+                                          const next = new Set(prev);
+                                          if (e.target.checked) next.delete(group.sha256);
+                                          else next.add(group.sha256);
+                                          return next;
+                                        });
+                                      } else {
+                                        setSelectedShas(prev => {
+                                          const next = new Set(prev);
+                                          if (e.target.checked) next.add(group.sha256);
+                                          else next.delete(group.sha256);
+                                          return next;
+                                        });
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  aria-expanded={expanded}
+                                  onClick={() => setExpandedGroups(prev => ({ ...prev, [group.sha256]: !expanded }))}
+                                  className="flex-1 p-4 pl-2 min-h-[44px] flex flex-wrap items-center justify-between gap-2 text-left hover:bg-surface-container-high/50"
+                                >
+                                  <span className="font-headline font-bold text-sm truncate">{refName}</span>
+                                  <span className="flex items-center gap-3 text-xs text-on-surface-variant shrink-0">
+                                    <span>{t('cleanup.groupCopiesCount', { count: group.fileCount })}</span>
+                                    <strong className="text-primary">{formatBytes(group.reclaimableBytes, i18n.language)}</strong>
+                                    <span>{expanded ? '▴' : '▾'}</span>
+                                  </span>
+                                </button>
+                              </div>
                               {expanded && (
                                 <div className="border-t border-outline-variant/20 divide-y divide-outline-variant/10">
-                                  {[group.referenceFile, ...visibleCopies].map(file => (
+                                  {[group.referenceFile, ...visibleCopies].map(file => {
+                                    const isRef = file.id === group.referenceFile.id;
+                                    const fileName = file.relativePath.split('/').pop() ?? file.relativePath;
+                                    return (
                                     <div key={file.id} className="p-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                                       <div className="min-w-0 flex-1 space-y-0.5">
                                         <div className="flex items-center gap-2 flex-wrap">
@@ -874,23 +1139,66 @@ const Cleanup: FC = () => {
                                         </div>
                                         {file.reason && (
                                           <p className="text-[11px] text-on-surface-variant">
-                                            {t(`cleanup.reason.${file.reason}`, { defaultValue: file.reason })}
+                                            {file.reason === 'USER_CHOICE'
+                                              ? t('cleanup.reasonUserChoice')
+                                              : file.reason === 'USER_KEEP_ALL'
+                                                ? t('cleanup.reasonUserKeepAll')
+                                                : t(`cleanup.reason.${file.reason}`, { defaultValue: file.reason })}
                                             {file.gedKnown ? ` · ${t('cleanup.gedKnown', { lifecycle: file.gedLifecycle ?? '' })}` : ''}
                                           </p>
                                         )}
                                       </div>
-                                      <span className="font-mono text-on-surface-variant shrink-0">
-                                        {formatBytes(file.sizeBytes, i18n.language)}
-                                      </span>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        {!isRef && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            aria-label={t('cleanup.keepThisFileFor', { file: fileName, group: refName })}
+                                            disabled={patchGroupMutation.isPending}
+                                            onClick={() => patchGroupMutation.mutate({
+                                              sha256: group.sha256,
+                                              action: 'SET_REFERENCE',
+                                              referenceFileId: file.id,
+                                            })}
+                                          >
+                                            {t('cleanup.keepThisFile')}
+                                          </Button>
+                                        )}
+                                        <span className="font-mono text-on-surface-variant">
+                                          {formatBytes(file.sizeBytes, i18n.language)}
+                                        </span>
+                                      </div>
                                     </div>
-                                  ))}
-                                  {remaining > 0 && (
-                                    <div className="p-3 px-4">
+                                    );
+                                  })}
+                                  <div className="p-3 px-4 flex flex-wrap items-center justify-between gap-2 bg-surface-container-lowest/40">
+                                    <div className="flex flex-wrap gap-2">
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        aria-label={t('cleanup.keepAllFor', { group: refName })}
+                                        disabled={patchGroupMutation.isPending}
+                                        onClick={() => patchGroupMutation.mutate({ sha256: group.sha256, action: 'KEEP_ALL' })}
+                                      >
+                                        {t('cleanup.keepAll')}
+                                      </Button>
+                                      {group.referenceFile.choiceSource === 'USER' && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={patchGroupMutation.isPending}
+                                          onClick={() => patchGroupMutation.mutate({ sha256: group.sha256, action: 'RESET_TO_RULE' })}
+                                        >
+                                          {t('cleanup.resetToRule')}
+                                        </Button>
+                                      )}
+                                    </div>
+                                    {remaining > 0 && (
                                       <Button size="sm" variant="outline" onClick={() => void loadMoreGroupCopies(group)}>
                                         {t('cleanup.showMoreCopies', { remaining })}
                                       </Button>
-                                    </div>
-                                  )}
+                                    )}
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -1111,6 +1419,24 @@ const Cleanup: FC = () => {
         busy={cancelMutation.isPending}
         onCancel={() => setConfirmCancel(false)}
         onConfirm={() => { if (scanIdParam) cancelMutation.mutate(scanIdParam); }}
+      />
+      <ConfirmDialog
+        open={pendingBulk !== null}
+        title={pendingBulk ? t('cleanup.bulkConfirmTitle', { count: pendingBulk.expectedCount }) : ''}
+        message={
+          pendingBulk
+            ? `${pendingBulk.mismatchNotice ? `${pendingBulk.mismatchNotice} ` : ''}${
+                pendingBulk.action === 'KEEP_ALL'
+                  ? t('cleanup.bulkConfirmKeepAll', { count: pendingBulk.expectedCount })
+                  : pendingBulk.action === 'PREFER_FOLDER'
+                    ? t('cleanup.bulkConfirmPreferFolder', { count: pendingBulk.expectedCount, folder: pendingBulk.preferredFolderLabel ?? '' })
+                    : t('cleanup.bulkConfirmReset', { count: pendingBulk.expectedCount })
+              }`
+            : ''
+        }
+        confirmLabel={t('confirm.confirm')}
+        onCancel={() => setPendingBulk(null)}
+        onConfirm={() => { void executePendingBulk(); }}
       />
     </div>
   );

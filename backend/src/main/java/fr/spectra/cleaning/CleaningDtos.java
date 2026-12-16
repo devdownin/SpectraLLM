@@ -118,4 +118,51 @@ public final class CleaningDtos {
             String previousCursor,
             long total
     ) {}
+
+    // ── Lot 4: Corrections, bulk actions & atomic undo ───────────────────────
+
+    public record GroupPatchRequest(
+            String action,
+            Long referenceFileId
+    ) {}
+
+    public record PreferredFoldersRequest(
+            List<Long> preferredFolderIds
+    ) {}
+
+    public record BulkCriteria(
+            Long folderId,
+            Boolean across,
+            String q,
+            List<String> sha256s
+    ) {}
+
+    public record BulkActionRequest(
+            String action,
+            Long preferredFolderId,
+            BulkCriteria criteria,
+            List<String> excludeSha256s,
+            Long expectedCount
+    ) {}
+
+    public record CorrectionResult(
+            String scanId,
+            long affectedGroups,
+            long reclaimableBytes,
+            long exactCopiesRemovable,
+            String undoToken
+    ) {}
+
+    public record BulkJobStatus(
+            String jobId,
+            String scanId,
+            String action,
+            String status,
+            long processed,
+            long total,
+            String undoToken,
+            long reclaimableBytes,
+            long exactCopiesRemovable,
+            String error
+    ) {}
 }

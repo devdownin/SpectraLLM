@@ -170,3 +170,24 @@ export interface CleaningExportJob {
   fileName: string;
   error: string | null;
 }
+
+export interface CleaningCorrectionResult {
+  scanId: string;
+  affectedGroups: number;
+  reclaimableBytes: number;
+  exactCopiesRemovable: number;
+  undoToken: string | null;
+}
+
+export interface CleaningBulkJobStatus {
+  jobId: string;
+  scanId: string;
+  action: string;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+  processed: number;
+  total: number;
+  undoToken: string | null;
+  reclaimableBytes: number;
+  exactCopiesRemovable: number;
+  error: string | null;
+}

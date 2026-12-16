@@ -1,6 +1,8 @@
 import api from './api';
 import type {
+  CleaningBulkJobStatus,
   CleaningCapabilities,
+  CleaningCorrectionResult,
   CleaningCursorPage,
   CleaningExactGroup,
   CleaningExportJob,
@@ -51,4 +53,20 @@ export const cleaningApi = {
     api.post<CleaningExportJob>(`/ged/cleaning/scans/${scanId}/export-jobs`, null, { params }),
   getExportJob: (jobId: string) => api.get<CleaningExportJob>(`/ged/cleaning/export-jobs/${jobId}`),
   downloadExportJobUrl: (jobId: string) => `/api/ged/cleaning/export-jobs/${jobId}/download`,
+
+  // Lot 4: Corrections, bulk actions & atomic undo
+  patchGroup: (scanId: string, sha256: string, payload: { action: 'SET_REFERENCE' | 'KEEP_ALL' | 'RESET_TO_RULE'; referenceFileId?: number }) =>
+    api.patch<CleaningCorrectionResult>(`/ged/cleaning/scans/${scanId}/groups/${sha256}`, payload),
+  updatePreferredFolders: (scanId: string, preferredFolderIds: number[]) =>
+    api.put<CleaningCorrectionResult>(`/ged/cleaning/scans/${scanId}/preferred-folders`, { preferredFolderIds }),
+  executeBulk: (scanId: string, payload: {
+    action: 'KEEP_ALL' | 'RESET_TO_RULE' | 'PREFER_FOLDER';
+    preferredFolderId?: number;
+    criteria?: { folderId?: number; across?: boolean; q?: string; sha256s?: string[] };
+    excludeSha256s?: string[];
+    expectedCount?: number;
+  }) => api.post<CleaningCorrectionResult | CleaningBulkJobStatus>(`/ged/cleaning/scans/${scanId}/bulk`, payload),
+  getBulkJob: (jobId: string) => api.get<CleaningBulkJobStatus>(`/ged/cleaning/bulk-jobs/${jobId}`),
+  undo: (scanId: string, undoToken: string) =>
+    api.post<CleaningCorrectionResult>(`/ged/cleaning/scans/${scanId}/undo/${undoToken}`),
 };
