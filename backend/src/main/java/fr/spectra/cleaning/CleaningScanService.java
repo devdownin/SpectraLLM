@@ -3,7 +3,6 @@ package fr.spectra.cleaning;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import fr.spectra.service.extraction.DocumentExtractorFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -52,7 +51,7 @@ public class CleaningScanService {
     private final CleaningScanRepository scanRepo;
     private final CleaningScanFolderRepository folderRepo;
     private final CleaningFileRepository fileRepo;
-    private final DocumentExtractorFactory extractorFactory;
+    private final CleaningTextService textService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -80,7 +79,7 @@ public class CleaningScanService {
                                CleaningScanRepository scanRepo,
                                CleaningScanFolderRepository folderRepo,
                                CleaningFileRepository fileRepo,
-                               DocumentExtractorFactory extractorFactory,
+                               CleaningTextService textService,
                                JdbcTemplate jdbcTemplate,
                                PlatformTransactionManager txManager) {
         this.properties = properties;
@@ -88,7 +87,7 @@ public class CleaningScanService {
         this.scanRepo = scanRepo;
         this.folderRepo = folderRepo;
         this.fileRepo = fileRepo;
-        this.extractorFactory = extractorFactory;
+        this.textService = textService;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -217,8 +216,13 @@ public class CleaningScanService {
             folderRepo.saveAll(folderEntities);
 
             boolean fullRehash = Boolean.TRUE.equals(request.fullRehash());
+            boolean nearCopies = request.nearCopies() == null || Boolean.TRUE.equals(request.nearCopies());
+            double rawThreshold = request.similarityThreshold() != null
+                    ? request.similarityThreshold() : properties.getSimilarityThreshold();
+            double similarityThreshold = Math.max(0.50, Math.min(0.99, rawThreshold));
             List<String> excludePatterns = request.excludePatterns() != null ? request.excludePatterns() : List.of();
-            scanExecutor.submit(() -> runScan(scanId, folderEntities, excludePatterns, fullRehash, absorbed, candidateActive));
+            scanExecutor.submit(() -> runScan(
+                    scanId, folderEntities, excludePatterns, fullRehash, nearCopies, similarityThreshold, absorbed, candidateActive));
 
             log.info("Module Désherber : analyse {} lancée ({} dossier(s))", scanId, folderEntities.size());
             return new LaunchResult(scan, absorbed);
@@ -278,6 +282,17 @@ public class CleaningScanService {
             throw new ScanConflictException("Impossible de supprimer une analyse en cours.");
         }
         long t0 = System.nanoTime();
+        // Delete cleaning_relations first in batches (FK references cleaning_files)
+        while (true) {
+            List<Long> relIds = jdbcTemplate.queryForList(
+                    "SELECT id FROM cleaning_relations WHERE scan_id = ? ORDER BY id ASC LIMIT ?",
+                    Long.class, scanId, DELETE_BATCH_SIZE);
+            if (relIds.isEmpty()) break;
+            Long maxRelId = relIds.get(relIds.size() - 1);
+            txTemplate.executeWithoutResult(status -> jdbcTemplate.update(
+                    "DELETE FROM cleaning_relations WHERE scan_id = ? AND id <= ?", scanId, maxRelId));
+            if (relIds.size() < DELETE_BATCH_SIZE) break;
+        }
         long totalFilesDeleted = 0L;
         while (true) {
             List<Long> ids = jdbcTemplate.queryForList(
@@ -313,6 +328,8 @@ public class CleaningScanService {
                          List<CleaningScanFolderEntity> folders,
                          List<String> excludePatterns,
                          boolean fullRehash,
+                         boolean nearCopies,
+                         double similarityThreshold,
                          List<String> absorbedFolders,
                          ActiveScan handle) {
         long startNanos = System.nanoTime();
@@ -444,10 +461,20 @@ public class CleaningScanService {
                 return;
             }
 
-            // Phase 3: PLANNING (L2-6)
+            // Phase 3: TEXT (L5-1 to L5-4: extraction, normalization, SAME_TEXT, MinHash LSH NEAR_COPY)
+            updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.TEXT, 0, null, null);
+            CleaningTextService.TextPhaseStats textStats = textService.runTextPhase(
+                    scanId, folders, nearCopies, similarityThreshold, fullRehash, cancelled,
+                    (done, total) -> updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.TEXT, done, total, null));
+            if (cancelled.get()) {
+                finishCancelled(scanId);
+                return;
+            }
+
+            // Phase 4: PLANNING (L2-6 + summary)
             updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.PLANNING, 0, null, null);
             CleaningDtos.ScanSummary summary = runPlanningPhase(
-                    scanId, folders, hashedCount, duplicateMountWarnings,
+                    scanId, folders, hashedCount, textStats, duplicateMountWarnings,
                     absorbedFolders, incompleteFolders, maxFilesReached.get(),
                     (System.nanoTime() - startNanos) / 1_000_000L);
 
@@ -640,6 +667,7 @@ public class CleaningScanService {
             String scanId,
             List<CleaningScanFolderEntity> folders,
             long hashedFiles,
+            CleaningTextService.TextPhaseStats textStats,
             List<CleaningDtos.DuplicateMountWarning> duplicateMountWarnings,
             List<String> absorbedFolders,
             List<String> incompleteFolders,
@@ -649,11 +677,11 @@ public class CleaningScanService {
         Map<Long, CleaningScanFolderEntity> folderById = new LinkedHashMap<>();
         for (CleaningScanFolderEntity f : folders) folderById.put(f.getId(), f);
 
-        // Find all SHA-256 hashes appearing >= 2 times
+        // Find all SHA-256 hashes appearing >= 2 times (including NO_TEXT / TEXT_TOO_SHORT: exact copy takes precedence per §4.7 & §4.12.7)
         List<String> dupShas = jdbcTemplate.queryForList("""
                 SELECT sha256
                 FROM cleaning_files
-                WHERE scan_id = ? AND issue IS NULL AND sha256 IS NOT NULL
+                WHERE scan_id = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT')) AND sha256 IS NOT NULL
                 GROUP BY sha256
                 HAVING COUNT(*) > 1
                 """, String.class, scanId);
@@ -674,7 +702,7 @@ public class CleaningScanService {
             List<PlanMember> members = jdbcTemplate.query("""
                     SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key
                     FROM cleaning_files
-                    WHERE scan_id = ? AND sha256 = ? AND issue IS NULL
+                    WHERE scan_id = ? AND sha256 = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                     ORDER BY id ASC
                     """, (rs, i) -> {
                 Timestamp ts = rs.getTimestamp(6);
@@ -814,10 +842,16 @@ public class CleaningScanService {
                 .limit(20)
                 .toList();
 
+        long emptyCount = issueCounts.getOrDefault(CleaningModels.FileIssue.EMPTY.name(), 0L);
+        long tempCount = issueCounts.getOrDefault(CleaningModels.FileIssue.TEMPORARY.name(), 0L);
+        long reviewCount = textStats.sameTextGroups() + textStats.nearCopyGroups() + hardLinkFiles + emptyCount + tempCount;
+
         return new CleaningDtos.ScanSummary(
                 totalFiles, totalBytes, hashedFiles,
                 exactGroups, exactCopiesRemovable, totalReclaimableBytes,
                 acrossFolderGroups, hardLinkFiles,
+                textStats.textComparedFiles(), textStats.sameTextGroups(), textStats.nearCopyGroups(),
+                textStats.differentValuesAlerts(), reviewCount,
                 issueCounts, folderSummaries, overlaps,
                 duplicateMountWarnings, absorbedFolders, incompleteFolders,
                 maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION);
@@ -971,12 +1005,7 @@ public class CleaningScanService {
     }
 
     private boolean isExtractible(String ext) {
-        if (ext == null || ext.isBlank() || extractorFactory == null) return false;
-        try {
-            return extractorFactory.getExtractor("dummy." + ext) != null;
-        } catch (Exception e) {
-            return false;
-        }
+        return textService != null && textService.isTextExtractible(ext);
     }
 
     private CleaningModels.FileIssue classifyWithoutReading(CleaningSource.WalkedFile wf, List<PathMatcher> tempMatchers) {

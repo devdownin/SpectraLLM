@@ -1586,7 +1586,11 @@
       "REVIEW": "À vérifier",
       "TO_ARCHIVE": "À archiver",
       "NOT_ASSESSED": "Non analysé",
-      "NO_ACTION": "Rien à signaler"
+      "NO_ACTION": "Rien à signaler",
+      "SAME_TEXT": "Même texte, fichier différent",
+      "SAME_OFFICE_CONTENT": "Même contenu, enregistré différemment",
+      "NEAR_COPY": "Très ressemblant (environ {{pct}} %)",
+      "DIFFERENT_VALUES": "Montants, nombres ou dates différents"
     },
     "reason": {
       "PREFERRED_FOLDER": "Choisi car : dossier prioritaire",
@@ -1599,7 +1603,11 @@
       "EMPTY": "Fichier vide (0 octet)",
       "TEMPORARY": "Fichier temporaire",
       "UNREADABLE": "Fichier illisible (vérifier les permissions de lecture)",
-      "CHANGED_DURING_SCAN": "Modifié pendant l'analyse (relancer l'analyse)"
+      "CHANGED_DURING_SCAN": "Modifié pendant l'analyse (relancer l'analyse)",
+      "NO_TEXT": "Pas de texte lisible — comparé à l'identique seulement",
+      "TEXT_TOO_SHORT": "Texte trop court (moins de 50 mots) — non comparé en ressemblance",
+      "SAME_TEXT": "Même texte normalisé dans des fichiers différents",
+      "NEAR_COPY": "Textes très ressemblants — vérification humaine requise"
     },
     "gedKnown": "Déjà dans SpectraLLM ({{lifecycle}})",
     "detailTitle": "Détail du fichier",
@@ -1646,6 +1654,30 @@
     "bulkCountChanged": "Le nombre de groupes a changé ({{actual}} au lieu de {{expected}}). Veuillez confirmer à nouveau.",
     "bulkRunning": "Traitement en cours : {{done}} sur {{total}}…",
     "reasonUserChoice": "Choisi manuellement par l'utilisateur",
-    "reasonUserKeepAll": "Tout conservé par l'utilisateur"
+    "reasonUserKeepAll": "Tout conservé par l'utilisateur",
+    "tabReview": "À vérifier ({{count}})",
+    "reviewNotReclaimable": "Les ressemblances et fichiers suspects ne sont jamais comptés dans le volume récupérable et ne sont jamais proposés au retrait automatique.",
+    "similarityToggle": "Rechercher aussi les copies très ressemblantes",
+    "similarityLevel": "Niveau de ressemblance",
+    "similarityStrict": "Stricte (0,95)",
+    "similarityBalanced": "Équilibrée (0,85)",
+    "similarityBroad": "Large (0,75)",
+    "similarityBroadHint": "« Large » trouve moins sûrement : le rappel baisse sous 0,80.",
+    "motifFilter": "Motif",
+    "motifAll": "Toutes les ressemblances",
+    "motifSameText": "Même texte, fichier différent",
+    "motifNearCopy": "Très ressemblant",
+    "motifHardLink": "Liens durs",
+    "motifEmpty": "Fichiers vides",
+    "motifTemporary": "Fichiers temporaires",
+    "compareSideBySide": "Comparer côte à côte",
+    "sideBySideTitle": "Comparaison côte à côte",
+    "sideBySideRef": "Fichier de référence",
+    "sideBySideOther": "Fichier ressemblant",
+    "sideBySideEstimatedScore": "Ressemblance estimée : environ {{pct}} %",
+    "sideBySideModified": "Modifié le",
+    "sideBySideSize": "Taille",
+    "sideBySideFolder": "Dossier",
+    "noTextExactOnly": "Comparé à l'identique seulement"
   }
 }

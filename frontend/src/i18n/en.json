@@ -1586,7 +1586,11 @@
       "REVIEW": "Review",
       "TO_ARCHIVE": "To archive",
       "NOT_ASSESSED": "Not assessed",
-      "NO_ACTION": "No action"
+      "NO_ACTION": "No action",
+      "SAME_TEXT": "Same text, different file",
+      "SAME_OFFICE_CONTENT": "Same content, saved differently",
+      "NEAR_COPY": "Very similar (about {{pct}}%)",
+      "DIFFERENT_VALUES": "Different amounts, numbers or dates"
     },
     "reason": {
       "PREFERRED_FOLDER": "Chosen because: preferred folder",
@@ -1599,7 +1603,11 @@
       "EMPTY": "Empty file (0 bytes)",
       "TEMPORARY": "Temporary file",
       "UNREADABLE": "Unreadable file (check read permissions)",
-      "CHANGED_DURING_SCAN": "Modified during analysis (relaunch analysis)"
+      "CHANGED_DURING_SCAN": "Modified during analysis (relaunch analysis)",
+      "NO_TEXT": "No readable text — compared by exact match only",
+      "TEXT_TOO_SHORT": "Text too short (under 50 words) — skipped for near-copy matching",
+      "SAME_TEXT": "Identical normalized text across different files",
+      "NEAR_COPY": "Very similar text — human review required"
     },
     "gedKnown": "Already in SpectraLLM ({{lifecycle}})",
     "detailTitle": "File details",
@@ -1646,6 +1654,30 @@
     "bulkCountChanged": "The number of matching groups changed ({{actual}} instead of {{expected}}). Please confirm again.",
     "bulkRunning": "Processing: {{done}} of {{total}}…",
     "reasonUserChoice": "Chosen manually by user",
-    "reasonUserKeepAll": "All kept by user"
+    "reasonUserKeepAll": "All kept by user",
+    "tabReview": "To review ({{count}})",
+    "reviewNotReclaimable": "Similarities and suspect files are never counted in reclaimable space and are never proposed for automatic removal.",
+    "similarityToggle": "Also detect very similar copies",
+    "similarityLevel": "Similarity level",
+    "similarityStrict": "Strict (0.95)",
+    "similarityBalanced": "Balanced (0.85)",
+    "similarityBroad": "Broad (0.75)",
+    "similarityBroadHint": "“Broad” is less reliable: recall drops below 0.80.",
+    "motifFilter": "Reason",
+    "motifAll": "All similarities",
+    "motifSameText": "Same text, different file",
+    "motifNearCopy": "Very similar",
+    "motifHardLink": "Hard links",
+    "motifEmpty": "Empty files",
+    "motifTemporary": "Temporary files",
+    "compareSideBySide": "Compare side by side",
+    "sideBySideTitle": "Side-by-side comparison",
+    "sideBySideRef": "Reference file",
+    "sideBySideOther": "Similar file",
+    "sideBySideEstimatedScore": "Estimated similarity: about {{pct}}%",
+    "sideBySideModified": "Modified",
+    "sideBySideSize": "Size",
+    "sideBySideFolder": "Folder",
+    "noTextExactOnly": "Compared by exact match only"
   }
 }

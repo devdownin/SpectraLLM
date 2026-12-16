@@ -9,6 +9,7 @@ import type {
   CleaningFileItem,
   CleaningFolderListResult,
   CleaningFolderOverlap,
+  CleaningRelationGroup,
   CleaningScan,
 } from '../types/cleaning';
 
@@ -16,6 +17,8 @@ export interface StartScanPayload {
   label?: string;
   folders: Array<{ source: 'LOCAL'; path: string; preferredRank?: number | null; label?: string }>;
   excludePatterns?: string[];
+  nearCopies?: boolean;
+  similarityThreshold?: number;
   fullRehash?: boolean;
 }
 
@@ -36,6 +39,10 @@ export const cleaningApi = {
     scanId: string,
     params?: { type?: string; folderId?: number; across?: boolean; sort?: string; q?: string; cursor?: string; limit?: number },
   ) => api.get<CleaningCursorPage<CleaningExactGroup>>(`/ged/cleaning/scans/${scanId}/groups`, { params }),
+  listRelationGroups: (
+    scanId: string,
+    params?: { type?: string; folderId?: number; across?: boolean; q?: string; cursor?: string; limit?: number },
+  ) => api.get<CleaningCursorPage<CleaningRelationGroup>>(`/ged/cleaning/scans/${scanId}/groups`, { params }),
   listGroupFiles: (scanId: string, sha256: string, params?: { cursor?: string; limit?: number }) =>
     api.get<CleaningCursorPage<CleaningFileItem>>(`/ged/cleaning/scans/${scanId}/groups/${sha256}/files`, { params }),
   listFiles: (

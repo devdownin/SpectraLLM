@@ -387,7 +387,7 @@ public class CleaningCorrectionService {
                 SELECT id, folder_id, sha256, relative_path, file_name_lower, size_bytes, modified_at,
                        file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes
                 FROM cleaning_files
-                WHERE scan_id = ? AND sha256 = ? AND issue IS NULL
+                WHERE scan_id = ? AND sha256 = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                 ORDER BY id ASC
                 """, (rs, i) -> mapGroupRow(rs), scanId, sha256);
     }
@@ -399,7 +399,7 @@ public class CleaningCorrectionService {
                 SELECT id, folder_id, sha256, relative_path, file_name_lower, size_bytes, modified_at,
                        file_key, suggestion, reason, reference_file_id, choice_source, reclaimable_bytes
                 FROM cleaning_files
-                WHERE scan_id = ? AND sha256 = ANY(?) AND issue IS NULL
+                WHERE scan_id = ? AND sha256 = ANY(?) AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                 ORDER BY id ASC
                 """, rs -> {
             GroupRow row = mapGroupRow(rs);
@@ -532,6 +532,8 @@ public class CleaningCorrectionService {
                     prev.totalFiles(), prev.totalBytes(), prev.hashedFiles(),
                     prev.exactGroups(), remVal, recVal,
                     prev.acrossFolderGroups(), prev.hardLinkFiles(),
+                    prev.textComparedFiles(), prev.sameTextGroups(), prev.nearCopyGroups(),
+                    prev.differentValuesAlerts(), prev.reviewCount(),
                     prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
                     prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
                     prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());

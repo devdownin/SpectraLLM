@@ -16,6 +16,7 @@ export interface CleaningCapabilities {
     concurrency: number;
     maxSubfoldersPerLevel: number;
     asyncExportThreshold: number;
+    similarityThreshold?: number;
   };
   sources: {
     local: { enabled: boolean; available: boolean };
@@ -77,6 +78,11 @@ export interface CleaningScanSummary {
   reclaimableBytes: number;
   acrossFolderGroups: number;
   hardLinkFiles: number;
+  textComparedFiles?: number;
+  sameTextGroups?: number;
+  nearCopyGroups?: number;
+  differentValuesAlerts?: number;
+  reviewCount?: number;
   issueCounts: Record<string, number>;
   folders: CleaningFolderSummary[];
   folderOverlaps: CleaningFolderOverlap[];
@@ -190,4 +196,20 @@ export interface CleaningBulkJobStatus {
   reclaimableBytes: number;
   exactCopiesRemovable: number;
   error: string | null;
+}
+
+export interface CleaningRelationMember {
+  file: CleaningFileItem;
+  relationType: 'SAME_TEXT' | 'SAME_OFFICE_CONTENT' | 'NEAR_COPY';
+  score: number;
+  differentValues: boolean;
+}
+
+export interface CleaningRelationGroup {
+  referenceFileId: number;
+  relationType: 'SAME_TEXT' | 'SAME_OFFICE_CONTENT' | 'NEAR_COPY';
+  referenceFile: CleaningFileItem;
+  hasDifferentValues: boolean;
+  maxScore: number;
+  members: CleaningRelationMember[];
 }

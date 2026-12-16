@@ -67,7 +67,8 @@ public class CleaningController {
                 "maxFiles", properties.getMaxFiles(),
                 "concurrency", properties.getConcurrency(),
                 "maxSubfoldersPerLevel", LocalCleaningSource.MAX_SUBFOLDERS_PER_LEVEL,
-                "asyncExportThreshold", CleaningExportService.ASYNC_THRESHOLD_ROWS
+                "asyncExportThreshold", CleaningExportService.ASYNC_THRESHOLD_ROWS,
+                "similarityThreshold", properties.getSimilarityThreshold()
         ));
         resp.put("sources", Map.of(
                 "local", Map.of("enabled", properties.isEnabled(), "available", roots.stream().anyMatch(r -> Boolean.TRUE.equals(r.get("available")))),
@@ -161,7 +162,7 @@ public class CleaningController {
     }
 
     @GetMapping("/scans/{id}/groups")
-    @Operation(summary = "Groupes paginés par curseur (copies exactes)")
+    @Operation(summary = "Groupes paginés par curseur (copies exactes ou ressemblances SAME_TEXT/NEAR_COPY/REVIEW)")
     public ResponseEntity<?> listGroups(
             @PathVariable String id,
             @RequestParam(defaultValue = "EXACT") String type,
@@ -172,7 +173,10 @@ public class CleaningController {
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit) {
         try {
-            return ResponseEntity.ok(queryService.listExactGroups(id, folderId, across, sort, q, cursor, limit));
+            if ("EXACT".equalsIgnoreCase(type)) {
+                return ResponseEntity.ok(queryService.listExactGroups(id, folderId, across, sort, q, cursor, limit));
+            }
+            return ResponseEntity.ok(queryService.listRelationGroups(id, type, folderId, across, q, cursor, limit));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         }

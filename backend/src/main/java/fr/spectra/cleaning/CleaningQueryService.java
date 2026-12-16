@@ -284,6 +284,117 @@ public class CleaningQueryService {
         return new CleaningDtos.CursorPage<>(page, nextCursor, null, totalCount);
     }
 
+    /**
+     * Liste paginée des groupes de ressemblances ({@code SAME_TEXT}, {@code NEAR_COPY},
+     * {@code SAME_OFFICE_CONTENT} ou {@code REVIEW} pour tous les motifs — Lot 5, L5-5).
+     * Les groupes comportant une alerte {@code DIFFERENT_VALUES} passent toujours en premier.
+     */
+    public CleaningDtos.CursorPage<CleaningDtos.RelationGroupItem> listRelationGroups(
+            String scanId, String type, Long folderId, Boolean across, String q, String cursor, int limit) {
+        if (!scanRepo.existsById(scanId)) {
+            throw new NoSuchElementException("Analyse introuvable : " + scanId);
+        }
+        int safeLimit = Math.max(1, Math.min(MAX_LIMIT, limit <= 0 ? DEFAULT_LIMIT : limit));
+        Map<Long, CleaningScanFolderEntity> folderById = loadFolderMap(scanId);
+
+        StringBuilder where = new StringBuilder("""
+                 WHERE r.scan_id = ?
+                """);
+        List<Object> params = new ArrayList<>();
+        params.add(scanId);
+
+        String normType = type != null ? type.trim().toUpperCase(Locale.ROOT) : "REVIEW";
+        if (!"REVIEW".equals(normType) && !"ALL".equals(normType) && !"ALL_RELATIONS".equals(normType)) {
+            where.append(" AND r.relation_type = ? ");
+            params.add(normType);
+        }
+        if (folderId != null) {
+            where.append(" AND (ref.folder_id = ? OR mem.folder_id = ?) ");
+            params.add(folderId);
+            params.add(folderId);
+        }
+        if (Boolean.TRUE.equals(across)) {
+            where.append(" AND ref.folder_id <> mem.folder_id ");
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+            where.append(" AND (ref.file_name_lower LIKE ? ESCAPE '\\' OR ref.relative_path_lower LIKE ? ESCAPE '\\'"
+                    + " OR mem.file_name_lower LIKE ? ESCAPE '\\' OR mem.relative_path_lower LIKE ? ESCAPE '\\') ");
+            params.add(like);
+            params.add(like);
+            params.add(like);
+            params.add(like);
+        }
+
+        String fromJoin = """
+                 FROM cleaning_relations r
+                 JOIN cleaning_files ref ON ref.id = r.reference_file_id
+                 JOIN cleaning_files mem ON mem.id = r.file_id
+                """;
+
+        Long total = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM (SELECT r.reference_file_id, r.relation_type" + fromJoin + where
+                        + " GROUP BY r.reference_file_id, r.relation_type) grp",
+                Long.class, params.toArray());
+        long totalCount = total != null ? total : 0L;
+
+        // Offset-based cursor over aggregated (reference_file_id, relation_type) ordered by
+        // has_diff DESC, max_score DESC, reference_file_id ASC so DIFFERENT_VALUES always come FIRST
+        long offset = 0L;
+        CursorKey ck = decodeCursor(cursor);
+        if (ck != null && ck.numVal() >= 0) {
+            offset = ck.numVal();
+        }
+
+        record RelGroupHeader(long refId, String relType, boolean hasDiff, double maxScore) {}
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(safeLimit + 1);
+        pageParams.add(offset);
+
+        List<RelGroupHeader> headers = jdbcTemplate.query(
+                "SELECT r.reference_file_id, r.relation_type, "
+                        + "MAX(CASE WHEN r.different_values THEN 1 ELSE 0 END) AS has_diff, "
+                        + "MAX(r.score) AS max_score "
+                        + fromJoin + where
+                        + " GROUP BY r.reference_file_id, r.relation_type "
+                        + " ORDER BY has_diff DESC, max_score DESC, r.reference_file_id ASC, r.relation_type ASC "
+                        + " LIMIT ? OFFSET ?",
+                (rs, i) -> new RelGroupHeader(
+                        rs.getLong(1), rs.getString(2), rs.getInt(3) == 1, rs.getDouble(4)),
+                pageParams.toArray());
+
+        boolean hasMore = headers.size() > safeLimit;
+        List<RelGroupHeader> pageHeaders = hasMore ? headers.subList(0, safeLimit) : headers;
+
+        List<CleaningDtos.RelationGroupItem> items = new ArrayList<>(pageHeaders.size());
+        for (RelGroupHeader h : pageHeaders) {
+            List<CleaningDtos.FileItem> refRows = jdbcTemplate.query(
+                    "SELECT * FROM cleaning_files WHERE id = ?",
+                    (rs, i) -> mapFileRow(rs, folderById), h.refId());
+            if (refRows.isEmpty()) continue;
+            CleaningDtos.FileItem refFile = refRows.get(0);
+
+            List<CleaningDtos.RelationMemberItem> members = jdbcTemplate.query("""
+                    SELECT f.*, r.relation_type AS rel_type, r.score AS rel_score, r.different_values AS rel_diff
+                    FROM cleaning_relations r
+                    JOIN cleaning_files f ON f.id = r.file_id
+                    WHERE r.scan_id = ? AND r.reference_file_id = ? AND r.relation_type = ?
+                    ORDER BY r.different_values DESC, r.score DESC, f.id ASC
+                    """, (rs, i) -> new CleaningDtos.RelationMemberItem(
+                    mapFileRow(rs, folderById),
+                    rs.getString("rel_type"),
+                    rs.getDouble("rel_score"),
+                    rs.getBoolean("rel_diff")),
+                    scanId, h.refId(), h.relType());
+
+            items.add(new CleaningDtos.RelationGroupItem(
+                    h.refId(), h.relType(), refFile, h.hasDiff(), h.maxScore(), members));
+        }
+
+        String nextCursor = hasMore ? encodeCursor(offset + safeLimit, "", 0L) : null;
+        return new CleaningDtos.CursorPage<>(items, nextCursor, null, totalCount);
+    }
+
     public Map<Long, CleaningScanFolderEntity> loadFolderMap(String scanId) {
         Map<Long, CleaningScanFolderEntity> map = new LinkedHashMap<>();
         for (CleaningScanFolderEntity f : folderRepo.findByScanIdOrderByPositionAsc(scanId)) {

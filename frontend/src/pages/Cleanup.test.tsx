@@ -10,6 +10,7 @@ const mockListScans = vi.fn();
 const mockGetScan = vi.fn();
 const mockListGroups = vi.fn();
 const mockListGroupFiles = vi.fn();
+const mockListRelationGroups = vi.fn();
 const mockPatchGroup = vi.fn();
 const mockExecuteBulk = vi.fn();
 const mockUndo = vi.fn();
@@ -20,6 +21,7 @@ vi.mock('../services/cleaningApi', () => ({
     listScans: () => mockListScans(),
     getScan: (...args: unknown[]) => mockGetScan(...args),
     listGroups: (...args: unknown[]) => mockListGroups(...args),
+    listRelationGroups: (...args: unknown[]) => mockListRelationGroups(...args),
     listGroupFiles: (...args: unknown[]) => mockListGroupFiles(...args),
     listFiles: vi.fn().mockResolvedValue({ data: { items: [], nextCursor: null, previousCursor: null, total: 0 } }),
     listFolders: vi.fn().mockResolvedValue({ data: { folders: [], truncated: false, totalDirectChildren: 0 } }),
@@ -227,5 +229,84 @@ describe('Cleanup page (Lot 2)', () => {
     await waitFor(() => {
       expect(mockPatchGroup).toHaveBeenCalledWith('scan-l4', 'sha-l4', { action: 'KEEP_ALL', referenceFileId: undefined });
     });
+  });
+
+  it('renders Lot 5 Review tab with DIFFERENT_VALUES first, side-by-side DetailPanel, and zero reclaimable impact', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null,
+        roots: [{ id: 'r1', label: 'Partage', displayPath: '\\\\srv\\a', hasDisplayPath: true, available: true }],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000, similarityThreshold: 0.85 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-l5', label: 'Analyse Lot 5', status: 'COMPLETED', phase: null,
+        filesSeen: 4, filesFailed: 0, bytesSeen: 8000, phaseDone: 4, phaseTotal: 4,
+        algorithmVersion: '1.1.0', error: null, createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'Factures', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 4, bytesSeen: 8000 }],
+        summary: {
+          totalFiles: 4, totalBytes: 8000, hashedFiles: 4, exactGroups: 0, exactCopiesRemovable: 0,
+          reclaimableBytes: 0, acrossFolderGroups: 0, hardLinkFiles: 0,
+          textComparedFiles: 4, sameTextGroups: 1, nearCopyGroups: 1, differentValuesAlerts: 1, reviewCount: 2,
+          issueCounts: {}, folders: [], folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 200, algorithmVersion: '1.1.0',
+        },
+      },
+    });
+    mockListRelationGroups.mockResolvedValue({
+      data: {
+        items: [{
+          referenceFileId: 100,
+          relationType: 'NEAR_COPY',
+          hasDifferentValues: true,
+          maxScore: 0.91,
+          referenceFile: {
+            id: 100, folderId: 1, folderLabel: 'Factures', sourceType: 'LOCAL',
+            relativePath: 'Facture_Janvier.txt', displayPath: '\\\\srv\\a\\Facture_Janvier.txt',
+            sizeBytes: 2000, modifiedAt: '2026-01-12T10:00:00Z', extension: 'txt',
+            sha256: 'sha-inv-1', issue: null, suggestion: 'REVIEW', reason: 'NEAR_COPY',
+            referenceFileId: null, choiceSource: 'RULE', gedKnown: false, gedLifecycle: null,
+            groupSize: 0, reclaimableBytes: 0,
+          },
+          members: [{
+            relationType: 'NEAR_COPY',
+            score: 0.91,
+            differentValues: true,
+            file: {
+              id: 101, folderId: 1, folderLabel: 'Factures', sourceType: 'LOCAL',
+              relativePath: 'Facture_Mars.txt', displayPath: '\\\\srv\\a\\Facture_Mars.txt',
+              sizeBytes: 2010, modifiedAt: '2026-03-18T10:00:00Z', extension: 'txt',
+              sha256: 'sha-inv-2', issue: null, suggestion: 'REVIEW', reason: 'NEAR_COPY',
+              referenceFileId: null, choiceSource: 'RULE', gedKnown: false, gedLifecycle: null,
+              groupSize: 0, reclaimableBytes: 0,
+            },
+          }],
+        }],
+        nextCursor: null, previousCursor: null, total: 1,
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-l5&view=review']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // Reclaimable space remains 0 despite similarities
+    expect(await screen.findByText(/0 o/i)).toBeInTheDocument();
+    // DIFFERENT_VALUES warning badge is displayed
+    expect((await screen.findAllByText(/Montants, nombres ou dates différents|Different amounts, numbers or dates/i)).length).toBeGreaterThan(0);
+
+    // Open side-by-side comparison panel
+    const compareBtn = await screen.findByRole('button', { name: /Comparer côte à côte|Compare side by side/i });
+    fireEvent.click(compareBtn);
+    expect(await screen.findByText(/Comparaison côte à côte|Side-by-side comparison/i)).toBeInTheDocument();
+    expect(screen.getByText('\\\\srv\\a\\Facture_Janvier.txt')).toBeInTheDocument();
+    expect(screen.getByText('\\\\srv\\a\\Facture_Mars.txt')).toBeInTheDocument();
   });
 });

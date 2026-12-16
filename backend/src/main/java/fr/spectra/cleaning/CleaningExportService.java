@@ -213,7 +213,8 @@ public class CleaningExportService {
 
             String[] headers = {
                     "Dossier", "Emplacement exact", "Chemin relatif", "Taille (octets)", "Modifié le (UTC)",
-                    "SHA-256", "Problème", "Suggestion", "Raison", "Origine du choix", "Dans SpectraLLM", "Statut GED"
+                    "SHA-256", "Problème", "Suggestion", "Raison", "Origine du choix",
+                    "Type de relation", "Score estimé", "Alerte valeurs", "Dans SpectraLLM", "Statut GED"
             };
             Row hRow = planSheet.createRow(0);
             for (int c = 0; c < headers.length; c++) {
@@ -223,7 +224,7 @@ public class CleaningExportService {
             }
 
             long[] rowIdx = {1};
-            streamRows(scan.getId(), scope, folderById, item -> {
+            streamRowsWithRelations(scan.getId(), scope, folderById, (item, rel) -> {
                 Row row = planSheet.createRow((int) rowIdx[0]++);
                 setString(row, 0, item.folderLabel());
                 setString(row, 1, item.displayPath());
@@ -236,8 +237,11 @@ public class CleaningExportService {
                 setString(row, 7, item.suggestion() != null ? item.suggestion() : "");
                 setString(row, 8, item.reason() != null ? item.reason() : "");
                 setString(row, 9, item.choiceSource() != null ? item.choiceSource() : "");
-                setString(row, 10, item.gedKnown() ? "Oui" : "Non");
-                setString(row, 11, item.gedLifecycle() != null ? item.gedLifecycle() : "");
+                setString(row, 10, rel != null ? rel.relationType() : "");
+                setString(row, 11, rel != null ? String.format(Locale.ROOT, "%.0f%%", rel.score() * 100.0) : "");
+                setString(row, 12, rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "");
+                setString(row, 13, item.gedKnown() ? "Oui" : "Non");
+                setString(row, 14, item.gedLifecycle() != null ? item.gedLifecycle() : "");
                 onProgress.accept(rowIdx[0] - 1);
             });
 
@@ -247,6 +251,14 @@ public class CleaningExportService {
             addSummaryRow(summarySheet, sr++, "État", scan.getStatus().name());
             if (scan.getStatus() == CleaningModels.ScanStatus.PARTIAL) {
                 addSummaryRow(summarySheet, sr++, "Avertissement", "ANALYSE PARTIELLE : certains dossiers ou fichiers n'ont pas pu être parcourus en entier.");
+            }
+            CleaningDtos.ScanSummary sum = queryService.parseSummary(scan);
+            if (sum != null) {
+                addSummaryRow(summarySheet, sr++, "Volume récupérable (copies exactes uniquement)", String.valueOf(sum.reclaimableBytes()));
+                addSummaryRow(summarySheet, sr++, "Fichiers comparés par le texte", String.valueOf(sum.textComparedFiles()));
+                addSummaryRow(summarySheet, sr++, "Groupes même texte (hors volume récupérable)", String.valueOf(sum.sameTextGroups()));
+                addSummaryRow(summarySheet, sr++, "Groupes copies proches (hors volume récupérable)", String.valueOf(sum.nearCopyGroups()));
+                addSummaryRow(summarySheet, sr++, "Alertes valeurs différentes", String.valueOf(sum.differentValuesAlerts()));
             }
             addSummaryRow(summarySheet, sr++, "Date de l'analyse (UTC)", ISO_DATE.format(scan.getCreatedAt()));
             addSummaryRow(summarySheet, sr++, "Périmètre exporté", scope);
@@ -268,12 +280,13 @@ public class CleaningExportService {
         }
         w.write(String.join(sep,
                 "Dossier", "Emplacement exact", "Chemin relatif", "Taille (octets)", "Modifie le (UTC)",
-                "SHA-256", "Probleme", "Suggestion", "Raison", "Origine", "Dans SpectraLLM", "Statut GED"));
+                "SHA-256", "Probleme", "Suggestion", "Raison", "Origine",
+                "Type relation", "Score estime", "Alerte valeurs", "Dans SpectraLLM", "Statut GED"));
         w.write("\r\n");
 
         long[] count = {0};
         IOException[] ioErr = {null};
-        streamRows(scan.getId(), scope, folderById, item -> {
+        streamRowsWithRelations(scan.getId(), scope, folderById, (item, rel) -> {
             if (ioErr[0] != null) return;
             try {
                 w.write(String.join(sep,
@@ -287,6 +300,9 @@ public class CleaningExportService {
                         csvCell(item.suggestion(), sep),
                         csvCell(item.reason(), sep),
                         csvCell(item.choiceSource(), sep),
+                        csvCell(rel != null ? rel.relationType() : "", sep),
+                        csvCell(rel != null ? String.format(Locale.ROOT, "%.0f%%", rel.score() * 100.0) : "", sep),
+                        csvCell(rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "", sep),
                         item.gedKnown() ? "Oui" : "Non",
                         csvCell(item.gedLifecycle(), sep)));
                 w.write("\r\n");
@@ -327,8 +343,10 @@ public class CleaningExportService {
         w.flush();
     }
 
-    private void streamRows(String scanId, String scope, Map<Long, CleaningScanFolderEntity> folderById,
-                            java.util.function.Consumer<CleaningDtos.FileItem> consumer) {
+    private record RelationExportInfo(String relationType, double score, boolean differentValues) {}
+
+    private void streamRowsWithRelations(String scanId, String scope, Map<Long, CleaningScanFolderEntity> folderById,
+                                         java.util.function.BiConsumer<CleaningDtos.FileItem, RelationExportInfo> consumer) {
         String filter = scopeWhereClause(scope);
         long lastId = 0L;
         while (true) {
@@ -337,12 +355,27 @@ public class CleaningExportService {
                     (rs, i) -> queryService.mapFileRow(rs, folderById),
                     scanId, lastId, EXPORT_BATCH_SIZE);
             if (batch.isEmpty()) break;
+            Long[] ids = batch.stream().map(CleaningDtos.FileItem::id).toArray(Long[]::new);
+            Map<Long, RelationExportInfo> relByFileId = new HashMap<>();
+            jdbcTemplate.query("""
+                    SELECT file_id, relation_type, score, different_values
+                    FROM cleaning_relations
+                    WHERE scan_id = ? AND file_id = ANY(?)
+                    """, rs -> {
+                relByFileId.putIfAbsent(rs.getLong(1),
+                        new RelationExportInfo(rs.getString(2), rs.getDouble(3), rs.getBoolean(4)));
+            }, scanId, (Object) ids);
             for (CleaningDtos.FileItem item : batch) {
-                consumer.accept(item);
+                consumer.accept(item, relByFileId.get(item.id()));
                 lastId = item.id();
             }
             if (batch.size() < EXPORT_BATCH_SIZE) break;
         }
+    }
+
+    private void streamRows(String scanId, String scope, Map<Long, CleaningScanFolderEntity> folderById,
+                            java.util.function.Consumer<CleaningDtos.FileItem> consumer) {
+        streamRowsWithRelations(scanId, scope, folderById, (item, rel) -> consumer.accept(item));
     }
 
     private static String scopeWhereClause(String scope) {

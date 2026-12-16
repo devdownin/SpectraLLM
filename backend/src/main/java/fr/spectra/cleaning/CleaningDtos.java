@@ -1,5 +1,7 @@
 package fr.spectra.cleaning;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +61,7 @@ public final class CleaningDtos {
             long reclaimableBytes
     ) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record ScanSummary(
             long totalFiles,
             long totalBytes,
@@ -68,6 +71,11 @@ public final class CleaningDtos {
             long reclaimableBytes,
             long acrossFolderGroups,
             long hardLinkFiles,
+            long textComparedFiles,
+            long sameTextGroups,
+            long nearCopyGroups,
+            long differentValuesAlerts,
+            long reviewCount,
             Map<String, Long> issueCounts,
             List<FolderSummary> folders,
             List<FolderOverlap> folderOverlaps,
@@ -164,5 +172,23 @@ public final class CleaningDtos {
             long reclaimableBytes,
             long exactCopiesRemovable,
             String error
+    ) {}
+
+    // ── Lot 5: SAME_TEXT & NEAR_COPY relations ───────────────────────────────
+
+    public record RelationMemberItem(
+            FileItem file,
+            String relationType,
+            double score,
+            boolean differentValues
+    ) {}
+
+    public record RelationGroupItem(
+            long referenceFileId,
+            String relationType,
+            FileItem referenceFile,
+            boolean hasDifferentValues,
+            double maxScore,
+            List<RelationMemberItem> members
     ) {}
 }
