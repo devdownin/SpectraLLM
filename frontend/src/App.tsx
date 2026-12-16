@@ -18,6 +18,7 @@ const Comparison = lazy(() => import('./pages/Comparison'));
 const Optimization = lazy(() => import('./pages/Optimization'));
 const Documentation = lazy(() => import('./pages/Documentation'));
 const Documents = lazy(() => import('./pages/Documents'));
+const Cleanup = lazy(() => import('./pages/Cleanup'));
 const ModelHub = lazy(() => import('./pages/ModelHub'));
 
 const queryClient = new QueryClient({
@@ -58,6 +59,7 @@ function App() {
                 <Route path="/ingestion" element={<Ingestion />} />
                 <Route path="/sources" element={<Sources />} />
                 <Route path="/documents" element={<Documents />} />
+                <Route path="/cleanup" element={<Cleanup />} />
                 <Route path="/fine-tuning" element={<FineTuning />} />
                 <Route path="/playground" element={<Playground />} />
                 <Route path="/comparison" element={<Comparison />} />

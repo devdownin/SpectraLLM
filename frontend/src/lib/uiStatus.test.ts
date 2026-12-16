@@ -5,7 +5,7 @@ describe('shared status semantics', () => {
   it.each(['PROCESSING', 'TRAINING', 'EXPORTING_DATASET', 'IMPORTING_MODEL', 'DOWNLOADING', 'REGISTERING', 'UPLOADING', 'running'])('uses the running label and tone for %s', status => {
     expect(describeStatus(status)).toEqual({ tone: 'secondary', labelKey: 'ui.status.task.running' });
   });
-  it.each([['COMPLETED','success'],['FAILED','error'],['CANCELLED','neutral'],['partial','warning'],['pending','neutral']])('keeps %s distinct', (status, tone) => {
+  it.each([['COMPLETED','success'],['FAILED','error'],['CANCELLED','neutral'],['partial','warning'],['INTERRUPTED','warning'],['pending','neutral']])('keeps %s distinct', (status, tone) => {
     expect(describeStatus(status).tone).toBe(tone);
     expect(describeStatus(status).labelKey).toBe(`ui.status.task.${status.toLowerCase()}`);
   });

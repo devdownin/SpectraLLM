@@ -1,0 +1,100 @@
+package fr.spectra.cleaning;
+
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.List;
+
+/**
+ * Configuration du module Désherber (§4.13). Désactivé par défaut.
+ */
+@ConfigurationProperties(prefix = "spectra.cleaning")
+public class CleaningProperties {
+
+    private static final Logger log = LoggerFactory.getLogger(CleaningProperties.class);
+
+    public static final List<String> DEFAULT_TEMPORARY_PATTERNS =
+            List.of("~$*", "*.tmp", ".DS_Store", "Thumbs.db");
+
+    private boolean enabled = false;
+    private List<RootConfig> roots = List.of();
+    private int maxFolders = 20;
+    private int maxFiles = 200_000;
+    private int maxExtractionSizeMb = 50;
+    private int extractionTimeoutSeconds = 60;
+    private int concurrency = 2;
+    private double similarityThreshold = 0.85;
+    private int minWords = 50;
+    private double versionSimilarityThreshold = 0.50;
+    private int maxFamilySize = 30;
+    private int scanRetentionDays = 30;
+    private List<String> temporaryPatterns = DEFAULT_TEMPORARY_PATTERNS;
+
+    public static class RootConfig {
+        private String path;
+        private String label;
+        private String displayPath;
+
+        public RootConfig() {}
+
+        public RootConfig(String path, String label, String displayPath) {
+            this.path = path;
+            this.label = label;
+            this.displayPath = displayPath;
+        }
+
+        public String getPath() { return path; }
+        public void setPath(String path) { this.path = path; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+        public String getDisplayPath() { return displayPath; }
+        public void setDisplayPath(String displayPath) { this.displayPath = displayPath; }
+    }
+
+    @PostConstruct
+    void validateDisplayPaths() {
+        if (!enabled) return;
+        if (roots == null || roots.isEmpty()) {
+            log.warn("Module Désherber activé sans racines nommées (spectra.cleaning.roots) : display-path manquant pour les exports poste.");
+            return;
+        }
+        for (RootConfig root : roots) {
+            if (root.getDisplayPath() == null || root.getDisplayPath().isBlank()) {
+                log.warn("Module Désherber : display-path manquant pour la racine '{}' — les emplacements exportés ne seront pas directement ouvrables depuis un poste.",
+                        root.getLabel() != null ? root.getLabel() : "(sans libellé)");
+            }
+        }
+    }
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public List<RootConfig> getRoots() { return roots != null ? roots : List.of(); }
+    public void setRoots(List<RootConfig> roots) { this.roots = roots; }
+    public int getMaxFolders() { return maxFolders > 0 ? maxFolders : 20; }
+    public void setMaxFolders(int maxFolders) { this.maxFolders = maxFolders; }
+    public int getMaxFiles() { return maxFiles > 0 ? maxFiles : 200_000; }
+    public void setMaxFiles(int maxFiles) { this.maxFiles = maxFiles; }
+    public int getMaxExtractionSizeMb() { return maxExtractionSizeMb > 0 ? maxExtractionSizeMb : 50; }
+    public void setMaxExtractionSizeMb(int maxExtractionSizeMb) { this.maxExtractionSizeMb = maxExtractionSizeMb; }
+    public int getExtractionTimeoutSeconds() { return extractionTimeoutSeconds > 0 ? extractionTimeoutSeconds : 60; }
+    public void setExtractionTimeoutSeconds(int extractionTimeoutSeconds) { this.extractionTimeoutSeconds = extractionTimeoutSeconds; }
+    public int getConcurrency() { return Math.max(1, concurrency); }
+    public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
+    public double getSimilarityThreshold() { return similarityThreshold; }
+    public void setSimilarityThreshold(double similarityThreshold) { this.similarityThreshold = similarityThreshold; }
+    public int getMinWords() { return minWords > 0 ? minWords : 50; }
+    public void setMinWords(int minWords) { this.minWords = minWords; }
+    public double getVersionSimilarityThreshold() { return versionSimilarityThreshold; }
+    public void setVersionSimilarityThreshold(double versionSimilarityThreshold) { this.versionSimilarityThreshold = versionSimilarityThreshold; }
+    public int getMaxFamilySize() { return maxFamilySize > 0 ? maxFamilySize : 30; }
+    public void setMaxFamilySize(int maxFamilySize) { this.maxFamilySize = maxFamilySize; }
+    public int getScanRetentionDays() { return Math.max(0, scanRetentionDays); }
+    public void setScanRetentionDays(int scanRetentionDays) { this.scanRetentionDays = scanRetentionDays; }
+    public List<String> getTemporaryPatterns() {
+        return temporaryPatterns != null && !temporaryPatterns.isEmpty()
+                ? temporaryPatterns : DEFAULT_TEMPORARY_PATTERNS;
+    }
+    public void setTemporaryPatterns(List<String> temporaryPatterns) { this.temporaryPatterns = temporaryPatterns; }
+}

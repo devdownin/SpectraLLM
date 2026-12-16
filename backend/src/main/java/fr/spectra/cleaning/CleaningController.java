@@ -1,0 +1,334 @@
+package fr.spectra.cleaning;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.data.domain.Page;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+
+/**
+ * API REST du module Désherber (/api/ged/cleaning — §4.11, Lot 2).
+ */
+@RestController
+@RequestMapping("/api/ged/cleaning")
+@Tag(name = "Désherber (Cleaning)", description = "Analyse de doublons et plan de nettoyage en lecture seule")
+public class CleaningController {
+
+    private final CleaningProperties properties;
+    private final LocalCleaningSource localSource;
+    private final CleaningScanService scanService;
+    private final CleaningQueryService queryService;
+    private final CleaningExportService exportService;
+
+    public CleaningController(CleaningProperties properties,
+                              LocalCleaningSource localSource,
+                              CleaningScanService scanService,
+                              CleaningQueryService queryService,
+                              CleaningExportService exportService) {
+        this.properties = properties;
+        this.localSource = localSource;
+        this.scanService = scanService;
+        this.queryService = queryService;
+        this.exportService = exportService;
+    }
+
+    @GetMapping("/capabilities")
+    @Operation(summary = "Capacités du module Désherber (répond même si désactivé)")
+    public Map<String, Object> capabilities() {
+        List<Map<String, Object>> roots = localSource.listRoots().stream().map(r -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", r.id());
+            m.put("label", r.label());
+            m.put("displayPath", r.displayPath());
+            m.put("hasDisplayPath", r.hasDisplayPath());
+            m.put("available", r.available());
+            return m;
+        }).toList();
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("enabled", properties.isEnabled());
+        resp.put("activeScanId", scanService.getActiveScanId());
+        resp.put("roots", roots);
+        resp.put("limits", Map.of(
+                "maxFolders", properties.getMaxFolders(),
+                "maxFiles", properties.getMaxFiles(),
+                "concurrency", properties.getConcurrency(),
+                "maxSubfoldersPerLevel", LocalCleaningSource.MAX_SUBFOLDERS_PER_LEVEL,
+                "asyncExportThreshold", CleaningExportService.ASYNC_THRESHOLD_ROWS
+        ));
+        resp.put("sources", Map.of(
+                "local", Map.of("enabled", properties.isEnabled(), "available", roots.stream().anyMatch(r -> Boolean.TRUE.equals(r.get("available")))),
+                "sharepoint", Map.of("enabled", false, "configured", false)
+        ));
+        return resp;
+    }
+
+    @GetMapping("/folders")
+    @Operation(summary = "Sous-dossiers directs d'un dossier autorisé (max 100, avec recherche)")
+    public ResponseEntity<Map<String, Object>> listFolders(
+            @RequestParam(defaultValue = "LOCAL") String source,
+            @RequestParam(required = false) String parent,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "100") int limit) {
+        if (!"LOCAL".equalsIgnoreCase(source)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Source non prise en charge : " + source));
+        }
+        try {
+            CleaningSource.FolderListResult res = localSource.listSubfolders(parent, q, limit);
+            return ResponseEntity.ok(Map.of(
+                    "folders", res.folders(),
+                    "truncated", res.truncated(),
+                    "totalDirectChildren", res.totalDirectChildren()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/scans")
+    @Operation(summary = "Lance une analyse en lecture seule (202 Accepted, 409 si déjà actif)")
+    public ResponseEntity<Map<String, Object>> startScan(@RequestBody CleaningDtos.ScanRequest request) {
+        try {
+            CleaningScanService.LaunchResult launched = scanService.startScan(request);
+            Map<String, Object> body = toScanPayload(launched.scan(), false);
+            body.put("absorbedFolders", launched.absorbedFolders());
+            return ResponseEntity.accepted().body(body);
+        } catch (CleaningScanService.ModuleDisabledException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (CleaningScanService.ScanConflictException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage(),
+                    "activeScanId", Objects.requireNonNullElse(scanService.getActiveScanId(), "")));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/scans")
+    @Operation(summary = "Liste paginée des analyses")
+    public Map<String, Object> listScans(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<CleaningScanEntity> p = scanService.listScans(page, size);
+        return Map.of(
+                "content", p.getContent().stream().map(s -> toScanPayload(s, false)).toList(),
+                "page", p.getNumber(),
+                "size", p.getSize(),
+                "totalElements", p.getTotalElements(),
+                "totalPages", p.getTotalPages()
+        );
+    }
+
+    @GetMapping("/scans/{id}")
+    @Operation(summary = "État, phase, progression et résumé d'une analyse")
+    public ResponseEntity<Map<String, Object>> getScan(@PathVariable String id) {
+        return scanService.getScan(id)
+                .map(s -> ResponseEntity.ok(toScanPayload(s, true)))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/scans/{id}/cancel")
+    @Operation(summary = "Demande l'annulation d'une analyse en cours")
+    public ResponseEntity<Map<String, Object>> cancelScan(@PathVariable String id) {
+        if (scanService.getScan(id).isEmpty()) return ResponseEntity.notFound().build();
+        boolean cancelled = scanService.cancelScan(id);
+        return ResponseEntity.ok(Map.of("id", id, "cancelRequested", cancelled));
+    }
+
+    @DeleteMapping("/scans/{id}")
+    @Operation(summary = "Supprime les résultats d'une analyse (sans toucher aux fichiers ni à la GED)")
+    public ResponseEntity<Map<String, Object>> deleteScan(@PathVariable String id) {
+        try {
+            scanService.deleteScan(id);
+            return ResponseEntity.ok(Map.of("id", id, "deleted", true));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (CleaningScanService.ScanConflictException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/scans/{id}/groups")
+    @Operation(summary = "Groupes paginés par curseur (copies exactes)")
+    public ResponseEntity<?> listGroups(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "EXACT") String type,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(required = false) Boolean across,
+            @RequestParam(defaultValue = "reclaimable") String sort,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "50") int limit) {
+        try {
+            return ResponseEntity.ok(queryService.listExactGroups(id, folderId, across, sort, q, cursor, limit));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/scans/{id}/groups/{sha256}/files")
+    @Operation(summary = "Membres paginés d'un groupe exact")
+    public ResponseEntity<?> listGroupFiles(
+            @PathVariable String id,
+            @PathVariable String sha256,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
+        try {
+            return ResponseEntity.ok(queryService.listGroupFiles(id, sha256, cursor, limit));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/scans/{id}/files")
+    @Operation(summary = "Liste paginée par curseur des fichiers d'une analyse")
+    public ResponseEntity<?> listFiles(
+            @PathVariable String id,
+            @RequestParam(required = false) String issue,
+            @RequestParam(required = false) String suggestion,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "50") int limit) {
+        try {
+            return ResponseEntity.ok(queryService.listFiles(id, issue, suggestion, folderId, q, sort, cursor, limit));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/scans/{id}/folder-overlaps")
+    @Operation(summary = "Dossiers partageant le plus de copies exactes")
+    public ResponseEntity<?> folderOverlaps(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok(queryService.getFolderOverlaps(id));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/scans/{id}/export")
+    @Operation(summary = "Exporte le plan de nettoyage en flux (xlsx, csv ou json)")
+    public ResponseEntity<?> exportPlan(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "xlsx") String format,
+            @RequestParam(defaultValue = "removable") String scope,
+            @RequestParam(defaultValue = ";") String separator) {
+        try {
+            CleaningScanEntity scan = exportService.requireExportableScan(id);
+            String fmt = format.trim().toLowerCase(Locale.ROOT);
+            String fileName = exportService.buildFileName(scan, fmt, scope.trim().toLowerCase(Locale.ROOT));
+            MediaType mediaType = switch (fmt) {
+                case "xlsx" -> MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                case "csv" -> MediaType.parseMediaType("text/csv;charset=UTF-8");
+                case "json" -> MediaType.APPLICATION_JSON;
+                default -> throw new IllegalArgumentException("Format non pris en charge : " + format);
+            };
+            StreamingResponseBody body = outputStream -> exportService.streamExport(id, fmt, scope, separator, outputStream);
+            return ResponseEntity.ok()
+                    .contentType(mediaType)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                            .filename(fileName, StandardCharsets.UTF_8).build().toString())
+                    .body(body);
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/scans/{id}/export-jobs")
+    @Operation(summary = "Lance la préparation asynchrone d'un export volumineux (> 5 000 lignes)")
+    public ResponseEntity<?> startExportJob(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "xlsx") String format,
+            @RequestParam(defaultValue = "removable") String scope,
+            @RequestParam(defaultValue = ";") String separator) {
+        try {
+            return ResponseEntity.accepted().body(exportService.startAsyncExport(id, format, scope, separator));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IOException e) {
+            return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/export-jobs/{jobId}")
+    public ResponseEntity<?> getExportJob(@PathVariable String jobId) {
+        return exportService.getExportJob(jobId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/export-jobs/{jobId}/download")
+    public ResponseEntity<?> downloadExportJob(@PathVariable String jobId) {
+        Optional<CleaningExportService.ExportJob> jobOpt = exportService.getExportJob(jobId);
+        Optional<Path> fileOpt = exportService.getCompletedExportFile(jobId);
+        if (jobOpt.isEmpty() || fileOpt.isEmpty()) return ResponseEntity.notFound().build();
+        CleaningExportService.ExportJob job = jobOpt.get();
+        Path file = fileOpt.get();
+        MediaType mediaType = switch (job.format()) {
+            case "xlsx" -> MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            case "csv" -> MediaType.parseMediaType("text/csv;charset=UTF-8");
+            default -> MediaType.APPLICATION_JSON;
+        };
+        StreamingResponseBody body = out -> Files.copy(file, out);
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(job.fileName(), StandardCharsets.UTF_8).build().toString())
+                .body(body);
+    }
+
+    private Map<String, Object> toScanPayload(CleaningScanEntity s, boolean includeDetails) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", s.getId());
+        m.put("label", s.getLabel());
+        m.put("status", s.getStatus().name());
+        m.put("phase", s.getPhase() != null ? s.getPhase().name() : null);
+        m.put("filesSeen", s.getFilesSeen());
+        m.put("filesFailed", s.getFilesFailed());
+        m.put("bytesSeen", s.getBytesSeen());
+        m.put("phaseDone", s.getPhaseDone());
+        m.put("phaseTotal", s.getPhaseTotal());
+        m.put("algorithmVersion", s.getAlgorithmVersion());
+        m.put("error", s.getError());
+        m.put("createdAt", s.getCreatedAt() != null ? s.getCreatedAt().toString() : null);
+        m.put("completedAt", s.getCompletedAt() != null ? s.getCompletedAt().toString() : null);
+        CleaningDtos.ScanSummary summary = queryService.parseSummary(s);
+        if (summary != null) {
+            m.put("summary", summary);
+        }
+        if (includeDetails) {
+            m.put("configJson", s.getConfigJson());
+            m.put("folders", scanService.getScanFolders(s.getId()).stream().map(f -> {
+                Map<String, Object> fm = new LinkedHashMap<>();
+                fm.put("id", f.getId());
+                fm.put("sourceType", f.getSourceType().name());
+                fm.put("label", f.getLabel());
+                fm.put("position", f.getPosition());
+                fm.put("preferredRank", f.getPreferredRank());
+                fm.put("status", f.getStatus().name());
+                fm.put("error", f.getError());
+                fm.put("filesSeen", f.getFilesSeen());
+                fm.put("bytesSeen", f.getBytesSeen());
+                return fm;
+            }).toList());
+        }
+        return m;
+    }
+}

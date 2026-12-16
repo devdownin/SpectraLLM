@@ -375,6 +375,25 @@ spectra:
       archive-after-days: ${SPECTRA_GED_ARCHIVE_AFTER_DAYS:0}
       purge-after-days: ${SPECTRA_GED_PURGE_AFTER_DAYS:0}
 
+  # Module Désherber (Lot 2 — §4.13) : désactivé par défaut, lecture seule.
+  cleaning:
+    enabled: ${SPECTRA_CLEANING_ENABLED:false}
+    max-folders: ${SPECTRA_CLEANING_MAX_FOLDERS:20}
+    max-files: ${SPECTRA_CLEANING_MAX_FILES:200000}
+    max-extraction-size-mb: ${SPECTRA_CLEANING_MAX_EXTRACTION_SIZE_MB:50}
+    extraction-timeout-seconds: ${SPECTRA_CLEANING_EXTRACTION_TIMEOUT_SECONDS:60}
+    concurrency: ${SPECTRA_CLEANING_CONCURRENCY:2}
+    similarity-threshold: ${SPECTRA_CLEANING_SIMILARITY_THRESHOLD:0.85}
+    min-words: ${SPECTRA_CLEANING_MIN_WORDS:50}
+    version-similarity-threshold: ${SPECTRA_CLEANING_VERSION_SIMILARITY_THRESHOLD:0.50}
+    max-family-size: ${SPECTRA_CLEANING_MAX_FAMILY_SIZE:30}
+    scan-retention-days: ${SPECTRA_CLEANING_SCAN_RETENTION_DAYS:30}
+    temporary-patterns:
+      - "~$*"
+      - "*.tmp"
+      - ".DS_Store"
+      - "Thumbs.db"
+
   # R8 — Classification automatique des documents par le LLM.
   # Le modèle lit des extraits représentatifs de chaque document et lui attribue les
   # catégories qui caractérisent son contenu. C'est ce qui rend le corpus filtrable par

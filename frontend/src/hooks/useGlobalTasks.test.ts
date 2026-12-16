@@ -14,11 +14,14 @@ import {
   normalizeAbComparisons,
   normalizeInstallations,
   normalizeBenchmarkJobs,
+  normalizeCleanupScans,
 } from './useGlobalTasks';
 
 describe('toStatus', () => {
   it('maps the heterogeneous backend statuses onto the 4 normalized states', () => {
     expect(toStatus('COMPLETED')).toBe('completed');
+    expect(toStatus('PARTIAL')).toBe('partial');
+    expect(toStatus('INTERRUPTED')).toBe('interrupted');
     expect(toStatus('FAILED')).toBe('failed');
     expect(toStatus('CANCELLED')).toBe('cancelled');
     expect(toStatus('PENDING')).toBe('pending');
@@ -187,6 +190,13 @@ describe('normalizers', () => {
       jobId: 'q1', status: 'RUNNING', baseline: 'old', candidate: 'new',
     }]);
     expect(bench).toMatchObject({ kind: 'benchmark', label: 'new vs old', status: 'running', path: '/model-hub' });
+
+    const [partialScan, interruptedScan] = normalizeCleanupScans([
+      { id: 'c1', label: 'Projets', status: 'PARTIAL', filesSeen: 42 },
+      { id: 'c2', label: 'Archives', status: 'INTERRUPTED', filesSeen: 10 },
+    ]);
+    expect(partialScan).toMatchObject({ kind: 'cleanup', label: 'Projets', status: 'partial', path: '/cleanup?scan=c1' });
+    expect(interruptedScan).toMatchObject({ kind: 'cleanup', label: 'Archives', status: 'interrupted', path: '/cleanup?scan=c2' });
   });
 
   it('survives entries with missing fields (defensive against partial payloads)', () => {

@@ -1,0 +1,172 @@
+export interface CleaningRootInfo {
+  id: string;
+  label: string;
+  displayPath: string | null;
+  hasDisplayPath: boolean;
+  available: boolean;
+}
+
+export interface CleaningCapabilities {
+  enabled: boolean;
+  activeScanId: string | null;
+  roots: CleaningRootInfo[];
+  limits: {
+    maxFolders: number;
+    maxFiles: number;
+    concurrency: number;
+    maxSubfoldersPerLevel: number;
+    asyncExportThreshold: number;
+  };
+  sources: {
+    local: { enabled: boolean; available: boolean };
+    sharepoint: { enabled: boolean; configured: boolean };
+  };
+}
+
+export interface CleaningFolderEntry {
+  path: string;
+  name: string;
+  label: string;
+  hasChildren: boolean;
+}
+
+export interface CleaningFolderListResult {
+  folders: CleaningFolderEntry[];
+  truncated: boolean;
+  totalDirectChildren: number;
+}
+
+export interface CleaningFolderSummary {
+  id: number;
+  sourceType: string;
+  label: string;
+  position: number;
+  preferredRank: number | null;
+  status: string;
+  error: string | null;
+  filesSeen: number;
+  bytesSeen: number;
+  removableCopies?: number;
+  reclaimableBytes?: number;
+}
+
+export interface CleaningFolderOverlap {
+  folderAId: number;
+  folderALabel: string;
+  folderBId: number;
+  folderBLabel: string;
+  sharedGroups: number;
+  sharedCopies: number;
+  reclaimableBytes: number;
+}
+
+export interface CleaningDuplicateMountWarning {
+  folderAId: number;
+  folderALabel: string;
+  folderBId: number;
+  folderBLabel: string;
+  overlapRatio: number;
+}
+
+export interface CleaningScanSummary {
+  totalFiles: number;
+  totalBytes: number;
+  hashedFiles: number;
+  exactGroups: number;
+  exactCopiesRemovable: number;
+  reclaimableBytes: number;
+  acrossFolderGroups: number;
+  hardLinkFiles: number;
+  issueCounts: Record<string, number>;
+  folders: CleaningFolderSummary[];
+  folderOverlaps: CleaningFolderOverlap[];
+  duplicateMountWarnings: CleaningDuplicateMountWarning[];
+  absorbedFolders: string[];
+  incompleteFolders: string[];
+  maxFilesReached: boolean;
+  durationMs: number;
+  algorithmVersion: string;
+}
+
+export type CleaningScanStatus =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'INTERRUPTED';
+
+export type CleaningScanPhase = 'INVENTORY' | 'HASHING' | 'TEXT' | 'VERSIONS' | 'PLANNING' | null;
+
+export interface CleaningScan {
+  id: string;
+  label: string | null;
+  status: CleaningScanStatus;
+  phase: CleaningScanPhase;
+  filesSeen: number;
+  filesFailed: number;
+  bytesSeen: number;
+  phaseDone: number;
+  phaseTotal: number | null;
+  algorithmVersion: string | null;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  summary?: CleaningScanSummary | null;
+  configJson?: string | null;
+  folders?: CleaningFolderSummary[];
+  absorbedFolders?: string[];
+}
+
+export interface CleaningFileItem {
+  id: number;
+  folderId: number;
+  folderLabel: string;
+  sourceType: string;
+  relativePath: string;
+  displayPath: string;
+  sizeBytes: number;
+  modifiedAt: string | null;
+  extension: string | null;
+  sha256: string | null;
+  issue: string | null;
+  suggestion: string | null;
+  reason: string | null;
+  referenceFileId: number | null;
+  choiceSource: string | null;
+  gedKnown: boolean;
+  gedLifecycle: string | null;
+  groupSize: number;
+  reclaimableBytes: number;
+}
+
+export interface CleaningExactGroup {
+  sha256: string;
+  referenceFile: CleaningFileItem;
+  fileCount: number;
+  distinctPhysicalCount: number;
+  reclaimableBytes: number;
+  acrossFolders: boolean;
+  sampleCopies: CleaningFileItem[];
+  remainingCount: number;
+}
+
+export interface CleaningCursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  previousCursor: string | null;
+  total: number;
+}
+
+export interface CleaningExportJob {
+  jobId: string;
+  scanId: string;
+  format: string;
+  scope: string;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+  processedRows: number;
+  totalRows: number;
+  fileName: string;
+  error: string | null;
+}

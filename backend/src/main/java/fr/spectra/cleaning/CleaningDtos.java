@@ -1,0 +1,121 @@
+package fr.spectra.cleaning;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * DTOs d'entrée/sortie du module Désherber (Lot 2).
+ */
+public final class CleaningDtos {
+
+    private CleaningDtos() {}
+
+    public record FolderRequest(
+            String source,
+            String path,
+            Integer preferredRank,
+            String label
+    ) {}
+
+    public record ScanRequest(
+            String label,
+            List<FolderRequest> folders,
+            List<String> excludePatterns,
+            Boolean nearCopies,
+            Double similarityThreshold,
+            Boolean fullRehash
+    ) {}
+
+    public record FolderOverlap(
+            long folderAId,
+            String folderALabel,
+            long folderBId,
+            String folderBLabel,
+            long sharedGroups,
+            long sharedCopies,
+            long reclaimableBytes
+    ) {}
+
+    public record DuplicateMountWarning(
+            long folderAId,
+            String folderALabel,
+            long folderBId,
+            String folderBLabel,
+            double overlapRatio
+    ) {}
+
+    public record FolderSummary(
+            long id,
+            String sourceType,
+            String label,
+            int position,
+            Integer preferredRank,
+            String status,
+            String error,
+            long filesSeen,
+            long bytesSeen,
+            long removableCopies,
+            long reclaimableBytes
+    ) {}
+
+    public record ScanSummary(
+            long totalFiles,
+            long totalBytes,
+            long hashedFiles,
+            long exactGroups,
+            long exactCopiesRemovable,
+            long reclaimableBytes,
+            long acrossFolderGroups,
+            long hardLinkFiles,
+            Map<String, Long> issueCounts,
+            List<FolderSummary> folders,
+            List<FolderOverlap> folderOverlaps,
+            List<DuplicateMountWarning> duplicateMountWarnings,
+            List<String> absorbedFolders,
+            List<String> incompleteFolders,
+            boolean maxFilesReached,
+            long durationMs,
+            String algorithmVersion
+    ) {}
+
+    public record FileItem(
+            long id,
+            long folderId,
+            String folderLabel,
+            String sourceType,
+            String relativePath,
+            String displayPath,
+            long sizeBytes,
+            Instant modifiedAt,
+            String extension,
+            String sha256,
+            String issue,
+            String suggestion,
+            String reason,
+            Long referenceFileId,
+            String choiceSource,
+            boolean gedKnown,
+            String gedLifecycle,
+            int groupSize,
+            long reclaimableBytes
+    ) {}
+
+    public record ExactGroupItem(
+            String sha256,
+            FileItem referenceFile,
+            int fileCount,
+            int distinctPhysicalCount,
+            long reclaimableBytes,
+            boolean acrossFolders,
+            List<FileItem> sampleCopies,
+            int remainingCount
+    ) {}
+
+    public record CursorPage<T>(
+            List<T> items,
+            String nextCursor,
+            String previousCursor,
+            long total
+    ) {}
+}
