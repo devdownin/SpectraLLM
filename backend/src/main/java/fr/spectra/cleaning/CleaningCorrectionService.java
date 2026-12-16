@@ -91,6 +91,7 @@ public class CleaningCorrectionService {
     private final CleaningScanRepository scanRepo;
     private final CleaningScanFolderRepository folderRepo;
     private final CleaningQueryService queryService;
+    private final CleaningDecisionService decisionService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -106,11 +107,13 @@ public class CleaningCorrectionService {
     public CleaningCorrectionService(CleaningScanRepository scanRepo,
                                      CleaningScanFolderRepository folderRepo,
                                      CleaningQueryService queryService,
+                                     CleaningDecisionService decisionService,
                                      JdbcTemplate jdbcTemplate,
                                      PlatformTransactionManager txManager) {
         this.scanRepo = scanRepo;
         this.folderRepo = folderRepo;
         this.queryService = queryService;
+        this.decisionService = decisionService;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -121,6 +124,10 @@ public class CleaningCorrectionService {
     // ── L4-1: Single group correction ────────────────────────────────────────
 
     public CleaningDtos.CorrectionResult patchGroup(String scanId, String sha256, CleaningDtos.GroupPatchRequest req) {
+        return patchGroup(scanId, sha256, req, "api");
+    }
+
+    public CleaningDtos.CorrectionResult patchGroup(String scanId, String sha256, CleaningDtos.GroupPatchRequest req, String actor) {
         requireEditableScan(scanId);
         if (req == null || req.action() == null || req.action().isBlank()) {
             throw new IllegalArgumentException("Une action est requise (SET_REFERENCE, KEEP_ALL, RESET_TO_RULE).");
@@ -140,6 +147,7 @@ public class CleaningCorrectionService {
         }
 
         txTemplate.executeWithoutResult(st -> applyFileUpdatesBatched(updates));
+        decisionService.persistExactGroupDecision(scanId, sha256, action, actor);
         String token = recordUndo(scanId, undoFiles, null);
         long[] totals = recomputeAndSaveSummary(scanId);
         return new CleaningDtos.CorrectionResult(scanId, 1L, totals[0], totals[1], token);

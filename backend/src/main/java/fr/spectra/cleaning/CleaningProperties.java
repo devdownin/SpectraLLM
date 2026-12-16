@@ -32,6 +32,20 @@ public class CleaningProperties {
     private int scanRetentionDays = 30;
     private List<String> temporaryPatterns = DEFAULT_TEMPORARY_PATTERNS;
     private SharePointProperties sharepoint = new SharePointProperties();
+    private LlmAssistProperties llmAssist = new LlmAssistProperties();
+
+    public static class LlmAssistProperties {
+        private boolean enabled = false;
+        private int maxPromptChars = 6000;
+        private int cacheMaxEntries = 2000;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getMaxPromptChars() { return maxPromptChars > 500 ? maxPromptChars : 6000; }
+        public void setMaxPromptChars(int maxPromptChars) { this.maxPromptChars = maxPromptChars; }
+        public int getCacheMaxEntries() { return cacheMaxEntries > 0 ? cacheMaxEntries : 2000; }
+        public void setCacheMaxEntries(int cacheMaxEntries) { this.cacheMaxEntries = cacheMaxEntries; }
+    }
 
     public static class SharePointSiteConfig {
         private String url;
@@ -165,4 +179,8 @@ public class CleaningProperties {
         return sharepoint != null ? sharepoint : new SharePointProperties();
     }
     public void setSharepoint(SharePointProperties sharepoint) { this.sharepoint = sharepoint; }
+    public LlmAssistProperties getLlmAssist() {
+        return llmAssist != null ? llmAssist : new LlmAssistProperties();
+    }
+    public void setLlmAssist(LlmAssistProperties llmAssist) { this.llmAssist = llmAssist; }
 }

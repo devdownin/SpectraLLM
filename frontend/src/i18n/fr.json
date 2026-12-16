@@ -1744,6 +1744,25 @@
     "syncedSharePointBanner": "« {{a}} » semble être la copie synchronisée de « {{b}} » : aucune copie en trop n'est proposée au retrait entre eux.",
     "retentionLabelBadge": "Étiquette de rétention : {{label}}",
     "motifSameOfficeContent": "Même contenu Office, enregistré différemment",
-    "sharePointNativeVersions": "SharePoint conserve {{count}} version(s) de ce fichier"
+    "sharePointNativeVersions": "SharePoint conserve {{count}} version(s) de ce fichier",
+    "p2CarriedOverCount": "{{count}} décision(s) reprise(s)",
+    "p2NeedsReviewCount": "{{count}} fichier(s) modifié(s) à revoir",
+    "p2BadgeCarriedOver": "Décision reprise",
+    "p2BadgeNeedsReview": "Modifié — à revoir",
+    "p2BadgeValidated": "Validé",
+    "p2ProposedNewCurrent": "Nouvelle version détectée proposée en tête de famille (confirmation requise avant de remplacer la version en vigueur).",
+    "p2CompareText": "Comparer le texte",
+    "p2CompareTextLoading": "Extraction du texte à la demande…",
+    "p2CompareTextTitle": "Comparaison de texte (non stockée)",
+    "p2CompareChangedWarning": "Ce fichier a été modifié depuis l'analyse.",
+    "p2CompareStats": "{{equal}} ligne(s) identique(s) · {{changed}} bloc(s) modifié(s) · {{added}} ajout(s) · {{removed}} suppression(s)",
+    "p2LlmAssistButton": "Demander l'aide du modèle",
+    "p2LlmAssistLoading": "Analyse par le modèle…",
+    "p2LlmAssistTitle": "Suggestion du modèle",
+    "p2LlmAssistAdvisoryNote": "Indice consultatif uniquement — ne confirme aucune famille et ne rend jamais un ordre établi.",
+    "p2LlmAssistCache": "Depuis le cache",
+    "p2LlmAssistRejected": "Réponse du modèle rejetée par la validation serveur ({{reason}}).",
+    "p2ExportScopeValidated": "Plan validé (décisions humaines uniquement)",
+    "p2ActorDisclaimer": "Sans authentification par utilisateur, l'acteur est indicatif. Le plan validé aide au travail ; il ne constitue pas une approbation probante."
   }
 }

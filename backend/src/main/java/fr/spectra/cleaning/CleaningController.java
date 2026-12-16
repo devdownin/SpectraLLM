@@ -33,6 +33,9 @@ public class CleaningController {
     private final CleaningCorrectionService correctionService;
     private final CleaningVersionService versionService;
     private final CleaningArchiveExportService archiveExportService;
+    private final CleaningDecisionService decisionService;
+    private final CleaningDiffService diffService;
+    private final CleaningLlmAssistService llmAssistService;
 
     public CleaningController(CleaningProperties properties,
                               LocalCleaningSource localSource,
@@ -42,7 +45,10 @@ public class CleaningController {
                               CleaningExportService exportService,
                               CleaningCorrectionService correctionService,
                               CleaningVersionService versionService,
-                              CleaningArchiveExportService archiveExportService) {
+                              CleaningArchiveExportService archiveExportService,
+                              CleaningDecisionService decisionService,
+                              CleaningDiffService diffService,
+                              CleaningLlmAssistService llmAssistService) {
         this.properties = properties;
         this.localSource = localSource;
         this.sharePointSource = sharePointSource;
@@ -52,6 +58,9 @@ public class CleaningController {
         this.correctionService = correctionService;
         this.versionService = versionService;
         this.archiveExportService = archiveExportService;
+        this.decisionService = decisionService;
+        this.diffService = diffService;
+        this.llmAssistService = llmAssistService;
     }
 
     @GetMapping("/capabilities")
@@ -98,6 +107,8 @@ public class CleaningController {
                         "configured", sharePointSource.isEnabledAndConfigured(),
                         "connections", spConnections)
         ));
+        resp.put("p2Enabled", true);
+        resp.put("llmAssist", llmAssistService.capabilities());
         return resp;
     }
 
@@ -278,9 +289,10 @@ public class CleaningController {
     public ResponseEntity<?> patchGroup(
             @PathVariable String id,
             @PathVariable String sha256,
+            @RequestParam(defaultValue = "api") String actor,
             @RequestBody CleaningDtos.GroupPatchRequest request) {
         try {
-            return ResponseEntity.ok(correctionService.patchGroup(id, sha256, request));
+            return ResponseEntity.ok(correctionService.patchGroup(id, sha256, request, actor));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         } catch (IllegalStateException e) {
@@ -453,9 +465,10 @@ public class CleaningController {
     public ResponseEntity<?> patchVersionFamily(
             @PathVariable String id,
             @PathVariable long familyId,
+            @RequestParam(defaultValue = "api") String actor,
             @RequestBody CleaningDtos.FamilyPatchRequest request) {
         try {
-            return ResponseEntity.ok(versionService.patchFamily(id, familyId, request));
+            return ResponseEntity.ok(versionService.patchFamily(id, familyId, request, actor));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         } catch (IllegalStateException e) {
@@ -540,6 +553,88 @@ public class CleaningController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(fileName, StandardCharsets.UTF_8).build().toString())
                 .body(body);
+    }
+
+    // ── P2 (§6): Human decisions, on-demand text compare & optional LLM assist ──
+
+    @GetMapping("/decisions")
+    @Operation(summary = "Liste paginée des décisions humaines conservées d'un scan à l'autre")
+    public Map<String, Object> listDecisions(
+            @RequestParam(required = false) String decision,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return decisionService.listDecisions(decision, q, page, size);
+    }
+
+    @PostMapping("/scans/{id}/decisions")
+    @Operation(summary = "Enregistre une décision humaine persistante (KEEP, REMOVE_PLANNED, IGNORE_GROUP, VERSION_OF, NOT_A_VERSION)")
+    public ResponseEntity<?> recordDecision(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "api") String actor,
+            @RequestBody CleaningDtos.DecisionRequest request) {
+        try {
+            return ResponseEntity.ok(decisionService.recordExplicitDecision(id, request, actor));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/decisions/{decisionId}")
+    @Operation(summary = "Supprime une décision humaine enregistrée")
+    public ResponseEntity<?> deleteDecision(@PathVariable long decisionId) {
+        if (!decisionService.deleteDecision(decisionId)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of("id", decisionId, "deleted", true));
+    }
+
+    @GetMapping("/scans/{id}/compare")
+    @Operation(summary = "Compare à la demande le texte de deux fichiers (non stocké)")
+    public ResponseEntity<?> compareText(
+            @PathVariable String id,
+            @RequestParam long leftFileId,
+            @RequestParam long rightFileId) {
+        try {
+            return ResponseEntity.ok(diffService.compareFiles(id, leftFileId, rightFileId));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/scans/{id}/llm-assist/queue")
+    @Operation(summary = "Liste des cas ambigus éligibles à l'aide facultative du modèle (hors familles établies)")
+    public ResponseEntity<?> llmAssistQueue(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "50") int limit) {
+        if (scanService.getScan(id).isEmpty()) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(llmAssistService.listAmbiguousQueue(id, limit));
+    }
+
+    @PostMapping("/scans/{id}/llm-assist/pair")
+    @Operation(summary = "Demande une suggestion facultative du modèle sur une paire ambiguë (sans modifier les statuts)")
+    public ResponseEntity<?> llmAssistPair(
+            @PathVariable String id,
+            @RequestBody CleaningDtos.LlmAssistRequest request) {
+        try {
+            return ResponseEntity.ok(llmAssistService.assistPair(id, request));
+        } catch (CleaningLlmAssistService.LlmAssistDisabledException | CleaningLlmAssistService.LlmAssistUnavailableException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     private Map<String, Object> toScanPayload(CleaningScanEntity s, boolean includeDetails) {

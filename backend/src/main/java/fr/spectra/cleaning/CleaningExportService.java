@@ -185,6 +185,9 @@ public class CleaningExportService {
 
     public String buildFileName(CleaningScanEntity scan, String format, String scope) {
         String date = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC).format(Instant.now());
+        if ("validated".equalsIgnoreCase(scope)) {
+            return "plan-valide-" + date + "." + format;
+        }
         return "plan-nettoyage-" + scope + "-" + date + "." + format;
     }
 
@@ -216,7 +219,7 @@ public class CleaningExportService {
                     "Taille (octets)", "Modifié le (UTC)",
                     "SHA-256", "Problème", "Suggestion", "Raison", "Origine du choix",
                     "Type de relation", "Score estimé", "Alerte valeurs", "Étiquette de rétention",
-                    "Dans SpectraLLM", "Statut GED"
+                    "Dans SpectraLLM", "Statut GED", "Statut décision", "Acteur (indicatif)"
             };
             Row hRow = planSheet.createRow(0);
             for (int c = 0; c < headers.length; c++) {
@@ -248,11 +251,14 @@ public class CleaningExportService {
                 setString(row, 16, item.retentionLabel() != null ? item.retentionLabel() : "");
                 setString(row, 17, item.gedKnown() ? "Oui" : "Non");
                 setString(row, 18, item.gedLifecycle() != null ? item.gedLifecycle() : "");
+                setString(row, 19, item.decisionStatus() != null ? item.decisionStatus() : "");
+                setString(row, 20, item.decisionActor() != null ? item.decisionActor() : "");
                 onProgress.accept(rowIdx[0] - 1);
             });
 
             Sheet summarySheet = wb.createSheet("Résumé");
             int sr = 0;
+            addSummaryRow(summarySheet, sr++, "Type de plan", "validated".equals(scope) ? "Plan validé (décisions humaines)" : "Plan proposé");
             addSummaryRow(summarySheet, sr++, "Analyse", scan.getLabel() != null ? scan.getLabel() : scan.getId());
             addSummaryRow(summarySheet, sr++, "État", scan.getStatus().name());
             if (scan.getStatus() == CleaningModels.ScanStatus.PARTIAL) {
@@ -270,6 +276,7 @@ public class CleaningExportService {
             addSummaryRow(summarySheet, sr++, "Périmètre exporté", scope);
             addSummaryRow(summarySheet, sr++, "Lignes exportées", String.valueOf(rowIdx[0] - 1));
             addSummaryRow(summarySheet, sr++, "Avertissement légal", "Ce plan ne tient pas compte des obligations légales ou contractuelles de conservation. SpectraLLM ne modifie aucun fichier.");
+            addSummaryRow(summarySheet, sr++, "Traçabilité acteur", "Sans authentification par utilisateur, l'acteur est indicatif. Le plan validé aide au travail ; il ne constitue pas une approbation probante.");
 
             wb.write(out);
             wb.dispose();
@@ -288,7 +295,8 @@ public class CleaningExportService {
                 "Dossier", "Source", "Emplacement exact", "Chemin relatif", "Lien web", "ID externe",
                 "Taille (octets)", "Modifie le (UTC)",
                 "SHA-256", "Probleme", "Suggestion", "Raison", "Origine",
-                "Type relation", "Score estime", "Alerte valeurs", "Etiquette retention", "Dans SpectraLLM", "Statut GED"));
+                "Type relation", "Score estime", "Alerte valeurs", "Etiquette retention", "Dans SpectraLLM", "Statut GED",
+                "Statut decision", "Acteur (indicatif)"));
         w.write("\r\n");
 
         long[] count = {0};
@@ -315,7 +323,9 @@ public class CleaningExportService {
                         csvCell(rel != null && rel.differentValues() ? "DIFFERENT_VALUES" : "", sep),
                         csvCell(item.retentionLabel(), sep),
                         item.gedKnown() ? "Oui" : "Non",
-                        csvCell(item.gedLifecycle(), sep)));
+                        csvCell(item.gedLifecycle(), sep),
+                        csvCell(item.decisionStatus(), sep),
+                        csvCell(item.decisionActor(), sep)));
                 w.write("\r\n");
                 onProgress.accept(++count[0]);
             } catch (IOException e) {
@@ -335,7 +345,9 @@ public class CleaningExportService {
         w.write(mapper.writeValueAsString(scan.getStatus().name()));
         w.write(",\"partial\":");
         w.write(String.valueOf(scan.getStatus() == CleaningModels.ScanStatus.PARTIAL));
-        w.write(",\"disclaimer\":\"Ce plan ne tient pas compte des obligations légales ou contractuelles de conservation.\",\"items\":[");
+        w.write(",\"planType\":");
+        w.write(mapper.writeValueAsString("validated".equals(scope) ? "VALIDATED" : "PROPOSED"));
+        w.write(",\"disclaimer\":\"Ce plan ne tient pas compte des obligations légales ou contractuelles de conservation.\",\"actorNotice\":\"Sans authentification par utilisateur, l'acteur est indicatif. Le plan validé aide au travail ; il ne constitue pas une approbation probante.\",\"items\":[");
 
         long[] count = {0};
         IOException[] ioErr = {null};
@@ -393,6 +405,7 @@ public class CleaningExportService {
         return switch (normalizeScope(scope)) {
             case "removable" -> " AND suggestion = 'REMOVE_CANDIDATE' ";
             case "to-archive" -> " AND suggestion = 'TO_ARCHIVE' ";
+            case "validated" -> " AND (choice_source = 'USER' OR decision_status IN ('CARRIED_OVER', 'VALIDATED')) ";
             default -> "";
         };
     }

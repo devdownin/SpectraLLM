@@ -54,6 +54,7 @@ public class CleaningVersionService {
     private final CleaningVersionMemberRepository memberRepo;
     private final CleaningQueryService queryService;
     private final SharePointCleaningSource sharePointSource;
+    private final CleaningDecisionService decisionService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -64,6 +65,7 @@ public class CleaningVersionService {
                                   CleaningVersionMemberRepository memberRepo,
                                   CleaningQueryService queryService,
                                   SharePointCleaningSource sharePointSource,
+                                  CleaningDecisionService decisionService,
                                   JdbcTemplate jdbcTemplate,
                                   PlatformTransactionManager txManager) {
         this.properties = properties;
@@ -72,6 +74,7 @@ public class CleaningVersionService {
         this.memberRepo = memberRepo;
         this.queryService = queryService;
         this.sharePointSource = sharePointSource;
+        this.decisionService = decisionService;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -638,6 +641,10 @@ public class CleaningVersionService {
     }
 
     public CleaningDtos.VersionFamilyDto patchFamily(String scanId, long familyId, CleaningDtos.FamilyPatchRequest req) {
+        return patchFamily(scanId, familyId, req, "api");
+    }
+
+    public CleaningDtos.VersionFamilyDto patchFamily(String scanId, long familyId, CleaningDtos.FamilyPatchRequest req, String actor) {
         requireEditableScan(scanId);
         CleaningVersionFamilyEntity family = familyRepo.findByIdAndScanId(familyId, scanId)
                 .orElseThrow(() -> new NoSuchElementException("Famille introuvable : " + familyId));
@@ -651,11 +658,13 @@ public class CleaningVersionService {
             switch (action) {
                 case "CONFIRM" -> {
                     family.setUserStatus(CleaningModels.FamilyUserStatus.CONFIRMED);
+                    family.setProposedNewCurrentFileId(null);
                     familyRepo.save(family);
                     applyConfirmedFamilyToArchive(scanId, members);
                 }
                 case "REJECT" -> {
                     family.setUserStatus(CleaningModels.FamilyUserStatus.REJECTED);
+                    family.setProposedNewCurrentFileId(null);
                     familyRepo.save(family);
                     // Remove ONLY family-sourced TO_ARCHIVE items; preserve manual USER_ARCHIVE (§5.2 / L6-6)!
                     for (CleaningVersionMemberEntity m : members) {
@@ -690,6 +699,8 @@ public class CleaningVersionService {
                         }
                     }
                     memberRepo.saveAll(members);
+                    family.setProposedNewCurrentFileId(null);
+                    familyRepo.save(family);
                     if (family.getUserStatus() == CleaningModels.FamilyUserStatus.CONFIRMED) {
                         applyConfirmedFamilyToArchive(scanId, members);
                     }
@@ -711,6 +722,8 @@ public class CleaningVersionService {
                         }
                     }
                     memberRepo.saveAll(members);
+                    family.setProposedNewCurrentFileId(null);
+                    familyRepo.save(family);
                     if (family.getUserStatus() == CleaningModels.FamilyUserStatus.CONFIRMED) {
                         applyConfirmedFamilyToArchive(scanId, members);
                     }
@@ -733,6 +746,11 @@ public class CleaningVersionService {
                 default -> throw new IllegalArgumentException("Action non prise en charge : " + action);
             }
         });
+
+        if ("CONFIRM".equals(action) || "REJECT".equals(action)) {
+            List<CleaningVersionMemberEntity> updatedMembers = memberRepo.findByFamilyIdOrderByVersionRankAscIdAsc(familyId);
+            decisionService.persistVersionFamilyDecision(scanId, familyRepo.findById(familyId).orElse(family), updatedMembers, action, actor);
+        }
 
         recomputeVersionAndArchiveSummary(scanId);
         return toFamilyDto(familyRepo.findById(familyId).orElseThrow(), queryService.loadFolderMap(scanId));
@@ -980,7 +998,8 @@ public class CleaningVersionService {
                 f.getId(), f.getLabel(), f.getMembership().name(),
                 f.getOrderStatus().name(), f.getUserStatus().name(),
                 f.isHasGedOld(), f.isGedAlertPriority(),
-                f.getMemberCount(), f.getContradictionNote(), memberDtos);
+                f.getMemberCount(), f.getContradictionNote(), memberDtos,
+                f.getProposedNewCurrentFileId());
     }
 
     public record CurrentVersionInfo(Long familyId, String currentName, String currentDisplayPath) {}

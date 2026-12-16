@@ -72,8 +72,17 @@ The UI guides users through 4 steps:
    - **Old versions**: version-family grouping (version naming, dates, `supersedes` mentions, text similarity) and ordered classification (`VERSION_LATEST` / `VERSION_OLDER`).
    - **Corrections & undo**: set **preferred reference folders**, decide per group (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), run **bulk actions** (asynchronous via SSE above 1,000 groups), and revert any batch atomically (`Undo` by `batchId`).
 4. **Export**:
-   - **CSV** (with spreadsheet formula-injection neutralization) and **XLSX** group exports.
+   - **CSV** (with spreadsheet formula-injection neutralization) and **XLSX** group exports — including a distinct **Validated plan** (`scope=validated`, `plan-valide-YYYY-MM-DD.*`) containing only human-validated decisions (with indicative-actor and non-legal disclaimers).
    - **`archive.xlsx`** (streaming `SXSSFWorkbook`): reclaimable volume summary by source, detailed review sheets, clickable **Open** links for SharePoint items, and a **Retention label** column.
+
+---
+
+## Human Review Continuity (P2)
+
+- **Cross-scan saved decisions (`cleaning_decisions`)**: decisions (`KEEP`, `REMOVE_PLANNED`, `IGNORE_GROUP`, `VERSION_OF`, `NOT_A_VERSION`) carry over automatically when both real path and SHA-256 are unchanged, even across different folder groups. If a file changed since the prior decision, it is flagged **Modified — review** (`NEEDS_REVIEW`) instead of reusing the stale decision.
+- **Confirmed version families & newer versions**: confirmed families carry over automatically; if a newer version appears, it is **proposed at the head of the family** without replacing the current version until explicitly confirmed.
+- **On-demand text comparison**: **Compare text** extracts text on the fly, displays diff hunks, and never stores raw text.
+- **Optional LLM assistance**: disabled by default (`SPECTRA_CLEANING_LLM_ASSIST_ENABLED=false`) and strictly limited to ambiguous cases (possible/unknown-order version families and unresolved near-copies — rejected on already-established families). Document excerpts are framed as untrusted data, every citation is verified server-side against the source text (any missing citation rejects the response), and results are displayed as **Model suggestion** (advisory only, never auto-confirming). The module remains 100% usable without an LLM.
 
 ---
 

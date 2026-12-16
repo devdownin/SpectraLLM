@@ -72,8 +72,17 @@ L’interface suit un parcours guidé en 4 étapes :
    - **Anciennes versions** : regroupement en familles (nomenclature de version, dates, références `supersedes`, similarité texte) et classement `VERSION_LATEST` / `VERSION_OLDER`.
    - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement un lot (`Undo` par `batchId`).
 4. **Exporter** :
-   - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes.
+   - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes — incluant le **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé (avec rappel que l’acteur reste indicatif sans authentification).
    - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : synthèse des gains par source, onglets détaillés, liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
+
+---
+
+## Revue humaine avancée (P2)
+
+- **Décisions conservées d’un scan à l’autre (`cleaning_decisions`)** : les décisions (`KEEP`, `REMOVE_PLANNED`, `IGNORE_GROUP`, `VERSION_OF`, `NOT_A_VERSION`) sont automatiquement reprises au scan suivant dès que le chemin réel et l’empreinte SHA-256 sont inchangés, même dans un autre groupe de dossiers. Si un fichier a été modifié depuis la décision précédente, il est marqué **« Modifié — à revoir »** (`NEEDS_REVIEW`).
+- **Familles confirmées et nouvelles versions** : une famille confirmée est reprise automatiquement ; si une version plus récente apparaît, elle est **proposée en tête de famille** sans remplacer la version en vigueur tant que l’utilisateur n’a pas confirmé.
+- **Comparaison de texte à la demande** : le bouton **Comparer le texte** extrait le texte à la volée, affiche les passages différents et ne stocke jamais le texte brut.
+- **Aide facultative du modèle (LLM)** : désactivée par défaut (`SPECTRA_CLEANING_LLM_ASSIST_ENABLED=false`) et réservée aux cas ambigus (familles « possibles » ou à l’ordre inconnu, copies proches non résolues — jamais sur les familles à l’ordre établi). Les extraits sont traités comme données non fiables, chaque citation est vérifiée dans le texte source côté serveur (sinon la réponse est rejetée), et le résultat s’affiche **« Suggestion du modèle »** sans jamais confirmer automatiquement une famille. Le module reste 100 % utilisable sans LLM.
 
 ---
 

@@ -445,7 +445,9 @@ public class CleaningQueryService {
                 rs.getString("external_id"),
                 webUrl,
                 rs.getString("retention_label"),
-                nativeVersionCount);
+                nativeVersionCount,
+                rs.getString("decision_status"),
+                rs.getString("decision_actor"));
     }
 
     private record CursorKey(long numVal, String strVal, long id) {}

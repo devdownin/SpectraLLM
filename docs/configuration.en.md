@@ -226,6 +226,9 @@ Disabled by default and strictly **read-only** on source files and GED records. 
 | `SPECTRA_CLEANING_VERSION_SIMILARITY_THRESHOLD` | `0.50` | Minimum text similarity used when grouping version families |
 | `SPECTRA_CLEANING_MAX_FAMILY_SIZE` | `30` | Maximum files grouped in a single version family |
 | `SPECTRA_CLEANING_SCAN_RETENTION_DAYS` | `30` | Days before old scan results are purged (`0` = keep forever) |
+| `SPECTRA_CLEANING_LLM_ASSIST_ENABLED` | `false` | Enable optional user-triggered LLM suggestions on ambiguous Cleanup cases only (advisory only; never auto-confirms) |
+| `SPECTRA_CLEANING_LLM_ASSIST_MAX_PROMPT_CHARS` | `6000` | Maximum prompt size (characters) for differing passages sent to the LLM |
+| `SPECTRA_CLEANING_LLM_ASSIST_CACHE_MAX_ENTRIES` | `2000` | Maximum in-memory cached LLM verdicts keyed by `(leftSha, rightSha, model, promptVersion)` |
 
 Named local roots (`spectra.cleaning.roots[]`) and SharePoint Online connections (`spectra.cleaning.sharepoint.*`) are configured in `application.yml` (or a YAML override). `secret-env` and `certificate-env` always hold **environment variable names**, never raw secrets:
 
