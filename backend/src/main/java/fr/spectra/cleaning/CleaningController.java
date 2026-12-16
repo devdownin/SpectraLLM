@@ -26,6 +26,7 @@ public class CleaningController {
 
     private final CleaningProperties properties;
     private final LocalCleaningSource localSource;
+    private final SharePointCleaningSource sharePointSource;
     private final CleaningScanService scanService;
     private final CleaningQueryService queryService;
     private final CleaningExportService exportService;
@@ -35,6 +36,7 @@ public class CleaningController {
 
     public CleaningController(CleaningProperties properties,
                               LocalCleaningSource localSource,
+                              SharePointCleaningSource sharePointSource,
                               CleaningScanService scanService,
                               CleaningQueryService queryService,
                               CleaningExportService exportService,
@@ -43,6 +45,7 @@ public class CleaningController {
                               CleaningArchiveExportService archiveExportService) {
         this.properties = properties;
         this.localSource = localSource;
+        this.sharePointSource = sharePointSource;
         this.scanService = scanService;
         this.queryService = queryService;
         this.exportService = exportService;
@@ -76,25 +79,63 @@ public class CleaningController {
                 "asyncExportThreshold", CleaningExportService.ASYNC_THRESHOLD_ROWS,
                 "similarityThreshold", properties.getSimilarityThreshold()
         ));
+        List<Map<String, Object>> spConnections = properties.getSharepoint().getConnections().stream().map(c -> {
+            Map<String, Object> cm = new LinkedHashMap<>();
+            cm.put("id", c.getId());
+            cm.put("label", c.getLabel() != null && !c.getLabel().isBlank() ? c.getLabel() : c.getId());
+            // NEVER expose secretEnv / certificateEnv / tenantId / clientId secrets here!
+            cm.put("sites", c.getSites().stream().map(s -> Map.of(
+                    "url", s.getUrl() != null ? s.getUrl() : "",
+                    "label", s.getLabel() != null && !s.getLabel().isBlank() ? s.getLabel() : (s.getUrl() != null ? s.getUrl() : "")
+            )).toList());
+            return cm;
+        }).toList();
+
         resp.put("sources", Map.of(
                 "local", Map.of("enabled", properties.isEnabled(), "available", roots.stream().anyMatch(r -> Boolean.TRUE.equals(r.get("available")))),
-                "sharepoint", Map.of("enabled", false, "configured", false)
+                "sharepoint", Map.of(
+                        "enabled", properties.getSharepoint().isEnabled(),
+                        "configured", sharePointSource.isEnabledAndConfigured(),
+                        "connections", spConnections)
         ));
         return resp;
     }
 
+    @PostMapping("/sharepoint/test-connection")
+    @Operation(summary = "Teste la connexion lecture seule à un site SharePoint autorisé (L3-2)")
+    public ResponseEntity<Map<String, Object>> testSharePointConnection(@RequestBody Map<String, String> body) {
+        String connectionId = body != null ? body.get("connectionId") : null;
+        String siteUrl = body != null ? body.get("siteUrl") : null;
+        try {
+            SharePointCleaningSource.ConnectionTestResult res = sharePointSource.testConnection(connectionId, siteUrl);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", res.status());
+            out.put("message", res.message());
+            out.put("siteId", res.siteId());
+            out.put("driveCount", res.driveCount());
+            return ResponseEntity.ok(out);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("status", "INVALID_REQUEST", "message", e.getMessage()));
+        }
+    }
+
     @GetMapping("/folders")
-    @Operation(summary = "Sous-dossiers directs d'un dossier autorisé (max 100, avec recherche)")
+    @Operation(summary = "Sous-dossiers directs d'un dossier autorisé (LOCAL ou SHAREPOINT, max 100)")
     public ResponseEntity<Map<String, Object>> listFolders(
             @RequestParam(defaultValue = "LOCAL") String source,
+            @RequestParam(required = false) String connectionId,
             @RequestParam(required = false) String parent,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "100") int limit) {
-        if (!"LOCAL".equalsIgnoreCase(source)) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Source non prise en charge : " + source));
-        }
         try {
-            CleaningSource.FolderListResult res = localSource.listSubfolders(parent, q, limit);
+            CleaningSource.FolderListResult res;
+            if ("SHAREPOINT".equalsIgnoreCase(source)) {
+                res = sharePointSource.listNodes(connectionId, parent, q, limit);
+            } else if ("LOCAL".equalsIgnoreCase(source)) {
+                res = localSource.listSubfolders(parent, q, limit);
+            } else {
+                return ResponseEntity.badRequest().body(Map.of("error", "Source non prise en charge : " + source));
+            }
             return ResponseEntity.ok(Map.of(
                     "folders", res.folders(),
                     "truncated", res.truncated(),

@@ -173,10 +173,10 @@ class CleaningLot2IntegrationTest {
             boolean foundDisplayPath = false;
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 var row = sheet.getRow(r);
-                String rel = row.getCell(2).getStringCellValue();
-                String disp = row.getCell(1).getStringCellValue();
+                String disp = row.getCell(2).getStringCellValue();
+                String rel = row.getCell(3).getStringCellValue();
                 if (rel.contains("=SUM(A1).txt")) {
-                    assertThat(row.getCell(2).getCellType()).isEqualTo(CellType.STRING);
+                    assertThat(row.getCell(3).getCellType()).isEqualTo(CellType.STRING);
                     foundFormulaNameAsString = true;
                 }
                 if (disp.startsWith("\\\\srv-test\\partage\\")) {

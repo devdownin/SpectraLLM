@@ -48,6 +48,7 @@ public class CleaningScanService {
 
     private final CleaningProperties properties;
     private final LocalCleaningSource localSource;
+    private final SharePointCleaningSource sharePointSource;
     private final CleaningScanRepository scanRepo;
     private final CleaningScanFolderRepository folderRepo;
     private final CleaningFileRepository fileRepo;
@@ -77,6 +78,7 @@ public class CleaningScanService {
 
     public CleaningScanService(CleaningProperties properties,
                                LocalCleaningSource localSource,
+                               SharePointCleaningSource sharePointSource,
                                CleaningScanRepository scanRepo,
                                CleaningScanFolderRepository folderRepo,
                                CleaningFileRepository fileRepo,
@@ -86,6 +88,7 @@ public class CleaningScanService {
                                PlatformTransactionManager txManager) {
         this.properties = properties;
         this.localSource = localSource;
+        this.sharePointSource = sharePointSource;
         this.scanRepo = scanRepo;
         this.folderRepo = folderRepo;
         this.fileRepo = fileRepo;
@@ -142,29 +145,66 @@ public class CleaningScanService {
             throw new IllegalArgumentException("Nombre maximal de dossiers dépassé (" + properties.getMaxFolders() + ").");
         }
 
-        // Validate ALL folders before accepting the scan (reject whole request if any is out of roots)
-        record ValidatedFolder(Path realPath, String label, Integer preferredRank, String requestedPath) {}
-        List<ValidatedFolder> validated = new ArrayList<>();
+        // Validate ALL folders before accepting the scan (reject whole request if any is out of roots / unallowed site)
+        record ValidatedFolder(
+                CleaningModels.SourceType sourceType,
+                Path realPath,
+                String folderPath,
+                String label,
+                Integer preferredRank,
+                String connectionId,
+                String driveId,
+                String itemId
+        ) {}
+        List<ValidatedFolder> localValidated = new ArrayList<>();
+        List<ValidatedFolder> spValidated = new ArrayList<>();
         for (CleaningDtos.FolderRequest fr : request.folders()) {
-            if (fr == null || fr.path() == null || fr.path().isBlank()) {
-                throw new IllegalArgumentException("Chaque dossier doit indiquer un chemin valide.");
+            if (fr == null) {
+                throw new IllegalArgumentException("Chaque dossier doit être renseigné.");
             }
-            if (fr.source() != null && !fr.source().isBlank() && !"LOCAL".equalsIgnoreCase(fr.source())) {
-                throw new IllegalArgumentException("Source non prise en charge dans cette version : " + fr.source());
+            boolean isSp = fr.source() != null && "SHAREPOINT".equalsIgnoreCase(fr.source().trim());
+            if (isSp) {
+                if (!sharePointSource.isEnabledAndConfigured()) {
+                    throw new IllegalArgumentException("La source SharePoint n'est pas activée sur ce serveur.");
+                }
+                if (fr.connectionId() == null || fr.connectionId().isBlank() || fr.driveId() == null || fr.driveId().isBlank()) {
+                    throw new IllegalArgumentException("Un dossier SharePoint requiert connectionId et driveId.");
+                }
+                CleaningProperties.SharePointConnectionConfig conn = sharePointSource.findConnection(fr.connectionId())
+                        .orElseThrow(() -> new IllegalArgumentException("Connexion SharePoint inconnue : " + fr.connectionId()));
+                if (fr.siteUrl() != null && !fr.siteUrl().isBlank() && !sharePointSource.isSiteAllowed(conn, fr.siteUrl())) {
+                    throw new IllegalArgumentException("Site SharePoint non autorisé : " + fr.siteUrl());
+                }
+                String spPath = fr.path() != null && !fr.path().isBlank()
+                        ? fr.path().trim()
+                        : (fr.driveId() + (fr.itemId() != null ? ":" + fr.itemId() : ""));
+                String label = fr.label() != null && !fr.label().isBlank() ? fr.label().trim() : spPath;
+                spValidated.add(new ValidatedFolder(
+                        CleaningModels.SourceType.SHAREPOINT, null, spPath, label,
+                        fr.preferredRank(), fr.connectionId(), fr.driveId(), fr.itemId()));
+            } else {
+                if (fr.source() != null && !fr.source().isBlank() && !"LOCAL".equalsIgnoreCase(fr.source().trim())) {
+                    throw new IllegalArgumentException("Source non prise en charge : " + fr.source());
+                }
+                if (fr.path() == null || fr.path().isBlank()) {
+                    throw new IllegalArgumentException("Chaque dossier doit indiquer un chemin valide.");
+                }
+                Path real = localSource.resolveAndValidateFolder(fr.path());
+                String label = fr.label() != null && !fr.label().isBlank()
+                        ? fr.label().trim() : localSource.labelForFolder(real);
+                localValidated.add(new ValidatedFolder(
+                        CleaningModels.SourceType.LOCAL, real, real.toString(), label,
+                        fr.preferredRank(), null, null, null));
             }
-            Path real = localSource.resolveAndValidateFolder(fr.path());
-            String label = fr.label() != null && !fr.label().isBlank()
-                    ? fr.label().trim() : localSource.labelForFolder(real);
-            validated.add(new ValidatedFolder(real, label, fr.preferredRank(), fr.path()));
         }
 
-        // Absorb nested folders using real paths (parent absorbs child)
+        // Absorb nested LOCAL folders using real paths (parent absorbs child)
         List<ValidatedFolder> kept = new ArrayList<>();
         List<String> absorbed = new ArrayList<>();
-        List<ValidatedFolder> sortedByDepth = validated.stream()
+        List<ValidatedFolder> sortedLocalByDepth = localValidated.stream()
                 .sorted(Comparator.comparingInt(v -> v.realPath().getNameCount()))
                 .toList();
-        for (ValidatedFolder cand : sortedByDepth) {
+        for (ValidatedFolder cand : sortedLocalByDepth) {
             ValidatedFolder parent = kept.stream()
                     .filter(k -> cand.realPath().startsWith(k.realPath()))
                     .findFirst().orElse(null);
@@ -174,8 +214,9 @@ public class CleaningScanService {
                 kept.add(cand);
             }
         }
+        kept.addAll(spValidated);
 
-        // Disambiguate identical folder labels using parent name
+        // Disambiguate identical folder labels using parent name / source tag
         Map<String, Long> labelCounts = new HashMap<>();
         for (ValidatedFolder vf : kept) {
             labelCounts.merge(vf.label(), 1L, Long::sum);
@@ -183,11 +224,16 @@ public class CleaningScanService {
         List<ValidatedFolder> disambiguated = new ArrayList<>(kept.size());
         for (ValidatedFolder vf : kept) {
             String lbl = vf.label();
-            if (labelCounts.getOrDefault(lbl, 0L) > 1L && vf.realPath().getParent() != null) {
-                Path pName = vf.realPath().getParent().getFileName();
-                if (pName != null) lbl = pName + " / " + lbl;
+            if (labelCounts.getOrDefault(lbl, 0L) > 1L) {
+                if (vf.sourceType() == CleaningModels.SourceType.LOCAL && vf.realPath() != null && vf.realPath().getParent() != null) {
+                    Path pName = vf.realPath().getParent().getFileName();
+                    if (pName != null) lbl = pName + " / " + lbl;
+                } else if (vf.sourceType() == CleaningModels.SourceType.SHAREPOINT) {
+                    lbl = lbl + " (SharePoint)";
+                }
             }
-            disambiguated.add(new ValidatedFolder(vf.realPath(), lbl, vf.preferredRank(), vf.requestedPath()));
+            disambiguated.add(new ValidatedFolder(vf.sourceType(), vf.realPath(), vf.folderPath(), lbl,
+                    vf.preferredRank(), vf.connectionId(), vf.driveId(), vf.itemId()));
         }
 
         String scanId = UUID.randomUUID().toString();
@@ -212,9 +258,12 @@ public class CleaningScanService {
             List<CleaningScanFolderEntity> folderEntities = new ArrayList<>();
             for (int i = 0; i < disambiguated.size(); i++) {
                 ValidatedFolder vf = disambiguated.get(i);
-                folderEntities.add(new CleaningScanFolderEntity(
-                        scanId, CleaningModels.SourceType.LOCAL,
-                        vf.realPath().toString(), vf.label(), i, vf.preferredRank()));
+                CleaningScanFolderEntity fe = new CleaningScanFolderEntity(
+                        scanId, vf.sourceType(), vf.folderPath(), vf.label(), i, vf.preferredRank());
+                fe.setConnectionId(vf.connectionId());
+                fe.setDriveId(vf.driveId());
+                fe.setItemId(vf.itemId());
+                folderEntities.add(fe);
             }
             folderRepo.saveAll(folderEntities);
 
@@ -339,11 +388,14 @@ public class CleaningScanService {
             AtomicLong totalSeen = new AtomicLong();
             AtomicLong totalBytes = new AtomicLong();
             AtomicLong totalFailed = new AtomicLong();
+            AtomicLong spSkippedShortcuts = new AtomicLong();
+            AtomicLong spSkippedOneNote = new AtomicLong();
             AtomicBoolean maxFilesReached = new AtomicBoolean(false);
             List<String> incompleteFolders = new ArrayList<>();
             int accessibleFolders = 0;
 
             List<Object[]> insertBuffer = new ArrayList<>(INSERT_BATCH_SIZE);
+            List<Object[]> spInsertBuffer = new ArrayList<>(INSERT_BATCH_SIZE);
 
             for (CleaningScanFolderEntity folder : folders) {
                 if (cancelled.get()) {
@@ -357,6 +409,76 @@ public class CleaningScanService {
                     folderRepo.save(folder);
                     continue;
                 }
+
+                if (folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT) {
+                    AtomicLong folderFiles = new AtomicLong();
+                    AtomicLong folderBytes = new AtomicLong();
+                    AtomicBoolean folderTruncated = new AtomicBoolean(false);
+                    try {
+                        SharePointCleaningSource.SharePointWalkSummary ws = sharePointSource.walkSharePointFolder(
+                                folder.getConnectionId(), folder.getDriveId(), folder.getItemId(),
+                                null, excludePatterns, cancelled::get, null,
+                                spf -> {
+                                    if (cancelled.get()) return false;
+                                    if (totalSeen.get() >= maxFiles) {
+                                        maxFilesReached.set(true);
+                                        folderTruncated.set(true);
+                                        return false;
+                                    }
+                                    CleaningModels.FileIssue issue = classifySharePointWithoutReading(spf, tempMatchers);
+                                    CleaningModels.Suggestion initSugg = (issue == CleaningModels.FileIssue.EMPTY || issue == CleaningModels.FileIssue.TEMPORARY)
+                                            ? CleaningModels.Suggestion.REVIEW : CleaningModels.Suggestion.NO_ACTION;
+                                    spInsertBuffer.add(new Object[]{
+                                            scanId, folder.getId(), spf.relativePath(), null,
+                                            spf.fileName().toLowerCase(Locale.ROOT), spf.relativePath().toLowerCase(Locale.ROOT),
+                                            spf.extension(), spf.sizeBytes(),
+                                            spf.modifiedAt() != null ? Timestamp.from(spf.modifiedAt()) : null,
+                                            spf.externalId(), spf.externalId(), spf.quickXorHash(),
+                                            spf.webUrl(), spf.etag(),
+                                            issue != null ? issue.name() : null, initSugg.name(),
+                                            issue != null ? issue.name() : null, CleaningModels.ChoiceSource.RULE.name()
+                                    });
+                                    if (spInsertBuffer.size() >= INSERT_BATCH_SIZE) flushSharePointFileInserts(spInsertBuffer);
+                                    long seenNow = totalSeen.incrementAndGet();
+                                    folderFiles.incrementAndGet();
+                                    folderBytes.addAndGet(spf.sizeBytes());
+                                    totalBytes.addAndGet(spf.sizeBytes());
+                                    if (seenNow % 500 == 0) updateInventoryProgress(scanId, seenNow, totalFailed.get(), totalBytes.get());
+                                    return true;
+                                });
+                        flushSharePointFileInserts(spInsertBuffer);
+                        accessibleFolders++;
+                        spSkippedShortcuts.addAndGet(ws.skippedShortcuts());
+                        spSkippedOneNote.addAndGet(ws.skippedOneNote());
+                        folder.setDeltaToken(ws.deltaToken());
+                        folder.setFilesSeen(folderFiles.get());
+                        folder.setBytesSeen(folderBytes.get());
+                        if (folderTruncated.get()) {
+                            folder.setStatus(CleaningModels.FolderStatus.PARTIAL);
+                            folder.setError("Parcours interrompu à la limite de " + maxFiles + " fichiers");
+                            incompleteFolders.add(folder.getLabel());
+                        } else {
+                            folder.setStatus(CleaningModels.FolderStatus.COMPLETED);
+                        }
+                        folderRepo.save(folder);
+                    } catch (SharePointCleaningSource.SharePointAccessRevokedException revoked) {
+                        flushSharePointFileInserts(spInsertBuffer);
+                        folder.setFilesSeen(folderFiles.get());
+                        folder.setBytesSeen(folderBytes.get());
+                        folder.setStatus(CleaningModels.FolderStatus.FAILED);
+                        folder.setError(revoked.getMessage());
+                        folderRepo.save(folder);
+                        incompleteFolders.add(folder.getLabel());
+                    } catch (Exception e) {
+                        flushSharePointFileInserts(spInsertBuffer);
+                        folder.setStatus(CleaningModels.FolderStatus.FAILED);
+                        folder.setError("Erreur SharePoint : " + e.getClass().getSimpleName());
+                        folderRepo.save(folder);
+                        incompleteFolders.add(folder.getLabel());
+                    }
+                    continue;
+                }
+
                 Path rootPath = Path.of(folder.getFolderPath());
                 if (!Files.isDirectory(rootPath) || !Files.isReadable(rootPath)) {
                     folder.setStatus(CleaningModels.FolderStatus.FAILED);
@@ -447,11 +569,11 @@ public class CleaningScanService {
                 return;
             }
 
-            // Detect duplicate mounts across folders
+            // Detect duplicate mounts & synced OneDrive + SharePoint libraries (L3-6)
             List<CleaningDtos.DuplicateMountWarning> duplicateMountWarnings = detectDuplicateMounts(scanId, folders);
 
-            // Phase 2: HASHING (L2-5)
-            long hashedCount = runHashingPhase(scanId, fullRehash, cancelled, totalFailed);
+            // Phase 2: HASHING (L2-5 + L3-4 QuickXorHash & SHA-256 confirmation + L3-5 Office content hash)
+            HashingStats hashingStats = runHashingPhase(scanId, folders, fullRehash, cancelled, totalFailed);
             if (cancelled.get()) {
                 finishCancelled(scanId);
                 return;
@@ -478,10 +600,12 @@ public class CleaningScanService {
                 return;
             }
 
-            // Phase 5: PLANNING (L2-6 + summary)
+            // Phase 5: PLANNING (L2-6 + L3-5 SAME_OFFICE_CONTENT + L3-6 synced/retention guards + summary)
             updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.PLANNING, 0, null, null);
             CleaningDtos.ScanSummary summary = runPlanningPhase(
-                    scanId, folders, hashedCount, textStats, versionStats, duplicateMountWarnings,
+                    scanId, folders, hashingStats, textStats, versionStats,
+                    spSkippedShortcuts.get(), spSkippedOneNote.get(),
+                    duplicateMountWarnings,
                     absorbedFolders, incompleteFolders, maxFilesReached.get(),
                     (System.nanoTime() - startNanos) / 1_000_000L);
 
@@ -515,9 +639,16 @@ public class CleaningScanService {
         }
     }
 
-    private long runHashingPhase(String scanId, boolean fullRehash, AtomicBoolean cancelled, AtomicLong totalFailed) {
-        // Find files whose size is shared by >= 2 files OR whose extension is extractible
-        record HashCandidate(long id, String realPath, long sizeBytes, Instant modifiedAt, String extension) {}
+    private record HashingStats(long hashedFiles, long sharePointBytesDownloaded) {}
+
+    private HashingStats runHashingPhase(String scanId, List<CleaningScanFolderEntity> folders,
+                                         boolean fullRehash, AtomicBoolean cancelled, AtomicLong totalFailed) {
+        Map<Long, CleaningScanFolderEntity> folderById = new HashMap<>();
+        for (CleaningScanFolderEntity f : folders) folderById.put(f.getId(), f);
+
+        record HashCandidate(long id, long folderId, String realPath, String externalId, String etag,
+                             String quickXorHash, long sizeBytes, Instant modifiedAt, String extension) {}
+
         Set<Long> sharedSizes = new HashSet<>(jdbcTemplate.queryForList("""
                 SELECT size_bytes
                 FROM cleaning_files
@@ -526,37 +657,61 @@ public class CleaningScanService {
                 HAVING COUNT(*) > 1
                 """, Long.class, scanId));
 
-        List<HashCandidate> candidates = new ArrayList<>();
+        Set<Long> sharePointSizes = new HashSet<>(jdbcTemplate.queryForList("""
+                SELECT DISTINCT f.size_bytes
+                FROM cleaning_files f
+                JOIN cleaning_scan_folders sf ON sf.id = f.folder_id
+                WHERE f.scan_id = ? AND sf.source_type = 'SHAREPOINT' AND f.issue IS NULL AND f.size_bytes > 0
+                """, Long.class, scanId));
+
+        List<HashCandidate> localCandidates = new ArrayList<>();
+        List<HashCandidate> spCandidatesAll = new ArrayList<>();
         AtomicLong totalBytesToHash = new AtomicLong();
+
         jdbcTemplate.query("""
-                SELECT id, real_path, size_bytes, modified_at, extension
+                SELECT id, folder_id, real_path, external_id, etag, quick_xor_hash, size_bytes, modified_at, extension
                 FROM cleaning_files
                 WHERE scan_id = ? AND issue IS NULL AND size_bytes > 0
                 ORDER BY id ASC
                 """, rs -> {
-            long size = rs.getLong(3);
-            String ext = rs.getString(5);
-            if (sharedSizes.contains(size) || isExtractible(ext)) {
-                Timestamp ts = rs.getTimestamp(4);
-                candidates.add(new HashCandidate(rs.getLong(1), rs.getString(2), size,
-                        ts != null ? ts.toInstant() : null, ext));
+            long fid = rs.getLong("folder_id");
+            CleaningScanFolderEntity folder = folderById.get(fid);
+            boolean isSp = folder != null && folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT;
+            long size = rs.getLong("size_bytes");
+            String ext = rs.getString("extension");
+            boolean officeZip = CleaningOfficeContentHash.isOfficeZipExtension(ext);
+            if (sharedSizes.contains(size) || isExtractible(ext) || officeZip) {
+                Timestamp ts = rs.getTimestamp("modified_at");
+                HashCandidate hc = new HashCandidate(
+                        rs.getLong("id"), fid, rs.getString("real_path"), rs.getString("external_id"),
+                        rs.getString("etag"), rs.getString("quick_xor_hash"), size,
+                        ts != null ? ts.toInstant() : null, ext);
+                if (isSp) spCandidatesAll.add(hc);
+                else localCandidates.add(hc);
                 totalBytesToHash.addAndGet(size);
             }
         }, scanId);
 
         updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.HASHING,
                 0L, totalBytesToHash.get(), null);
-        if (candidates.isEmpty()) return 0L;
+        if (localCandidates.isEmpty() && spCandidatesAll.isEmpty()) return new HashingStats(0L, 0L);
 
-        // Reuse previous scan hashes unless fullRehash=true
-        Map<Long, String> reusedHashes = new HashMap<>();
-        List<HashCandidate> toStream = new ArrayList<>();
+        AtomicLong bytesDone = new AtomicLong();
+        AtomicLong hashedTotal = new AtomicLong();
+        AtomicLong spBytesDownloaded = new AtomicLong();
+
+        // ── 1. Hash LOCAL files (reusing previous hashes when !fullRehash; compute QuickXorHash when matching SharePoint sizes & OfficeContentHash for Office ZIPs)
+        Map<Long, String> localQuickXorById = new ConcurrentHashMap<>();
+        List<HashCandidate> localToStream = new ArrayList<>();
         if (!fullRehash) {
-            for (HashCandidate c : candidates) {
-                if (cancelled.get()) return 0L;
-                if (c.realPath() != null && c.modifiedAt() != null) {
-                    List<String> prev = jdbcTemplate.queryForList("""
-                            SELECT f.sha256
+            List<Object[]> reuseUpdates = new ArrayList<>();
+            for (HashCandidate c : localCandidates) {
+                if (cancelled.get()) return new HashingStats(0L, 0L);
+                boolean needQxh = sharePointSizes.contains(c.sizeBytes());
+                boolean needOffice = CleaningOfficeContentHash.isOfficeZipExtension(c.extension());
+                if (c.realPath() != null && c.modifiedAt() != null && !needQxh) {
+                    List<Map<String, Object>> prev = jdbcTemplate.queryForList("""
+                            SELECT f.sha256, f.office_content_hash
                             FROM cleaning_files f
                             JOIN cleaning_scans s ON s.id = f.scan_id
                             WHERE f.real_path = ?
@@ -567,115 +722,207 @@ public class CleaningScanService {
                               AND s.algorithm_version = ?
                             ORDER BY f.id DESC
                             LIMIT 1
-                            """, String.class, c.realPath(), c.sizeBytes(), Timestamp.from(c.modifiedAt()),
+                            """, c.realPath(), c.sizeBytes(), Timestamp.from(c.modifiedAt()),
                             scanId, CleaningModels.ALGORITHM_VERSION);
-                    if (!prev.isEmpty()) {
-                        reusedHashes.put(c.id(), prev.get(0));
+                    if (!prev.isEmpty() && (!needOffice || prev.get(0).get("OFFICE_CONTENT_HASH") != null)) {
+                        reuseUpdates.add(new Object[]{prev.get(0).get("SHA256"), prev.get(0).get("OFFICE_CONTENT_HASH"), c.id()});
+                        bytesDone.addAndGet(c.sizeBytes());
+                        hashedTotal.incrementAndGet();
                         continue;
                     }
                 }
-                toStream.add(c);
+                localToStream.add(c);
+            }
+            if (!reuseUpdates.isEmpty()) {
+                txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                        "UPDATE cleaning_files SET sha256 = ?, office_content_hash = ? WHERE id = ?", reuseUpdates));
+                updatePhaseDone(scanId, bytesDone.get());
             }
         } else {
-            toStream.addAll(candidates);
+            localToStream.addAll(localCandidates);
         }
 
-        AtomicLong bytesDone = new AtomicLong();
-        if (!reusedHashes.isEmpty()) {
-            List<Object[]> reuseUpdates = new ArrayList<>(reusedHashes.size());
-            Map<Long, Long> sizeById = new HashMap<>();
-            for (HashCandidate c : candidates) sizeById.put(c.id(), c.sizeBytes());
-            for (Map.Entry<Long, String> e : reusedHashes.entrySet()) {
-                reuseUpdates.add(new Object[]{e.getValue(), e.getKey()});
-                bytesDone.addAndGet(sizeById.getOrDefault(e.getKey(), 0L));
-            }
-            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                    "UPDATE cleaning_files SET sha256 = ? WHERE id = ?", reuseUpdates));
-            updatePhaseDone(scanId, bytesDone.get());
-        }
-
-        if (toStream.isEmpty()) return reusedHashes.size();
-
-        int threads = Math.min(properties.getConcurrency(), Math.max(1, toStream.size()));
-        ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
-            Thread t = new Thread(r, "cleaning-hash");
-            t.setDaemon(true);
-            return t;
-        });
-        AtomicLong streamedOk = new AtomicLong();
-        ConcurrentLinkedQueue<Object[]> hashUpdates = new ConcurrentLinkedQueue<>();
-        ConcurrentLinkedQueue<Object[]> issueUpdates = new ConcurrentLinkedQueue<>();
-        try {
-            List<Future<?>> futures = new ArrayList<>(toStream.size());
-            for (HashCandidate c : toStream) {
-                futures.add(pool.submit(() -> {
-                    if (cancelled.get()) return;
-                    Path p = Path.of(c.realPath());
-                    try {
-                        BasicFileAttributes before = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                        String sha = computeSha256Streaming(p, cancelled, bytesRead -> {
-                            long done = bytesDone.addAndGet(bytesRead);
-                            if (done % (4L * 1024 * 1024) < HASH_BUFFER_SIZE) {
-                                updatePhaseDone(scanId, done);
+        if (!localToStream.isEmpty()) {
+            int threads = Math.min(properties.getConcurrency(), Math.max(1, localToStream.size()));
+            ExecutorService pool = Executors.newFixedThreadPool(threads, r -> {
+                Thread t = new Thread(r, "cleaning-hash");
+                t.setDaemon(true);
+                return t;
+            });
+            ConcurrentLinkedQueue<Object[]> hashUpdates = new ConcurrentLinkedQueue<>();
+            ConcurrentLinkedQueue<Object[]> issueUpdates = new ConcurrentLinkedQueue<>();
+            try {
+                List<Future<?>> futures = new ArrayList<>(localToStream.size());
+                for (HashCandidate c : localToStream) {
+                    futures.add(pool.submit(() -> {
+                        if (cancelled.get()) return;
+                        Path p = Path.of(c.realPath());
+                        try {
+                            BasicFileAttributes before = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                            boolean computeQxh = sharePointSizes.contains(c.sizeBytes());
+                            String[] qxhOut = new String[1];
+                            String sha = computeSha256AndOptionalQuickXor(p, computeQxh, qxhOut, cancelled, bytesRead -> {
+                                long done = bytesDone.addAndGet(bytesRead);
+                                if (done % (4L * 1024 * 1024) < HASH_BUFFER_SIZE) updatePhaseDone(scanId, done);
+                            });
+                            if (sha == null || cancelled.get()) return;
+                            String officeHash = null;
+                            if (CleaningOfficeContentHash.isOfficeZipExtension(c.extension())) {
+                                try (InputStream in = localSource.openStream(p)) {
+                                    officeHash = CleaningOfficeContentHash.computeHex(in);
+                                }
                             }
-                        });
-                        if (sha == null || cancelled.get()) return;
-                        BasicFileAttributes after = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                        if (before.size() != after.size()
-                                || !Objects.equals(before.lastModifiedTime(), after.lastModifiedTime())) {
+                            BasicFileAttributes after = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                            if (before.size() != after.size()
+                                    || !Objects.equals(before.lastModifiedTime(), after.lastModifiedTime())) {
+                                issueUpdates.add(new Object[]{
+                                        CleaningModels.FileIssue.CHANGED_DURING_SCAN.name(),
+                                        CleaningModels.Suggestion.NOT_ASSESSED.name(),
+                                        CleaningModels.FileIssue.CHANGED_DURING_SCAN.name(),
+                                        c.id()
+                                });
+                                totalFailed.incrementAndGet();
+                                return;
+                            }
+                            if (qxhOut[0] != null) localQuickXorById.put(c.id(), qxhOut[0]);
+                            hashUpdates.add(new Object[]{sha, qxhOut[0], officeHash, c.id()});
+                            hashedTotal.incrementAndGet();
+                        } catch (IOException e) {
                             issueUpdates.add(new Object[]{
-                                    CleaningModels.FileIssue.CHANGED_DURING_SCAN.name(),
+                                    CleaningModels.FileIssue.UNREADABLE.name(),
                                     CleaningModels.Suggestion.NOT_ASSESSED.name(),
-                                    CleaningModels.FileIssue.CHANGED_DURING_SCAN.name(),
+                                    CleaningModels.FileIssue.UNREADABLE.name(),
                                     c.id()
                             });
                             totalFailed.incrementAndGet();
-                            return;
                         }
-                        hashUpdates.add(new Object[]{sha, c.id()});
-                        streamedOk.incrementAndGet();
-                    } catch (IOException e) {
-                        issueUpdates.add(new Object[]{
-                                CleaningModels.FileIssue.UNREADABLE.name(),
-                                CleaningModels.Suggestion.NOT_ASSESSED.name(),
-                                CleaningModels.FileIssue.UNREADABLE.name(),
-                                c.id()
-                        });
-                        totalFailed.incrementAndGet();
-                    }
-                }));
+                    }));
+                }
+                for (Future<?> f : futures) {
+                    try { f.get(); } catch (ExecutionException ignored) {}
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+                }
+            } finally {
+                pool.shutdownNow();
             }
-            for (Future<?> f : futures) {
-                try { f.get(); } catch (ExecutionException ignored) {}
-                catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+
+            if (!hashUpdates.isEmpty()) {
+                List<Object[]> batch = new ArrayList<>(hashUpdates);
+                for (int i = 0; i < batch.size(); i += INSERT_BATCH_SIZE) {
+                    List<Object[]> sub = batch.subList(i, Math.min(batch.size(), i + INSERT_BATCH_SIZE));
+                    txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                            "UPDATE cleaning_files SET sha256 = ?, quick_xor_hash = COALESCE(?, quick_xor_hash), office_content_hash = ? WHERE id = ?", sub));
+                }
             }
-        } finally {
-            pool.shutdownNow();
+            if (!issueUpdates.isEmpty()) {
+                List<Object[]> batch = new ArrayList<>(issueUpdates);
+                txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                        "UPDATE cleaning_files SET sha256 = NULL, issue = ?, suggestion = ?, reason = ? WHERE id = ?", batch));
+            }
         }
 
-        if (!hashUpdates.isEmpty()) {
-            List<Object[]> batch = new ArrayList<>(hashUpdates);
-            for (int i = 0; i < batch.size(); i += INSERT_BATCH_SIZE) {
-                List<Object[]> sub = batch.subList(i, Math.min(batch.size(), i + INSERT_BATCH_SIZE));
+        // ── 2. Confirm SHAREPOINT candidates via streaming SHA-256 (L3-4) & Office content hash (L3-5)
+        // NEVER assign REMOVE_CANDIDATE on quickXorHash alone! Only download candidates that match
+        // (size, quickXorHash) with another file, lack quickXorHash on a shared size, or are Office ZIPs.
+        if (!spCandidatesAll.isEmpty() && !cancelled.get()) {
+            // Count occurrences of (size + "|" + quickXorHash) across BOTH local & SharePoint files
+            Map<String, Integer> sizeQxhCounts = new HashMap<>();
+            for (HashCandidate c : localCandidates) {
+                String qx = localQuickXorById.get(c.id());
+                if (qx != null) sizeQxhCounts.merge(c.sizeBytes() + "|" + qx, 1, Integer::sum);
+            }
+            for (HashCandidate c : spCandidatesAll) {
+                if (c.quickXorHash() != null) sizeQxhCounts.merge(c.sizeBytes() + "|" + c.quickXorHash(), 1, Integer::sum);
+            }
+
+            List<HashCandidate> spToDownload = new ArrayList<>();
+            for (HashCandidate c : spCandidatesAll) {
+                boolean qxhMatch = c.quickXorHash() != null && sizeQxhCounts.getOrDefault(c.sizeBytes() + "|" + c.quickXorHash(), 0) >= 2;
+                boolean noQxhSharedSize = c.quickXorHash() == null && sharedSizes.contains(c.sizeBytes());
+                boolean officeZip = CleaningOfficeContentHash.isOfficeZipExtension(c.extension());
+                if (qxhMatch || noQxhSharedSize || officeZip) {
+                    spToDownload.add(c);
+                }
+            }
+
+            List<Object[]> spUpdates = new ArrayList<>();
+            for (HashCandidate c : spToDownload) {
+                if (cancelled.get()) break;
+                CleaningScanFolderEntity folder = folderById.get(c.folderId());
+                if (folder == null || c.externalId() == null || !c.externalId().contains(":")) continue;
+
+                // Reuse previous SharePoint hash if (external_id, size_bytes, etag, modified_at) unchanged (§4.16.7)
+                if (!fullRehash && c.etag() != null && c.modifiedAt() != null) {
+                    List<Map<String, Object>> prev = jdbcTemplate.queryForList("""
+                            SELECT f.sha256, f.office_content_hash
+                            FROM cleaning_files f
+                            JOIN cleaning_scans s ON s.id = f.scan_id
+                            WHERE f.external_id = ? AND f.size_bytes = ? AND f.etag = ? AND f.modified_at = ?
+                              AND f.sha256 IS NOT NULL AND f.scan_id <> ? AND s.algorithm_version = ?
+                            ORDER BY f.id DESC LIMIT 1
+                            """, c.externalId(), c.sizeBytes(), c.etag(), Timestamp.from(c.modifiedAt()),
+                            scanId, CleaningModels.ALGORITHM_VERSION);
+                    if (!prev.isEmpty()) {
+                        spUpdates.add(new Object[]{prev.get(0).get("SHA256"), prev.get(0).get("OFFICE_CONTENT_HASH"), c.id()});
+                        hashedTotal.incrementAndGet();
+                        continue;
+                    }
+                }
+
+                int sep = c.externalId().indexOf(':');
+                String driveId = c.externalId().substring(0, sep);
+                String itemId = c.externalId().substring(sep + 1);
+                try {
+                    boolean officeZip = CleaningOfficeContentHash.isOfficeZipExtension(c.extension());
+                    String sha;
+                    String officeHash = null;
+                    try (InputStream in = sharePointSource.openSharePointStream(folder.getConnectionId(), driveId, itemId)) {
+                        if (officeZip && c.sizeBytes() <= (long) properties.getMaxExtractionSizeMb() * 1024L * 1024L) {
+                            // Read bounded Office ZIP in memory (ZERO temp files on disk!) to compute both SHA-256 and office_content_hash
+                            byte[] bytes = in.readAllBytes();
+                            spBytesDownloaded.addAndGet(bytes.length);
+                            bytesDone.addAndGet(bytes.length);
+                            MessageDigest md = MessageDigest.getInstance("SHA-256");
+                            sha = HexFormat.of().formatHex(md.digest(bytes));
+                            officeHash = CleaningOfficeContentHash.computeHex(bytes);
+                        } else {
+                            MessageDigest md = MessageDigest.getInstance("SHA-256");
+                            byte[] buf = new byte[HASH_BUFFER_SIZE];
+                            int n;
+                            while ((n = in.read(buf)) != -1) {
+                                if (cancelled.get()) break;
+                                md.update(buf, 0, n);
+                                spBytesDownloaded.addAndGet(n);
+                                bytesDone.addAndGet(n);
+                            }
+                            if (cancelled.get()) break;
+                            sha = HexFormat.of().formatHex(md.digest());
+                        }
+                    }
+                    spUpdates.add(new Object[]{sha, officeHash, c.id()});
+                    hashedTotal.incrementAndGet();
+                } catch (Exception e) {
+                    totalFailed.incrementAndGet();
+                }
+            }
+            if (!spUpdates.isEmpty()) {
                 txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                        "UPDATE cleaning_files SET sha256 = ? WHERE id = ?", sub));
+                        "UPDATE cleaning_files SET sha256 = ?, office_content_hash = ? WHERE id = ?", spUpdates));
             }
         }
-        if (!issueUpdates.isEmpty()) {
-            List<Object[]> batch = new ArrayList<>(issueUpdates);
-            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                    "UPDATE cleaning_files SET sha256 = NULL, issue = ?, suggestion = ?, reason = ? WHERE id = ?", batch));
-        }
+
         updatePhaseDone(scanId, bytesDone.get());
-        return reusedHashes.size() + streamedOk.get();
+        return new HashingStats(hashedTotal.get(), spBytesDownloaded.get());
     }
 
     private CleaningDtos.ScanSummary runPlanningPhase(
             String scanId,
             List<CleaningScanFolderEntity> folders,
-            long hashedFiles,
+            HashingStats hashingStats,
             CleaningTextService.TextPhaseStats textStats,
             CleaningVersionService.VersionsPhaseStats versionStats,
+            long spSkippedShortcuts,
+            long spSkippedOneNote,
             List<CleaningDtos.DuplicateMountWarning> duplicateMountWarnings,
             List<String> absorbedFolders,
             List<String> incompleteFolders,
@@ -684,6 +931,16 @@ public class CleaningScanService {
 
         Map<Long, CleaningScanFolderEntity> folderById = new LinkedHashMap<>();
         for (CleaningScanFolderEntity f : folders) folderById.put(f.getId(), f);
+
+        // Synced OneDrive + SharePoint folder pairs MUST block REMOVE_CANDIDATE between them (L3-6)
+        Set<String> syncedFolderPairs = new HashSet<>();
+        for (CleaningDtos.DuplicateMountWarning w : duplicateMountWarnings) {
+            if (w.syncedSharePoint()) {
+                long lo = Math.min(w.folderAId(), w.folderBId());
+                long hi = Math.max(w.folderAId(), w.folderBId());
+                syncedFolderPairs.add(lo + ":" + hi);
+            }
+        }
 
         // Find all SHA-256 hashes appearing >= 2 times (including NO_TEXT / TEXT_TOO_SHORT: exact copy takes precedence per §4.7 & §4.12.7)
         List<String> dupShas = jdbcTemplate.queryForList("""
@@ -697,6 +954,8 @@ public class CleaningScanService {
         long exactGroups = 0L;
         long exactCopiesRemovable = 0L;
         long totalReclaimableBytes = 0L;
+        long reclaimableLocal = 0L;
+        long reclaimableSharePoint = 0L;
         long acrossFolderGroups = 0L;
         long hardLinkFiles = 0L;
 
@@ -705,17 +964,19 @@ public class CleaningScanService {
         Map<String, long[]> overlapAcc = new HashMap<>(); // "minId:maxId" -> [groups, copies, reclaimableBytes]
 
         List<Object[]> planUpdates = new ArrayList<>(INSERT_BATCH_SIZE);
+        List<Object[]> retentionUpdates = new ArrayList<>();
 
         for (String sha : dupShas) {
             List<PlanMember> members = jdbcTemplate.query("""
-                    SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key
+                    SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, external_id
                     FROM cleaning_files
                     WHERE scan_id = ? AND sha256 = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
                     ORDER BY id ASC
                     """, (rs, i) -> {
                 Timestamp ts = rs.getTimestamp(6);
                 return new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
-                        rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null, rs.getString(7));
+                        rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
+                        rs.getString(7), rs.getString(8));
             }, scanId, sha);
             if (members.size() < 2) continue;
 
@@ -728,21 +989,48 @@ public class CleaningScanService {
             // Count distinct physical contents (hard links sharing fileKey count once)
             Set<String> seenFileKeys = new HashSet<>();
             if (ref.fileKey() != null) seenFileKeys.add(ref.fileKey());
-            int distinctPhysical = 1;
             List<PlanMember> physicalCopies = new ArrayList<>();
             List<PlanMember> hardLinks = new ArrayList<>();
+            List<PlanMember> blockedSyncedCopies = new ArrayList<>();
+            List<PlanMember> blockedRetentionCopies = new ArrayList<>();
 
             for (int i = 1; i < ordered.size(); i++) {
                 PlanMember m = ordered.get(i);
                 if (m.fileKey() != null && !seenFileKeys.add(m.fileKey())) {
                     hardLinks.add(m);
-                } else {
-                    distinctPhysical++;
-                    physicalCopies.add(m);
+                    continue;
                 }
+                long lo = Math.min(ref.folderId(), m.folderId());
+                long hi = Math.max(ref.folderId(), m.folderId());
+                if (syncedFolderPairs.contains(lo + ":" + hi)) {
+                    blockedSyncedCopies.add(m);
+                    continue;
+                }
+                CleaningScanFolderEntity mf = folderById.get(m.folderId());
+                if (mf != null && mf.getSourceType() == CleaningModels.SourceType.SHAREPOINT
+                        && m.externalId() != null && m.externalId().contains(":")) {
+                    int sep = m.externalId().indexOf(':');
+                    String label = sharePointSource.fetchRetentionLabel(
+                            mf.getConnectionId(), m.externalId().substring(0, sep), m.externalId().substring(sep + 1));
+                    if (label != null && !label.isBlank()) {
+                        retentionUpdates.add(new Object[]{label, m.id()});
+                        blockedRetentionCopies.add(m);
+                        continue;
+                    }
+                }
+                physicalCopies.add(m);
             }
 
-            long groupReclaimable = ref.sizeBytes() * Math.max(0, distinctPhysical - 1);
+            long groupReclaimable = 0L;
+            for (PlanMember copy : physicalCopies) {
+                groupReclaimable += copy.sizeBytes();
+                CleaningScanFolderEntity cf = folderById.get(copy.folderId());
+                if (cf != null && cf.getSourceType() == CleaningModels.SourceType.SHAREPOINT) {
+                    reclaimableSharePoint += copy.sizeBytes();
+                } else {
+                    reclaimableLocal += copy.sizeBytes();
+                }
+            }
             int groupSize = ordered.size();
             exactGroups++;
             exactCopiesRemovable += physicalCopies.size();
@@ -783,6 +1071,28 @@ public class CleaningScanService {
                         hl.id()
                 });
             }
+            for (PlanMember sc : blockedSyncedCopies) {
+                planUpdates.add(new Object[]{
+                        CleaningModels.Suggestion.REVIEW.name(),
+                        "SYNCED_ONEDRIVE_LIBRARY",
+                        ref.id(),
+                        CleaningModels.ChoiceSource.RULE.name(),
+                        groupSize,
+                        0L,
+                        sc.id()
+                });
+            }
+            for (PlanMember rc : blockedRetentionCopies) {
+                planUpdates.add(new Object[]{
+                        CleaningModels.Suggestion.REVIEW.name(),
+                        "RETENTION_LABEL",
+                        ref.id(),
+                        CleaningModels.ChoiceSource.RULE.name(),
+                        groupSize,
+                        0L,
+                        rc.id()
+                });
+            }
 
             if (planUpdates.size() >= INSERT_BATCH_SIZE) {
                 flushPlanUpdates(planUpdates);
@@ -807,6 +1117,13 @@ public class CleaningScanService {
             }
         }
         flushPlanUpdates(planUpdates);
+        if (!retentionUpdates.isEmpty()) {
+            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                    "UPDATE cleaning_files SET retention_label = ? WHERE id = ?", retentionUpdates));
+        }
+
+        // L3-5: Detect SAME_OFFICE_CONTENT relations (different binary sha256, identical office_content_hash -> REVIEW, NEVER REMOVE_CANDIDATE)
+        long sameOfficeContentGroups = detectSameOfficeContent(scanId, folderById);
 
         // Read-only GED link marking (ingested_files + source_documents)
         markGedLinksReadOnly(scanId);
@@ -852,19 +1169,81 @@ public class CleaningScanService {
 
         long emptyCount = issueCounts.getOrDefault(CleaningModels.FileIssue.EMPTY.name(), 0L);
         long tempCount = issueCounts.getOrDefault(CleaningModels.FileIssue.TEMPORARY.name(), 0L);
-        long reviewCount = textStats.sameTextGroups() + textStats.nearCopyGroups() + hardLinkFiles + emptyCount + tempCount;
+        long reviewCount = textStats.sameTextGroups() + sameOfficeContentGroups + textStats.nearCopyGroups()
+                + hardLinkFiles + emptyCount + tempCount;
 
         return new CleaningDtos.ScanSummary(
-                totalFiles, totalBytes, hashedFiles,
+                totalFiles, totalBytes, hashingStats.hashedFiles(),
                 exactGroups, exactCopiesRemovable, totalReclaimableBytes,
+                reclaimableLocal, reclaimableSharePoint,
                 acrossFolderGroups, hardLinkFiles,
-                textStats.textComparedFiles(), textStats.sameTextGroups(), textStats.nearCopyGroups(),
+                textStats.textComparedFiles(), textStats.sameTextGroups(), sameOfficeContentGroups, textStats.nearCopyGroups(),
                 textStats.differentValuesAlerts(), reviewCount,
                 versionStats.totalFamilies(), versionStats.established(), versionStats.probable(),
                 versionStats.unknown(), versionStats.pending(), 0L, 0L, versionStats.oldVersionsInGed(),
+                spSkippedShortcuts, spSkippedOneNote, hashingStats.sharePointBytesDownloaded(),
                 issueCounts, folderSummaries, overlaps,
                 duplicateMountWarnings, absorbedFolders, incompleteFolders,
                 maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION);
+    }
+
+    private long detectSameOfficeContent(String scanId, Map<Long, CleaningScanFolderEntity> folderById) {
+        List<String> sharedOfficeHashes = jdbcTemplate.queryForList("""
+                SELECT office_content_hash
+                FROM cleaning_files
+                WHERE scan_id = ? AND office_content_hash IS NOT NULL
+                GROUP BY office_content_hash
+                HAVING COUNT(DISTINCT COALESCE(sha256, CAST(id AS VARCHAR))) > 1
+                """, String.class, scanId);
+        if (sharedOfficeHashes.isEmpty()) return 0L;
+
+        List<Object[]> relInserts = new ArrayList<>();
+        List<Object[]> reviewUpdates = new ArrayList<>();
+        long groups = 0L;
+
+        for (String oh : sharedOfficeHashes) {
+            List<PlanMember> rows = jdbcTemplate.query("""
+                    SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, external_id, sha256
+                    FROM cleaning_files
+                    WHERE scan_id = ? AND office_content_hash = ?
+                    ORDER BY id ASC
+                    """, (rs, i) -> {
+                Timestamp ts = rs.getTimestamp(6);
+                return new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
+                        rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
+                        rs.getString(7), rs.getString(9)); // reuse externalId slot for sha256 dedup
+            }, scanId, oh);
+
+            // One canonical representative per distinct binary sha256
+            Map<String, PlanMember> bySha = new LinkedHashMap<>();
+            rows.sort((a, b) -> compareForReference(a, b, folderById));
+            for (PlanMember m : rows) {
+                String key = m.externalId() != null ? m.externalId() : ("id:" + m.id());
+                bySha.putIfAbsent(key, m);
+            }
+            if (bySha.size() < 2) continue;
+            List<PlanMember> reps = new ArrayList<>(bySha.values());
+            PlanMember ref = reps.get(0);
+            groups++;
+            reviewUpdates.add(new Object[]{CleaningModels.Suggestion.REVIEW.name(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), ref.id()});
+            for (int i = 1; i < reps.size(); i++) {
+                PlanMember other = reps.get(i);
+                relInserts.add(new Object[]{scanId, ref.id(), other.id(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), 1.0d, false});
+                reviewUpdates.add(new Object[]{CleaningModels.Suggestion.REVIEW.name(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), other.id()});
+            }
+        }
+        if (!relInserts.isEmpty()) {
+            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
+                    INSERT INTO cleaning_relations (scan_id, reference_file_id, file_id, relation_type, score, different_values)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, relInserts));
+        }
+        if (!reviewUpdates.isEmpty()) {
+            txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
+                    UPDATE cleaning_files SET suggestion = ?, reason = ? WHERE id = ? AND suggestion = 'NO_ACTION'
+                    """, reviewUpdates));
+        }
+        return groups;
     }
 
     private void markGedLinksReadOnly(String scanId) {
@@ -906,9 +1285,11 @@ public class CleaningScanService {
         if (folders.size() < 2) return List.of();
         List<CleaningDtos.DuplicateMountWarning> warnings = new ArrayList<>();
         Map<Long, Set<String>> sampleFingerprints = new HashMap<>();
+        Map<Long, Set<String>> samplePathSize = new HashMap<>();
         for (CleaningScanFolderEntity f : folders) {
             if (f.getFilesSeen() == 0) continue;
             Set<String> fps = new HashSet<>();
+            Set<String> ps = new HashSet<>();
             jdbcTemplate.query("""
                     SELECT relative_path_lower, size_bytes, modified_at
                     FROM cleaning_files
@@ -917,23 +1298,31 @@ public class CleaningScanService {
                     LIMIT 2000
                     """, rs -> {
                 Timestamp ts = rs.getTimestamp(3);
-                fps.add(rs.getString(1) + "|" + rs.getLong(2) + "|" + (ts != null ? ts.getTime() : 0L));
+                String rel = rs.getString(1);
+                long sz = rs.getLong(2);
+                fps.add(rel + "|" + sz + "|" + (ts != null ? ts.getTime() : 0L));
+                ps.add(rel + "|" + sz);
             }, scanId, f.getId());
-            if (!fps.isEmpty()) sampleFingerprints.put(f.getId(), fps);
+            if (!fps.isEmpty()) {
+                sampleFingerprints.put(f.getId(), fps);
+                samplePathSize.put(f.getId(), ps);
+            }
         }
         for (int i = 0; i < folders.size(); i++) {
             for (int j = i + 1; j < folders.size(); j++) {
                 CleaningScanFolderEntity a = folders.get(i);
                 CleaningScanFolderEntity b = folders.get(j);
-                Set<String> fa = sampleFingerprints.get(a.getId());
-                Set<String> fb = sampleFingerprints.get(b.getId());
+                boolean crossSource = a.getSourceType() != b.getSourceType();
+                Set<String> fa = crossSource ? samplePathSize.get(a.getId()) : sampleFingerprints.get(a.getId());
+                Set<String> fb = crossSource ? samplePathSize.get(b.getId()) : sampleFingerprints.get(b.getId());
                 if (fa == null || fb == null || fa.isEmpty() || fb.isEmpty()) continue;
                 long inter = fa.stream().filter(fb::contains).count();
                 double ratio = (double) inter / Math.min(fa.size(), fb.size());
-                if (ratio >= 0.90) {
+                double threshold = crossSource ? 0.85 : 0.90;
+                if (ratio >= threshold) {
                     warnings.add(new CleaningDtos.DuplicateMountWarning(
                             a.getId(), a.getLabel(), b.getId(), b.getLabel(),
-                            Math.round(ratio * 100.0) / 100.0));
+                            Math.round(ratio * 100.0) / 100.0, crossSource));
                 }
             }
         }
@@ -941,7 +1330,7 @@ public class CleaningScanService {
     }
 
     private record PlanMember(long id, long folderId, String relativePath, String fileName,
-                              long sizeBytes, Instant modifiedAt, String fileKey) {}
+                              long sizeBytes, Instant modifiedAt, String fileKey, String externalId) {}
 
     private int compareForReference(PlanMember a, PlanMember b, Map<Long, CleaningScanFolderEntity> folderById) {
         return compareForReference(a.folderId(), a.relativePath(), a.fileName(), a.modifiedAt(),
@@ -998,20 +1387,47 @@ public class CleaningScanService {
         return fileName != null && COPY_MARKER_PATTERN.matcher(fileName).find();
     }
 
-    private String computeSha256Streaming(Path file, AtomicBoolean cancelled, java.util.function.LongConsumer onChunk) throws IOException {
+    private String computeSha256AndOptionalQuickXor(Path file, boolean computeQxh, String[] qxhOut,
+                                                    AtomicBoolean cancelled, java.util.function.LongConsumer onChunk) throws IOException {
         try (InputStream in = localSource.openStream(file)) {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
+            CleaningQuickXorHash qxh = computeQxh ? new CleaningQuickXorHash() : null;
             byte[] buf = new byte[HASH_BUFFER_SIZE];
             int n;
             while ((n = in.read(buf)) != -1) {
                 if (cancelled.get()) return null;
                 md.update(buf, 0, n);
+                if (qxh != null) qxh.update(buf, 0, n);
                 onChunk.accept(n);
             }
+            if (qxh != null) qxhOut[0] = qxh.digestBase64();
             return HexFormat.of().formatHex(md.digest());
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
+    }
+
+    private CleaningModels.FileIssue classifySharePointWithoutReading(
+            SharePointCleaningSource.SharePointWalkedFile spf, List<PathMatcher> tempMatchers) {
+        if (spf.sizeBytes() == 0L) return CleaningModels.FileIssue.EMPTY;
+        Path namePath = Path.of(spf.fileName());
+        for (PathMatcher m : tempMatchers) {
+            if (m.matches(namePath)) return CleaningModels.FileIssue.TEMPORARY;
+        }
+        return null;
+    }
+
+    private void flushSharePointFileInserts(List<Object[]> buffer) {
+        if (buffer.isEmpty()) return;
+        List<Object[]> batch = new ArrayList<>(buffer);
+        buffer.clear();
+        txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
+                INSERT INTO cleaning_files (
+                    scan_id, folder_id, relative_path, real_path, file_name_lower, relative_path_lower,
+                    extension, size_bytes, modified_at, file_key, external_id, quick_xor_hash,
+                    web_url, etag, issue, suggestion, reason, choice_source
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, batch));
     }
 
     private boolean isExtractible(String ext) {

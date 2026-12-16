@@ -41,6 +41,7 @@ public class CleaningTextService {
     private final DocumentExtractorFactory extractorFactory;
     private final CleaningProperties properties;
     private final LocalCleaningSource localSource;
+    private final SharePointCleaningSource sharePointSource;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
 
@@ -54,11 +55,13 @@ public class CleaningTextService {
     public CleaningTextService(DocumentExtractorFactory extractorFactory,
                                CleaningProperties properties,
                                LocalCleaningSource localSource,
+                               SharePointCleaningSource sharePointSource,
                                JdbcTemplate jdbcTemplate,
                                PlatformTransactionManager txManager) {
         this.extractorFactory = extractorFactory;
         this.properties = properties;
         this.localSource = localSource;
+        this.sharePointSource = sharePointSource;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
     }
@@ -84,6 +87,7 @@ public class CleaningTextService {
             long folderId,
             String relativePath,
             String realPath,
+            String externalId,
             String fileNameLower,
             String extension,
             long sizeBytes,
@@ -135,7 +139,7 @@ public class CleaningTextService {
         List<CandidateRow> allCandidates = new ArrayList<>();
         List<Object[]> nameKeyUpdates = new ArrayList<>(BATCH_SIZE);
         jdbcTemplate.query("""
-                SELECT id, folder_id, relative_path, real_path, file_name_lower, extension, size_bytes, modified_at, sha256
+                SELECT id, folder_id, relative_path, real_path, external_id, file_name_lower, extension, size_bytes, modified_at, sha256
                 FROM cleaning_files
                 WHERE scan_id = ? AND issue IS NULL AND size_bytes > 0
                 ORDER BY id ASC
@@ -161,6 +165,7 @@ public class CleaningTextService {
                         rs.getLong("folder_id"),
                         relPath,
                         rs.getString("real_path"),
+                        rs.getString("external_id"),
                         fileNameLower,
                         ext,
                         size,
@@ -235,7 +240,7 @@ public class CleaningTextService {
                     futures.add(workerPool.submit(() -> {
                         if (cancelled.get()) return;
                         CandidateRow rep = uniqueGroups.get(idx).get(0);
-                        ExtractionOutcome res = extractWithTimeout(rep, minWords, timeoutSec, timeoutRunner);
+                        ExtractionOutcome res = extractWithTimeout(rep, folderById.get(rep.folderId()), minWords, timeoutSec, timeoutRunner);
                         outcomes.put(idx, res);
                         long d = doneCount.incrementAndGet();
                         if (d % 25 == 0 || d == totalWork) {
@@ -456,8 +461,9 @@ public class CleaningTextService {
         return new TextPhaseStats(textComparedFiles, sameTextGroups, nearCopyGroups, differentValuesAlerts);
     }
 
-    private ExtractionOutcome extractWithTimeout(CandidateRow row, int minWords, int timeoutSec, ExecutorService runner) {
-        Future<ExtractionOutcome> future = runner.submit(() -> extractSingle(row, minWords));
+    private ExtractionOutcome extractWithTimeout(CandidateRow row, CleaningScanFolderEntity folder,
+                                                 int minWords, int timeoutSec, ExecutorService runner) {
+        Future<ExtractionOutcome> future = runner.submit(() -> extractSingle(row, folder, minWords));
         try {
             return future.get(timeoutSec, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
@@ -470,20 +476,22 @@ public class CleaningTextService {
         }
     }
 
-    private ExtractionOutcome extractSingle(CandidateRow row, int minWords) {
-        if (row.realPath() == null) {
+    private ExtractionOutcome extractSingle(CandidateRow row, CleaningScanFolderEntity folder, int minWords) {
+        boolean isSharePoint = folder != null && folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT;
+        if (!isSharePoint && row.realPath() == null) {
             return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         }
         CleaningVersionSignals.NameSignals ns = CleaningVersionSignals.parseFileName(row.relativePath(), row.fileNameLower());
         try {
             String contentType = extractorFactory.resolveContentType("file." + row.extension());
             DocumentExtractor extractor = extractorFactory.getExtractor(contentType);
-            Path p = Path.of(row.realPath());
-            String fileName = p.getFileName() != null ? p.getFileName().toString() : ("file." + row.extension());
+            String fileName = row.relativePath().contains("/")
+                    ? row.relativePath().substring(row.relativePath().lastIndexOf('/') + 1)
+                    : row.relativePath();
 
             String rawText;
             Map<String, String> docMetadata;
-            try (InputStream in = localSource.openStream(p)) {
+            try (InputStream in = openContentStream(row, folder, isSharePoint)) {
                 ExtractedDocument doc = extractor.extract(fileName, in);
                 rawText = doc != null ? doc.text() : null;
                 docMetadata = doc != null ? doc.metadata() : Map.of();
@@ -517,6 +525,16 @@ public class CleaningTextService {
             log.debug("Module Désherber : extraction texte impossible pour id={} ({})", row.id(), e.getClass().getSimpleName());
             return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
         }
+    }
+
+    private InputStream openContentStream(CandidateRow row, CleaningScanFolderEntity folder, boolean isSharePoint) throws java.io.IOException {
+        if (isSharePoint && row.externalId() != null && row.externalId().contains(":")) {
+            int sep = row.externalId().indexOf(':');
+            String driveId = row.externalId().substring(0, sep);
+            String itemId = row.externalId().substring(sep + 1);
+            return sharePointSource.openSharePointStream(folder.getConnectionId(), driveId, itemId);
+        }
+        return localSource.openStream(Path.of(row.realPath()));
     }
 
     private ExtractionOutcome findReusableOutcome(String currentScanId, CandidateRow row) {

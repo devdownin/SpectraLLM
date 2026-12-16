@@ -1734,6 +1734,16 @@
     "archiveRemovedToast": "Document retiré de la liste (la famille reste inchangée)",
     "archiveAdd": "À archiver",
     "archiveAddedToast": "Document ajouté à la liste À archiver",
-    "archiveBackToTabs": "Retour aux onglets"
+    "archiveBackToTabs": "Retour aux onglets",
+    "sourceLocal": "Dossiers du serveur",
+    "sourceSharePoint": "SharePoint",
+    "sharePointNotConfigured": "SharePoint n'est pas configuré sur ce serveur. Vous pouvez analyser vos dossiers du serveur normalement ; consultez la documentation pour connecter SharePoint Online (lecture seule, Sites.Selected).",
+    "sharePointReadOnlyLimit": "L'application lit SharePoint avec ses droits propres (Sites.Selected en lecture) : les noms des sites accordés sont visibles par tous les utilisateurs de SpectraLLM.",
+    "openInSharePoint": "Ouvrir dans SharePoint",
+    "reclaimableBySource": "Serveur : {{local}} · SharePoint : {{sp}}",
+    "syncedSharePointBanner": "« {{a}} » semble être la copie synchronisée de « {{b}} » : aucune copie en trop n'est proposée au retrait entre eux.",
+    "retentionLabelBadge": "Étiquette de rétention : {{label}}",
+    "motifSameOfficeContent": "Même contenu Office, enregistré différemment",
+    "sharePointNativeVersions": "SharePoint conserve {{count}} version(s) de ce fichier"
   }
 }

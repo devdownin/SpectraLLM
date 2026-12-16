@@ -31,6 +31,70 @@ public class CleaningProperties {
     private int maxFamilySize = 30;
     private int scanRetentionDays = 30;
     private List<String> temporaryPatterns = DEFAULT_TEMPORARY_PATTERNS;
+    private SharePointProperties sharepoint = new SharePointProperties();
+
+    public static class SharePointSiteConfig {
+        private String url;
+        private String label;
+
+        public SharePointSiteConfig() {}
+        public SharePointSiteConfig(String url, String label) { this.url = url; this.label = label; }
+        public String getUrl() { return url; }
+        public void setUrl(String url) { this.url = url; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+    }
+
+    public static class SharePointConnectionConfig {
+        private String id;
+        private String label;
+        private String tenantId;
+        private String clientId;
+        /** Nom de la variable d'environnement contenant le secret Entra ID (jamais la valeur en clair). */
+        private String secretEnv;
+        /** Nom de la variable d'environnement contenant le certificat Entra ID (jamais la valeur en clair). */
+        private String certificateEnv;
+        private List<SharePointSiteConfig> sites = List.of();
+
+        public String getId() { return id; }
+        public void setId(String id) { this.id = id; }
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+        public String getTenantId() { return tenantId; }
+        public void setTenantId(String tenantId) { this.tenantId = tenantId; }
+        public String getClientId() { return clientId; }
+        public void setClientId(String clientId) { this.clientId = clientId; }
+        public String getSecretEnv() { return secretEnv; }
+        public void setSecretEnv(String secretEnv) { this.secretEnv = secretEnv; }
+        public String getCertificateEnv() { return certificateEnv; }
+        public void setCertificateEnv(String certificateEnv) { this.certificateEnv = certificateEnv; }
+        public List<SharePointSiteConfig> getSites() { return sites != null ? sites : List.of(); }
+        public void setSites(List<SharePointSiteConfig> sites) { this.sites = sites; }
+    }
+
+    public static class SharePointProperties {
+        private boolean enabled = false;
+        private int concurrency = 2;
+        private String graphBaseUrl = "https://graph.microsoft.com/v1.0";
+        private String tokenEndpointTemplate = "https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token";
+        private long retryBaseDelayMs = 1000L;
+        private List<SharePointConnectionConfig> connections = List.of();
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getConcurrency() { return Math.max(1, concurrency); }
+        public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
+        public String getGraphBaseUrl() { return graphBaseUrl != null ? graphBaseUrl : "https://graph.microsoft.com/v1.0"; }
+        public void setGraphBaseUrl(String graphBaseUrl) { this.graphBaseUrl = graphBaseUrl; }
+        public String getTokenEndpointTemplate() {
+            return tokenEndpointTemplate != null ? tokenEndpointTemplate : "https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token";
+        }
+        public void setTokenEndpointTemplate(String tokenEndpointTemplate) { this.tokenEndpointTemplate = tokenEndpointTemplate; }
+        public long getRetryBaseDelayMs() { return Math.max(0L, retryBaseDelayMs); }
+        public void setRetryBaseDelayMs(long retryBaseDelayMs) { this.retryBaseDelayMs = retryBaseDelayMs; }
+        public List<SharePointConnectionConfig> getConnections() { return connections != null ? connections : List.of(); }
+        public void setConnections(List<SharePointConnectionConfig> connections) { this.connections = connections; }
+    }
 
     public static class RootConfig {
         private String path;
@@ -97,4 +161,8 @@ public class CleaningProperties {
                 ? temporaryPatterns : DEFAULT_TEMPORARY_PATTERNS;
     }
     public void setTemporaryPatterns(List<String> temporaryPatterns) { this.temporaryPatterns = temporaryPatterns; }
+    public SharePointProperties getSharepoint() {
+        return sharepoint != null ? sharepoint : new SharePointProperties();
+    }
+    public void setSharepoint(SharePointProperties sharepoint) { this.sharepoint = sharepoint; }
 }
