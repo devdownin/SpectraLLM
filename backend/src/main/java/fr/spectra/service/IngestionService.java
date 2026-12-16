@@ -254,17 +254,28 @@ public class IngestionService {
             }
         }
 
-        // Bulk check for existing files
-        Set<String> existingHashes = new java.util.HashSet<>();
+        // Bulk check for existing files — distinguish active vs ARCHIVED (L1-5)
+        Set<String> existingActiveHashes = new java.util.HashSet<>();
+        Map<String, IngestedFileEntity> existingArchivedByHash = new java.util.HashMap<>();
         if (!force && !allHashes.isEmpty()) {
             repository.findAllById(allHashes).forEach(entity -> {
-                if (entity.isIngestionComplete() || entity.isDeletionPending()) existingHashes.add(entity.getSha256());
+                if (entity.isDeletionPending()) {
+                    existingActiveHashes.add(entity.getSha256());
+                } else if (entity.isIngestionComplete()) {
+                    if (entity.getLifecycle() == IngestedFileEntity.Lifecycle.ARCHIVED) {
+                        existingArchivedByHash.put(entity.getSha256(), entity);
+                    } else {
+                        existingActiveHashes.add(entity.getSha256());
+                    }
+                }
             });
         }
 
         // Réservations propres à la tâche, y compris force=true : deux remplacements
         // simultanés ne doivent pas indexer en parallèle la même identité.
         Set<String> claimedHashes = ConcurrentHashMap.newKeySet();
+        List<String> skippedAlreadyPresent = new ArrayList<>();
+        List<IngestionTask.ArchivedDuplicate> skippedArchived = new ArrayList<>();
 
         for (int i = 0; i < allTempFiles.size(); i++) {
             Path tempFile = allTempFiles.get(i);
@@ -273,14 +284,25 @@ public class IngestionService {
 
             // Ignorer si déjà en base OU si une ingestion concurrente du même contenu est en
             // cours (réservation in-flight) — évite la double indexation des mêmes chunks.
-            {
-                if ((!force && existingHashes.contains(hash)) || !tryClaimHash(hash)) {
-                    log.info("Fichier ignoré (déjà ingéré ou ingestion concurrente, sha256={}): {}", hash, fileName);
-                    try { Files.deleteIfExists(tempFile); } catch (Exception ignored) {}
-                    continue;
-                }
-                claimedHashes.add(hash);
+            if (!force && existingArchivedByHash.containsKey(hash)) {
+                log.info("Fichier ignoré (déjà présent mais archivé, sha256={}): {}", hash, fileName);
+                skippedArchived.add(new IngestionTask.ArchivedDuplicate(fileName != null ? fileName : hash, hash));
+                try { Files.deleteIfExists(tempFile); } catch (Exception ignored) {}
+                continue;
             }
+            if (!force && existingActiveHashes.contains(hash)) {
+                log.info("Fichier ignoré (déjà ingéré, sha256={}): {}", hash, fileName);
+                skippedAlreadyPresent.add(fileName != null ? fileName : hash);
+                try { Files.deleteIfExists(tempFile); } catch (Exception ignored) {}
+                continue;
+            }
+            if (!tryClaimHash(hash)) {
+                log.info("Fichier ignoré (ingestion concurrente en cours, sha256={}): {}", hash, fileName);
+                skippedAlreadyPresent.add(fileName != null ? fileName : hash);
+                try { Files.deleteIfExists(tempFile); } catch (Exception ignored) {}
+                continue;
+            }
+            claimedHashes.add(hash);
 
             tempFiles.add(tempFile);
             tempFileToHash.put(tempFile, hash);
@@ -288,7 +310,9 @@ public class IngestionService {
         }
 
         if (tempFiles.isEmpty()) {
-            IngestionTask task = IngestionTask.pending(taskId, allFileNames).withFileErrors(prepErrors);
+            IngestionTask task = IngestionTask.pending(taskId, allFileNames)
+                    .withFileErrors(prepErrors)
+                    .withSkipped(skippedAlreadyPresent, skippedArchived);
             if (!prepErrors.isEmpty() && allTempFiles.isEmpty()) {
                 // Aucun fichier n'a même pu être préparé : c'est un échec, pas un succès à 0 chunk.
                 log.warn("Aucun fichier n'a pu être préparé — tâche {} en échec", taskId);
@@ -302,7 +326,9 @@ public class IngestionService {
             return taskId;
         }
 
-        tasks.put(taskId, IngestionTask.pending(taskId, allFileNames).withFileErrors(prepErrors));
+        tasks.put(taskId, IngestionTask.pending(taskId, allFileNames)
+                .withFileErrors(prepErrors)
+                .withSkipped(skippedAlreadyPresent, skippedArchived));
         executor.execute(taskId, toProcessNames, tempFiles, tasks, defaultCollection, tempFileToHash,
                 new IngestionTaskExecutor.IngestionCallback() {
                     @Override

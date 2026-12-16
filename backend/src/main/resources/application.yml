@@ -366,6 +366,11 @@ spectra:
     # Câblé ici comme toutes les autres propriétés : la variable d'environnement documentée
     # n'était pas garantie de se lier via le seul @Value d'ArticleCommentService.
     auto-retrain-threshold: ${SPECTRA_GED_AUTO_RETRAIN_THRESHOLD:5}
+    # Audit conservé après suppression (P0-1) : nom du fichier conservé par défaut
+    # (attention aux données personnelles dans les noms de fichiers) et purge après 10 ans.
+    audit-keep-file-name: ${SPECTRA_GED_AUDIT_KEEP_FILE_NAME:true}
+    audit-retention-years: ${SPECTRA_GED_AUDIT_RETENTION_YEARS:10}
+    audit-retention-cron: ${SPECTRA_GED_AUDIT_RETENTION_CRON:0 50 3 * * *}
     retention:
       archive-after-days: ${SPECTRA_GED_ARCHIVE_AFTER_DAYS:0}
       purge-after-days: ${SPECTRA_GED_PURGE_AFTER_DAYS:0}

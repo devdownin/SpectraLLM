@@ -102,6 +102,12 @@ Tout est accessible depuis l'**[index de la documentation](docs/README.md)**, ou
 
 Qdrant conserve les vecteurs dans `data/qdrant`. Voir le [guide Qdrant](docs/tech/qdrant-pilot.fr.md) pour démarrer avec un index neuf et comparer les moteurs.
 
+## Cycle de vie GED, archivage et conservation de l'audit
+
+- **Archivage (`ARCHIVED`) :** un document archivé conserve sa fiche et ses chunks, mais est **exclu de toutes les réponses RAG** (dense, BM25, hybride, long contexte, agentique), des **nouveaux datasets de fine-tuning** et des **brouillons de benchmark**. Sa réactivation (`ARCHIVED → INGESTED`) le rend immédiatement visible sans réingestion. Les paires déjà générées et les modèles déjà entraînés ne changent pas (régénérer le dataset ou réentraîner si nécessaire).
+- **Audit conservé après suppression :** la suppression d'un document conserve son historique `ged_audit_log` et enregistre un événement `DELETED` (avec le nom de fichier par défaut, désactivable via `SPECTRA_GED_AUDIT_KEEP_FILE_NAME=false` — attention aux données personnelles éventuelles dans les noms de fichiers). L'audit d'un document supprimé est conservé **10 ans** après son dernier événement `DELETED` (`SPECTRA_GED_AUDIT_RETENTION_YEARS`, `0` = sans limite) puis purgé par lots. Tant que les comptes utilisateurs ne sont pas activés, l'acteur enregistré reste indicatif.
+- **Purge automatique par ancienneté (`RetentionPolicyService`) :** désactivée par défaut (`0`). Lorsqu'elle est activée, elle ne purge que la fiche GED et les index — elle **ne touche jamais aux fichiers sources** et **n'a aucune valeur de règle légale**. Avec l'exclusion de `ARCHIVED`, l'archivage automatique retire aussi les documents des réponses RAG.
+
 ## Accès MCP pour les agents
 
 Activez `SPECTRA_MCP_ENABLED=true` et configurez `SPECTRA_API_KEY` pour exposer le serveur Streamable HTTP en lecture seule sur `/mcp`. Les résultats de recherche fournissent une référence que l’agent peut passer à `spectra_read_document` pour relire la révision citée et continuer avec un curseur. `spectra_ask` fournit le rapport de citations lorsqu’il est disponible.

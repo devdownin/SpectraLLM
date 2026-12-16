@@ -104,6 +104,12 @@ public class BenchmarkDraftService {
     private final SpectraProperties props;
     private final Path outputDir;
     private final ObjectMapper mapper = new ObjectMapper();
+    private StreamVersionVisibility streamVersionVisibility;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStreamVersionVisibility(StreamVersionVisibility visibility) {
+        this.streamVersionVisibility = visibility;
+    }
     private final Map<String, JobState> jobs = new LinkedHashMap<>();
     // Un seul brouillon à la fois : chaque question coûte un appel LLM, et deux jobs se disputeraient le modèle.
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
@@ -189,7 +195,7 @@ public class BenchmarkDraftService {
         String collectionId = chromaDbClient.getOrCreateCollection(collectionName);
 
         Map<String, Deque<Passage>> bySource = new LinkedHashMap<>();
-        int scanned = scan(collectionId, bySource);
+        int scanned = scan(collectionId, collectionName, bySource);
         onScanned.accept(scanned);
         Map<String, String> categoryBySha = categories();
 
@@ -218,8 +224,12 @@ public class BenchmarkDraftService {
 
     /** Passages exploitables groupés par source, dans un ordre mélangé mais reproductible. */
     @SuppressWarnings("unchecked")
-    private int scan(String collectionId, Map<String, Deque<Passage>> bySource) {
+    private int scan(String collectionId, String collectionName, Map<String, Deque<Passage>> bySource) {
         Map<String, List<Passage>> grouped = new LinkedHashMap<>();
+        java.util.function.BiPredicate<String, String> snap = streamVersionVisibility != null
+                ? streamVersionVisibility.snapshot(collectionName) : null;
+        if (snap == null && streamVersionVisibility != null) snap = streamVersionVisibility.snapshot();
+        java.util.function.BiPredicate<String, String> visible = snap != null ? snap : (s, f) -> true;
         int scanned = 0;
         for (int offset = 0; offset < SCAN_LIMIT; offset += PAGE) {
             Map<String, Object> page = chromaDbClient.getDocumentsPaged(collectionId, PAGE, offset);
@@ -233,8 +243,10 @@ public class BenchmarkDraftService {
                         ? (Map<String, Object>) mm : Map.of();
                 String source = String.valueOf(meta.getOrDefault("sourceFile", "inconnu"));
                 Object sha = meta.get("sha256");
+                String shaStr = sha != null ? sha.toString() : null;
+                if (!visible.test(shaStr, source)) continue;
                 grouped.computeIfAbsent(source, k -> new ArrayList<>())
-                        .add(new Passage(text.strip(), source, sha != null ? sha.toString() : null));
+                        .add(new Passage(text.strip(), source, shaStr));
             }
             if (docs.size() < PAGE) break;
         }

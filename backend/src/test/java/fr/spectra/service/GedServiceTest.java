@@ -441,8 +441,85 @@ class GedServiceTest {
         Map<String, Object> result = ged.deleteDocument("del1", "api");
 
         verify(fileRepo).delete(doc);
+        verify(auditRepo, never()).deleteByDocumentSha256(any());
+        verify(auditRepo).save(argThat(a -> a.getAction() == AuditLogEntity.Action.DELETED
+                && "del1".equals(a.getDocumentSha256())
+                && "api".equals(a.getActor())
+                && a.getDetails() != null
+                && a.getDetails().contains("doc.pdf")
+                && a.getDetails().contains("spectra_documents")));
         assertThat(result).containsKey("sha256");
         assertThat(result.get("sha256")).isEqualTo("del1");
+    }
+
+    @Test
+    void deleteDocument_withAuditKeepFileNameDisabled_omitsFileNameInDeletedAudit() {
+        GedService svc = new GedService(fileRepo, linkRepo, auditRepo,
+                mock(ChromaDbClient.class), mock(FtsService.class),
+                tempArchive.toString(), false);
+        IngestedFileEntity doc = entity("del-no-name");
+        doc.setCollectionName("spectra_documents");
+        when(fileRepo.findById("del-no-name")).thenReturn(Optional.of(doc));
+
+        svc.deleteDocument("del-no-name", "alice");
+
+        verify(auditRepo, never()).deleteByDocumentSha256(any());
+        verify(auditRepo).save(argThat(a -> a.getAction() == AuditLogEntity.Action.DELETED
+                && "del-no-name".equals(a.getDocumentSha256())
+                && "alice".equals(a.getActor())
+                && a.getDetails() != null
+                && a.getDetails().contains("spectra_documents")
+                && !a.getDetails().contains("fileName")
+                && !a.getDetails().contains("doc.pdf")));
+    }
+
+    @Test
+    void deleteDocument_whenIndexPurgeFails_staysDeletionPendingWithoutWritingDeletedAudit() {
+        ChromaDbClient chroma = mock(ChromaDbClient.class);
+        when(chroma.getOrCreateCollection(any())).thenThrow(new RuntimeException("Chroma down"));
+        GedService svc = new GedService(fileRepo, linkRepo, auditRepo,
+                chroma, mock(FtsService.class), tempArchive.toString(), true);
+        IngestedFileEntity doc = entity("del-pending");
+        doc.setCollectionName("spectra_documents");
+        when(fileRepo.findById("del-pending")).thenReturn(Optional.of(doc));
+
+        Map<String, Object> result = svc.deleteDocument("del-pending", "bob");
+
+        assertThat(result.get("deletionPending")).isEqualTo(true);
+        verify(auditRepo, never()).save(argThat(a -> a.getAction() == AuditLogEntity.Action.DELETED));
+    }
+
+    @Test
+    void findDeletions_parsesFileNameAndCollectionAndSupportsNullFileName() {
+        var withName = new AuditLogEntity("sha-1", AuditLogEntity.Action.DELETED, "ui",
+                Instant.parse("2026-12-16T10:00:00Z"),
+                "{\"collection\":\"spectra_documents\",\"fileName\":\"rapport.pdf\"}");
+        var withoutName = new AuditLogEntity("sha-2", AuditLogEntity.Action.DELETED, "api",
+                Instant.parse("2026-12-15T10:00:00Z"),
+                "{\"collection\":\"legal\"}");
+        when(auditRepo.findByActionOrderByTimestampDescIdDesc(eq(AuditLogEntity.Action.DELETED), any()))
+                .thenReturn(new PageImpl<>(List.of(withName, withoutName), PageRequest.of(0, 20), 2));
+
+        var page = ged.findDeletions(null, 0, 20);
+
+        assertThat(page.getContent()).hasSize(2);
+        assertThat(page.getContent().get(0).fileName()).isEqualTo("rapport.pdf");
+        assertThat(page.getContent().get(0).collection()).isEqualTo("spectra_documents");
+        assertThat(page.getContent().get(1).fileName()).isNull();
+        assertThat(page.getContent().get(1).collection()).isEqualTo("legal");
+    }
+
+    @Test
+    void findDeletions_withQuery_escapesWildcardsAndSearchesRepo() {
+        var match = new AuditLogEntity("sha-abc", AuditLogEntity.Action.DELETED, "ui",
+                Instant.parse("2026-12-16T10:00:00Z"), "{\"fileName\":\"a_b%c.pdf\"}");
+        when(auditRepo.searchByAction(eq(AuditLogEntity.Action.DELETED), eq("%a\\_b\\%c%"), any()))
+                .thenReturn(new PageImpl<>(List.of(match), PageRequest.of(0, 20), 1));
+
+        var page = ged.findDeletions("a_b%c", 0, 20);
+
+        assertThat(page.getContent()).hasSize(1);
+        assertThat(page.getContent().get(0).sha256()).isEqualTo("sha-abc");
     }
 
     @Test

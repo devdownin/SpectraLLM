@@ -649,8 +649,18 @@ public record SpectraProperties(LlmProperties llm, ChromaDbProperties chromadb, 
     public record GedProperties(
             String archiveDir,
             Double autoQualifyThreshold,
-            RetentionProperties retention
+            RetentionProperties retention,
+            Boolean auditKeepFileName,
+            Integer auditRetentionYears,
+            String auditRetentionCron
     ) {
+        @ConstructorBinding
+        public GedProperties {}
+
+        public GedProperties(String archiveDir, Double autoQualifyThreshold, RetentionProperties retention) {
+            this(archiveDir, autoQualifyThreshold, retention, null, null, null);
+        }
+
         public String effectiveArchiveDir() {
             return archiveDir != null ? archiveDir : "./data/archive";
         }
@@ -658,6 +668,22 @@ public record SpectraProperties(LlmProperties llm, ChromaDbProperties chromadb, 
         /** Seuil d'auto-qualification : 0.0 = désactivé, sinon 0.0 < seuil ≤ 1.0. */
         public double effectiveAutoQualifyThreshold() {
             return autoQualifyThreshold != null ? autoQualifyThreshold : 0.0;
+        }
+
+        /** Conserver le nom du fichier dans l'audit DELETED (activé par défaut). */
+        public boolean effectiveAuditKeepFileName() {
+            return !Boolean.FALSE.equals(auditKeepFileName);
+        }
+
+        /** Durée de conservation de l'audit après suppression, en années (10 par défaut ; 0 = illimité). */
+        public int effectiveAuditRetentionYears() {
+            return auditRetentionYears != null ? auditRetentionYears : 10;
+        }
+
+        /** Cron de purge des audits expirés (3 h 50 par défaut). */
+        public String effectiveAuditRetentionCron() {
+            return auditRetentionCron != null && !auditRetentionCron.isBlank()
+                    ? auditRetentionCron : "0 50 3 * * *";
         }
 
         public record RetentionProperties(Integer archiveAfterDays, Integer purgeAfterDays) {

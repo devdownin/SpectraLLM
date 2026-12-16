@@ -102,5 +102,31 @@ public interface IngestedFileRepository
     @Query("SELECT f FROM IngestedFileEntity f WHERE f.classifiedAt IS NULL "
             + "ORDER BY f.ingestedAt DESC")
     Page<IngestedFileEntity> findUnclassified(Pageable pageable);
+
+    // ── P0-1 / L1-2 — Purge audit : vérification par lot des documents présents ──
+
+    @Query("SELECT f.sha256 FROM IngestedFileEntity f WHERE f.sha256 IN :sha256s")
+    java.util.Set<String> findExistingSha256In(
+            @org.springframework.data.repository.query.Param("sha256s") java.util.Collection<String> sha256s);
+
+    // ── P0-2 / L1-4 — Visibilité RAG/datasets : projections légères (1 requête par snapshot) ──
+
+    @Query("SELECT f.sha256 FROM IngestedFileEntity f WHERE f.lifecycle = :lifecycle")
+    java.util.Set<String> findSha256ByLifecycle(
+            @org.springframework.data.repository.query.Param("lifecycle") IngestedFileEntity.Lifecycle lifecycle);
+
+    @Query("SELECT f.sha256 FROM IngestedFileEntity f WHERE f.lifecycle = :lifecycle AND f.collectionName = :collectionName")
+    java.util.Set<String> findSha256ByLifecycleAndCollectionName(
+            @org.springframework.data.repository.query.Param("lifecycle") IngestedFileEntity.Lifecycle lifecycle,
+            @org.springframework.data.repository.query.Param("collectionName") String collectionName);
+
+    @Query("SELECT f.lifecycle FROM IngestedFileEntity f WHERE f.fileName = :fileName AND f.collectionName = :collectionName")
+    List<IngestedFileEntity.Lifecycle> findLifecyclesByFileNameAndCollectionName(
+            @org.springframework.data.repository.query.Param("fileName") String fileName,
+            @org.springframework.data.repository.query.Param("collectionName") String collectionName);
+
+    @Query("SELECT f.lifecycle FROM IngestedFileEntity f WHERE f.fileName = :fileName")
+    List<IngestedFileEntity.Lifecycle> findLifecyclesByFileName(
+            @org.springframework.data.repository.query.Param("fileName") String fileName);
 }
 

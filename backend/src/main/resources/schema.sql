@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS ingestion_tasks (
     parser_used          VARCHAR(255),
     layout_aware_chunks  INTEGER                  NOT NULL DEFAULT 0,
     file_errors          TEXT,
+    skipped_already_present TEXT,
+    skipped_archived     TEXT,
     PRIMARY KEY (task_id)
 );
 
@@ -60,6 +62,9 @@ CREATE TABLE IF NOT EXISTS ingestion_tasks (
 ALTER TABLE ingestion_tasks ADD COLUMN IF NOT EXISTS chunks_expected INTEGER NOT NULL DEFAULT 0;
 -- Migration : bases créées avant l'ajout des erreurs par fichier (idempotent sous H2)
 ALTER TABLE ingestion_tasks ADD COLUMN IF NOT EXISTS file_errors TEXT;
+-- Migration : L1-5 distinction fichiers déjà présents vs archivés lors d'un réimport (idempotent sous H2)
+ALTER TABLE ingestion_tasks ADD COLUMN IF NOT EXISTS skipped_already_present TEXT;
+ALTER TABLE ingestion_tasks ADD COLUMN IF NOT EXISTS skipped_archived TEXT;
 
 CREATE TABLE IF NOT EXISTS generation_tasks (
     task_id          VARCHAR(255) NOT NULL,
@@ -212,6 +217,7 @@ CREATE INDEX IF NOT EXISTS idx_ingested_files_collection  ON ingested_files(coll
 CREATE INDEX IF NOT EXISTS idx_ingested_files_classified   ON ingested_files(classified_at);
 CREATE INDEX IF NOT EXISTS idx_ged_audit_sha256           ON ged_audit_log(document_sha256);
 CREATE INDEX IF NOT EXISTS idx_ged_audit_timestamp        ON ged_audit_log(timestamp);
+CREATE INDEX IF NOT EXISTS idx_ged_audit_action_ts        ON ged_audit_log(action, timestamp, id);
 CREATE INDEX IF NOT EXISTS idx_doc_model_sha256           ON document_model_links(document_sha256);
 CREATE INDEX IF NOT EXISTS idx_doc_model_name             ON document_model_links(model_name);
 

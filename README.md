@@ -103,6 +103,12 @@ Browse everything from the **[documentation index](docs/README.md)**, or jump st
 
 Qdrant stores vectors in `data/qdrant`. For a fresh index and the benchmark procedure, see the [Qdrant guide](docs/tech/qdrant-pilot.fr.md).
 
+## Document lifecycle, archiving & audit retention
+
+- **Archiving (`ARCHIVED`):** Archived documents keep their metadata record and indexed chunks, but are **excluded from all RAG answers** (dense, BM25, hybrid, long-context, agentic), **new fine-tuning datasets**, and **benchmark drafts**. Reactivating a document (`ARCHIVED → INGESTED`) immediately makes it visible again without re-ingestion. Already-generated dataset pairs and already-trained models are not altered; regenerate datasets or retrain models if needed.
+- **Audit trail after deletion:** Deleting a document keeps its `ged_audit_log` history and records a `DELETED` event (including file name by default, configurable via `SPECTRA_GED_AUDIT_KEEP_FILE_NAME=false` — note that file names may contain personal data). Deleted document audits are retained for **10 years** after the latest `DELETED` event (`SPECTRA_GED_AUDIT_RETENTION_YEARS`, `0` = unlimited) and purged in batches. Until user authentication is enabled, the recorded `actor` is indicative only.
+- **Automatic retention policy (`RetentionPolicyService`):** Disabled by default (`0`). When enabled, it only purges SpectraLLM database records and search indexes — it **never touches original source files** and carries **no legal compliance value**. With `ARCHIVED` excluded from RAG, auto-archiving also removes aged documents from RAG answers.
+
 ## MCP access for agents
 
 Enable `SPECTRA_MCP_ENABLED=true` and configure `SPECTRA_API_KEY` to expose the read-only Streamable HTTP endpoint at `/mcp`. Search returns document references that an agent can pass to `spectra_read_document` to read the cited revision and continue with a cursor. `spectra_ask` includes the citation report when available.

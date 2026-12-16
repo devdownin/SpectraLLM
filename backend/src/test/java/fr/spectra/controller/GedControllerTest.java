@@ -309,6 +309,25 @@ class GedControllerTest {
     // ── getAudit ──────────────────────────────────────────────────────────────
 
     @Test
+    void listDeletions_returnsPagedDeletionEntries() {
+        var entry = new GedService.DeletionLogEntry(
+                10L, "abcdef1234567890", "contrat.pdf", "ui", "spectra_documents",
+                Instant.parse("2026-12-16T10:00:00Z"), "{\"fileName\":\"contrat.pdf\"}");
+        when(gedService.findDeletions("contrat", 0, 20))
+                .thenReturn(new PageImpl<>(List.of(entry), PageRequest.of(0, 20), 1));
+
+        Map<String, Object> resp = controller.listDeletions("contrat", 0, 20);
+
+        assertThat(resp.get("totalElements")).isEqualTo(1L);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> content = (List<Map<String, Object>>) resp.get("content");
+        assertThat(content).hasSize(1);
+        assertThat(content.get(0).get("fileName")).isEqualTo("contrat.pdf");
+        assertThat(content.get(0).get("collection")).isEqualTo("spectra_documents");
+        assertThat(content.get(0).get("sha256")).isEqualTo("abcdef1234567890");
+    }
+
+    @Test
     void getAudit_documentExists_returnsTrail() {
         AuditLogEntity entry = new AuditLogEntity(
                 "sha1", AuditLogEntity.Action.INGESTED, "system", Instant.now(), null);
@@ -322,8 +341,23 @@ class GedControllerTest {
     }
 
     @Test
+    void getAudit_documentDeletedButAuditExists_returns200WithTrail() {
+        AuditLogEntity entry = new AuditLogEntity(
+                "deleted-sha", AuditLogEntity.Action.DELETED, "ui", Instant.now(), "{\"fileName\":\"a.pdf\"}");
+        when(gedService.findById("deleted-sha")).thenReturn(Optional.empty());
+        when(gedService.getAuditTrail("deleted-sha")).thenReturn(List.of(entry));
+
+        ResponseEntity<List<Map<String, Object>>> resp = controller.getAudit("deleted-sha");
+
+        assertThat(resp.getStatusCode().value()).isEqualTo(200);
+        assertThat(resp.getBody()).hasSize(1);
+        assertThat(resp.getBody().get(0).get("action")).isEqualTo("DELETED");
+    }
+
+    @Test
     void getAudit_documentNotFound_returns404() {
         when(gedService.findById("missing")).thenReturn(Optional.empty());
+        when(gedService.getAuditTrail("missing")).thenReturn(List.of());
 
         assertThat(controller.getAudit("missing").getStatusCode().value()).isEqualTo(404);
     }

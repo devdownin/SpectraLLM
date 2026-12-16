@@ -20,7 +20,7 @@ import {
 import type { DocumentTypeKey, GroupBy, SortMode } from '../lib/documentTaxonomy';
 import type {
   IngestedFile, IngestedFileSheet, DocumentLifecycle, ArticleComment,
-  ClassificationConfig, ClassificationTask,
+  ClassificationConfig, ClassificationTask, AuditEntry, DeletionAuditPage,
 } from '../types/api';
 import { apiErrorMessage } from '../lib/apiError';
 import {
@@ -38,6 +38,11 @@ type PendingDelete =
   | { kind: 'single'; sha: string; name: string; chunks: number }
   | { kind: 'bulk'; shaList: string[] };
 
+/** Archivage en attente de confirmation (L1-6 : annonce la sortie du RAG et des datasets). */
+type PendingArchive =
+  | { kind: 'single'; sha: string; name: string }
+  | { kind: 'bulk'; shaList: string[] };
+
 const Documents: FC = () => {
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
@@ -48,6 +53,12 @@ const Documents: FC = () => {
 
   const [search, setSearch] = useViewState('documents.search', '');
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<PendingArchive | null>(null);
+  const [activeTab, setActiveTab] = useState<'documents' | 'deletions'>('documents');
+  const [deletionSearch, setDeletionSearch] = useState('');
+  const deferredDeletionSearch = useDeferredValue(deletionSearch);
+  const [deletionPage, setDeletionPage] = useState(0);
+  const [historySha, setHistorySha] = useState<string | null>(null);
   const [selectedLifecycle, setSelectedLifecycle] = useViewState<string>('documents.selectedLifecycle', 'all');
   const [sortMode, setSortMode] = useViewState<SortMode>('documents.sortMode', 'recent');
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
@@ -152,6 +163,23 @@ const Documents: FC = () => {
     queryKey: ['ged-document', selectedSha],
     queryFn: () => gedApi.getDocument(selectedSha!).then(r => r.data),
     enabled: !!selectedSha,
+  });
+
+  // L1-3 — Journal des suppressions (paginé côté serveur, du plus récent au plus ancien).
+  const { data: deletionsData, isLoading: isLoadingDeletions } = useQuery<DeletionAuditPage>({
+    queryKey: ['ged-deletions', deferredDeletionSearch, deletionPage],
+    queryFn: () => gedApi.listDeletions({
+      q: deferredDeletionSearch.trim() || undefined,
+      page: deletionPage,
+      size: 20,
+    }).then(r => r.data),
+    enabled: activeTab === 'deletions',
+  });
+
+  const { data: deletedAuditTrail, isLoading: isLoadingDeletedAudit } = useQuery<AuditEntry[]>({
+    queryKey: ['ged-deleted-audit', historySha],
+    queryFn: () => gedApi.getAuditTrail(historySha!).then(r => r.data),
+    enabled: !!historySha,
   });
 
   // ── Mutations ──────────────────────────────────────────────────────────────
@@ -638,6 +666,165 @@ const Documents: FC = () => {
         </Button>}
       />
 
+      {/* Tabs: Documents | Journal des suppressions (L1-3) */}
+      <div role="tablist" className="flex items-center gap-2 border-b border-outline-variant/20 pb-2">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'documents'}
+          onClick={() => setActiveTab('documents')}
+          className={`px-4 py-2 text-[11px] font-bold uppercase tracking-widest transition-colors border-b-2 -mb-[9px] ${
+            activeTab === 'documents'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          {t('documents.tabDocuments')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'deletions'}
+          onClick={() => setActiveTab('deletions')}
+          className={`px-4 py-2 text-[11px] font-bold uppercase tracking-widest transition-colors border-b-2 -mb-[9px] ${
+            activeTab === 'deletions'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          {t('documents.tabDeletions')}
+        </button>
+      </div>
+
+      {activeTab === 'deletions' ? (
+        <section className="space-y-4">
+          <div className="p-3 bg-surface-container border-l-2 border-secondary/60 text-xs text-on-surface-variant">
+            {t('documents.deletions.actorIndicativeNotice')}
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              type="search"
+              value={deletionSearch}
+              onChange={(e) => { setDeletionSearch(e.target.value); setDeletionPage(0); }}
+              placeholder={t('documents.deletions.searchPlaceholder')}
+              className="w-full max-w-md px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm text-on-surface focus:outline-none focus:border-primary"
+            />
+          </div>
+          {isLoadingDeletions ? (
+            <Skeleton className="h-48" />
+          ) : !deletionsData || deletionsData.content.length === 0 ? (
+            <p className="text-sm text-on-surface-variant py-8 text-center">{t('documents.deletions.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto bg-surface-container border border-outline-variant/20">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-outline-variant/20 text-[10px] uppercase tracking-widest text-outline">
+                  <tr>
+                    <th className="px-4 py-3">{t('documents.deletions.colDate')}</th>
+                    <th className="px-4 py-3">{t('documents.deletions.colFileName')}</th>
+                    <th className="px-4 py-3">{t('documents.deletions.colActor')}</th>
+                    <th className="px-4 py-3">{t('documents.deletions.colCollection')}</th>
+                    <th className="px-4 py-3">{t('documents.deletions.colSha')}</th>
+                    <th className="px-4 py-3 text-right">{t('documents.deletions.colHistory')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/10">
+                  {deletionsData.content.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-surface-container-high/50">
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">{formatDate(entry.timestamp)}</td>
+                      <td className="px-4 py-3">
+                        {entry.fileName ? (
+                          <span className="font-medium text-on-surface">{entry.fileName}</span>
+                        ) : (
+                          <span className="italic text-on-surface-variant">
+                            {t('documents.deletions.nameNotRetained')} — <span className="font-mono text-[11px]">{entry.sha256.slice(0, 12)}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-on-surface-variant">{entry.actor}</td>
+                      <td className="px-4 py-3 text-on-surface-variant">{entry.collection ?? '—'}</td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-on-surface-variant" title={entry.sha256}>
+                        {entry.sha256.slice(0, 12)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => setHistorySha(entry.sha256)}>
+                          {t('documents.deletions.viewHistory')}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {deletionsData.totalPages > 1 && (
+                <div className="flex items-center justify-between px-4 py-3 border-t border-outline-variant/20 text-xs text-on-surface-variant">
+                  <span>
+                    {t('documents.deletions.pageInfo', {
+                      page: deletionsData.page + 1,
+                      total: deletionsData.totalPages,
+                      count: deletionsData.totalElements,
+                    })}
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={deletionPage <= 0}
+                      onClick={() => setDeletionPage(p => Math.max(0, p - 1))}
+                    >
+                      {t('documents.deletions.prevPage')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={deletionPage + 1 >= deletionsData.totalPages}
+                      onClick={() => setDeletionPage(p => p + 1)}
+                    >
+                      {t('documents.deletions.nextPage')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {historySha && (
+            <DetailPanel
+              title={t('documents.deletions.historyTitle')}
+              onClose={() => setHistorySha(null)}
+              closeLabel={t('documents.deletions.closeHistory')}
+              summary={<p className="font-mono text-xs text-on-surface-variant break-all">SHA-256 : {historySha}</p>}
+              details={
+                <p className="text-xs text-on-surface-variant">
+                  {t('documents.deletions.actorIndicativeNotice')}
+                </p>
+              }
+              history={
+                isLoadingDeletedAudit ? (
+                  <Skeleton className="h-32" />
+                ) : (
+                  <div className="space-y-2">
+                    {(deletedAuditTrail ?? []).map((a, i) => (
+                      <div key={i} className="p-3 bg-surface-container-lowest border-l-2 border-primary/40">
+                        <div className="flex justify-between items-start gap-2">
+                          <span className="text-[11px] font-bold uppercase">{a.action.replace(/_/g, ' ')}</span>
+                          <span className="text-[10px] font-mono text-outline">{formatDate(a.timestamp)}</span>
+                        </div>
+                        <p className="text-[11px] text-on-surface-variant italic">{t('documents.byActor', { actor: a.actor })}</p>
+                        {a.details && <p className="text-[10px] font-mono text-outline mt-1 break-all">{a.details}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )
+              }
+              actions={
+                <Button variant="outline" onClick={() => setHistorySha(null)}>
+                  {t('documents.deletions.closeHistory')}
+                </Button>
+              }
+            />
+          )}
+        </section>
+      ) : (
+      <>
       {/* Stats Cards */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-surface-container p-5 border-t-2 border-primary">
@@ -973,7 +1160,14 @@ const Documents: FC = () => {
             {(['INGESTED', 'QUALIFIED', 'TRAINED', 'ARCHIVED'] as DocumentLifecycle[]).map(lc => (
               <button
                 key={lc}
-                onClick={() => bulkLifecycleMutation.mutate({ sha256List: Array.from(bulkSelected), lifecycle: lc })}
+                onClick={() => {
+                  const list = Array.from(bulkSelected);
+                  if (lc === 'ARCHIVED') {
+                    setPendingArchive({ kind: 'bulk', shaList: list });
+                  } else {
+                    bulkLifecycleMutation.mutate({ sha256List: list, lifecycle: lc });
+                  }
+                }}
                 disabled={bulkLifecycleMutation.isPending || selectingAll}
                 className={`px-3 py-2 border text-[10px] font-bold tracking-widest uppercase transition-all disabled:opacity-50 ${LIFECYCLE_COLORS[lc]} hover:bg-primary/10`}
               >
@@ -1048,11 +1242,11 @@ const Documents: FC = () => {
                   <p className="font-headline font-bold text-sm">{formatDate(sheet.ingestedAt)}</p>
                 </div>
                 {/* Date d'archivage : posée à la transition vers ARCHIVED, base de la purge
-                    de rétention — l'utilisateur voit depuis quand le document est archivé. */}
+                    de rétention — style neutre (L1-6 : l'archivage n'est pas une erreur). */}
                 {sheet.archivedAt && (
-                  <div className="col-span-2 p-4 bg-surface-container-lowest border-l-2 border-error/40">
+                  <div className="col-span-2 p-4 bg-surface-container-lowest border-l-2 border-outline-variant">
                     <p className="text-[10px] uppercase tracking-widest text-outline mb-1">{t('documents.archivedOn')}</p>
-                    <p className="font-headline font-bold text-sm text-error/80">{formatDate(sheet.archivedAt)}</p>
+                    <p className="font-headline font-bold text-sm text-on-surface">{formatDate(sheet.archivedAt)}</p>
                   </div>
                 )}
                 {sheet.collectionName && (
@@ -1075,7 +1269,13 @@ const Documents: FC = () => {
                     <button
                       key={lc}
                       disabled={lc === sheet.lifecycle || transitionMutation.isPending}
-                      onClick={() => transitionMutation.mutate({ sha: sheet.sha256, lc })}
+                      onClick={() => {
+                        if (lc === 'ARCHIVED') {
+                          setPendingArchive({ kind: 'single', sha: sheet.sha256, name: sheet.fileName });
+                        } else {
+                          transitionMutation.mutate({ sha: sheet.sha256, lc });
+                        }
+                      }}
                       className={`px-3 py-2 border text-[10px] font-bold tracking-widest uppercase transition-all ${lc === sheet.lifecycle ? 'opacity-30 cursor-not-allowed border-outline' : 'border-primary/30 text-primary hover:bg-primary/10'}`}
                     >
                       {lc === sheet.lifecycle ? '✓ ' : ''}{t(`ui.status.document.${lc}`)}
@@ -1403,6 +1603,31 @@ const Documents: FC = () => {
               {t('documents.deletePermanently')}
             </button>        } />}
 
+      {/* Confirmation d'archivage (L1-6 : annonce la sortie du RAG et des nouveaux datasets) */}
+      <ConfirmDialog
+        open={pendingArchive !== null}
+        title={pendingArchive?.kind === 'bulk'
+          ? t('confirm.archiveBulkTitle', { count: pendingArchive.shaList.length })
+          : t('confirm.archiveDocTitle')}
+        message={pendingArchive?.kind === 'bulk'
+          ? t('confirm.archiveBulkMessage', { count: pendingArchive.shaList.length })
+          : pendingArchive
+            ? t('confirm.archiveDocMessage', { name: pendingArchive.name })
+            : ''}
+        confirmLabel={t('confirm.archiveConfirm')}
+        busy={transitionMutation.isPending || bulkLifecycleMutation.isPending}
+        onCancel={() => setPendingArchive(null)}
+        onConfirm={() => {
+          if (!pendingArchive) return;
+          if (pendingArchive.kind === 'bulk') {
+            bulkLifecycleMutation.mutate({ sha256List: pendingArchive.shaList, lifecycle: 'ARCHIVED' });
+          } else {
+            transitionMutation.mutate({ sha: pendingArchive.sha, lc: 'ARCHIVED' });
+          }
+          setPendingArchive(null);
+        }}
+      />
+
       {/* Confirmation de suppression (ligne, fiche ou sélection multiple) */}
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -1424,6 +1649,8 @@ const Documents: FC = () => {
           setPendingDelete(null);
         }}
       />
+      </>
+      )}
     </div>
   );
 };
