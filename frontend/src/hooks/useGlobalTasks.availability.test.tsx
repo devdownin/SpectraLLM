@@ -10,6 +10,9 @@ vi.mock('../services/api', () => ({
   fineTuningApi: { getJobs: calls.other }, evaluationApi: { getAll: calls.other, getAllAb: calls.other },
   modelsHubApi: { getInstallations: calls.other }, qualityBenchmarkApi: { listCompareJobs: calls.other }, ablationApi: { listJobs: calls.other },
 }));
+vi.mock('../services/cleaningApi', () => ({
+  cleaningApi: { listScans: calls.other },
+}));
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderHook(() => useGlobalTasks(), { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
@@ -23,7 +26,7 @@ it('reports complete unavailability instead of a successful empty list', async (
 it('keeps available tasks and discloses incomplete sources', async () => {
   calls.ingest.mockResolvedValue({ data: [{ taskId: 'known', status: 'COMPLETED', files: ['known.pdf'] }] }); calls.other.mockRejectedValue(new Error('offline'));
   const view = show(); await waitFor(() => expect(view.result.current.tasks).toHaveLength(1));
-  expect(view.result.current.unavailable).toBe(8); expect(view.result.current.isError).toBe(false);
+  expect(view.result.current.unavailable).toBe(9); expect(view.result.current.isError).toBe(false);
 });
 it('preserves the last good list if a later refresh fails, then recovers on retry', async () => {
   calls.ingest.mockResolvedValue({ data: [{ taskId: 'known', status: 'COMPLETED', files: ['known.pdf'] }] }); calls.other.mockResolvedValue({ data: [] });

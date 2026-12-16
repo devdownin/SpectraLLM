@@ -42,6 +42,12 @@ public class DocxExtractor implements DocumentExtractor {
             var coreProps = document.getProperties().getCoreProperties();
             if (coreProps.getTitle() != null) metadata.put("title", coreProps.getTitle());
             if (coreProps.getCreator() != null) metadata.put("author", coreProps.getCreator());
+            if (coreProps.getModified() != null) {
+                metadata.put("modifiedDate", coreProps.getModified().toInstant().toString());
+            }
+            if (coreProps.getRevision() != null && !coreProps.getRevision().isBlank()) {
+                metadata.put("revision", coreProps.getRevision().trim());
+            }
 
             // Extraction des paragraphes avec leur style
             for (XWPFParagraph paragraph : document.getParagraphs()) {

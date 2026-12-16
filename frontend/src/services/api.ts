@@ -70,6 +70,8 @@ export const gedApi = {
   removeTags: (sha256: string, tags: string[], actor = 'ui') =>
     api.delete(`/ged/documents/${sha256}/tags?actor=${actor}`, { data: tags }),
   getAuditTrail: (sha256: string) => api.get(`/ged/documents/${sha256}/audit`),
+  listDeletions: (params?: { q?: string; page?: number; size?: number }) =>
+    api.get('/ged/audit/deletions', { params }),
   getStats: () => api.get('/ged/stats'),
   bulkLifecycle: (sha256List: string[], lifecycle: string, actor = 'ui') =>
     api.post(`/ged/documents/bulk/lifecycle?lifecycle=${lifecycle}&actor=${actor}`, sha256List),

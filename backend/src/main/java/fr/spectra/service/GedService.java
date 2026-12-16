@@ -45,6 +45,7 @@ public class GedService {
     private final ChromaDbClient              chromaDbClient;
     private final FtsService                  ftsService;
     private final Path                        archiveRoot;
+    private final boolean                     auditKeepFileName;
     // Verrous bornés : ingestion/remplacement/suppression d'une identité sont sérialisés.
     private final java.util.concurrent.locks.ReentrantLock[] documentLocks =
             java.util.stream.IntStream.range(0, 256)
@@ -71,13 +72,25 @@ public class GedService {
                       AuditLogRepository auditRepo,
                       ChromaDbClient chromaDbClient,
                       FtsService ftsService,
-                      @Value("${spectra.ged.archive-dir:./data/archive}") String archiveDir) {
-        this.fileRepo       = fileRepo;
-        this.linkRepo       = linkRepo;
-        this.auditRepo      = auditRepo;
-        this.chromaDbClient = chromaDbClient;
-        this.ftsService     = ftsService;
-        this.archiveRoot    = Path.of(archiveDir);
+                      String archiveDir) {
+        this(fileRepo, linkRepo, auditRepo, chromaDbClient, ftsService, archiveDir, true);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public GedService(IngestedFileRepository fileRepo,
+                      DocumentModelLinkRepository linkRepo,
+                      AuditLogRepository auditRepo,
+                      ChromaDbClient chromaDbClient,
+                      FtsService ftsService,
+                      @Value("${spectra.ged.archive-dir:./data/archive}") String archiveDir,
+                      @Value("${spectra.ged.audit-keep-file-name:true}") boolean auditKeepFileName) {
+        this.fileRepo          = fileRepo;
+        this.linkRepo          = linkRepo;
+        this.auditRepo         = auditRepo;
+        this.chromaDbClient    = chromaDbClient;
+        this.ftsService        = ftsService;
+        this.archiveRoot       = Path.of(archiveDir);
+        this.auditKeepFileName = auditKeepFileName;
     }
 
     /** Bounded sample of stored text, never a reconstruction of the original file. */
@@ -280,8 +293,61 @@ public class GedService {
 
     // ── R6 — Audit trail ─────────────────────────────────────────────────────
 
+    public record DeletionLogEntry(
+            Long id,
+            String sha256,
+            String fileName,
+            String actor,
+            String collection,
+            Instant timestamp,
+            String details
+    ) {}
+
     public List<AuditLogEntity> getAuditTrail(String sha256) {
         return auditRepo.findByDocumentSha256OrderByTimestampDesc(sha256);
+    }
+
+    /** Journal des suppressions (L1-3), paginé côté serveur du plus récent au plus ancien. */
+    public Page<DeletionLogEntry> findDeletions(String q, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(100, size));
+        PageRequest pageable = PageRequest.of(safePage, safeSize);
+        Page<AuditLogEntity> rows;
+        if (q != null && !q.isBlank()) {
+            String escaped = q.trim().toLowerCase()
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            rows = auditRepo.searchByAction(AuditLogEntity.Action.DELETED, "%" + escaped + "%", pageable);
+        } else {
+            rows = auditRepo.findByActionOrderByTimestampDescIdDesc(AuditLogEntity.Action.DELETED, pageable);
+        }
+        return rows.map(this::toDeletionLogEntry);
+    }
+
+    private DeletionLogEntry toDeletionLogEntry(AuditLogEntity entry) {
+        String fileName = null;
+        String collection = null;
+        if (entry.getDetails() != null && !entry.getDetails().isBlank()) {
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> parsed = MAPPER.readValue(entry.getDetails(), Map.class);
+                Object fn = parsed.get("fileName");
+                if (fn instanceof String s && !s.isBlank()) fileName = s;
+                Object col = parsed.get("collection");
+                if (col instanceof String s && !s.isBlank()) collection = s;
+            } catch (Exception ignored) {
+                // Legacy/free-text details: leave fileName & collection null
+            }
+        }
+        return new DeletionLogEntry(
+                entry.getId(),
+                entry.getDocumentSha256(),
+                fileName,
+                entry.getActor(),
+                collection,
+                entry.getTimestamp(),
+                entry.getDetails() != null ? entry.getDetails() : "");
     }
 
     /** Enregistre une entrée d'audit (appelé en interne et par IngestionService). */
@@ -503,11 +569,20 @@ public class GedService {
         IngestedFileEntity doc = requireDoc(sha256);
         String collection = doc.getCollectionName();
         String fileName = doc.getFileName();
-        // Suppressions en masse côté SQL (les index existent) — l'ancien
-        // deleteAll(findBy…) chargeait chaque entité pour la supprimer une à une.
+        String actor = doc.getDeletionActor() != null && !doc.getDeletionActor().isBlank()
+                ? doc.getDeletionActor() : "api";
+        // L'historique d'audit est conservé après suppression (P0-1) et purgé par
+        // GedAuditRetentionService à l'échéance configurée (10 ans par défaut).
         linkRepo.deleteByDocumentSha256(sha256);
-        auditRepo.deleteByDocumentSha256(sha256);
         fileRepo.delete(doc);
+        Map<String, String> details = new LinkedHashMap<>();
+        if (collection != null && !collection.isBlank()) {
+            details.put("collection", collection);
+        }
+        if (auditKeepFileName && fileName != null && !fileName.isBlank()) {
+            details.put("fileName", fileName);
+        }
+        audit(sha256, AuditLogEntity.Action.DELETED, actor, details);
         return new DeleteInfo(collection, fileName);
     }
 

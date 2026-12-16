@@ -504,12 +504,26 @@ public class FtsService {
                 return List.of();
             }
             java.util.function.BiPredicate<String, String> effective = accept;
+            java.util.concurrent.atomic.AtomicInteger visibilityFilteredOut = new java.util.concurrent.atomic.AtomicInteger();
             if (streamVersionVisibility != null) {
-                java.util.function.BiPredicate<String, String> published = streamVersionVisibility.snapshot();
-                effective = (sha, source) -> (accept == null || accept.test(sha, source))
-                        && published.test(sha, source);
+                java.util.function.BiPredicate<String, String> snap = streamVersionVisibility.snapshot(collectionName);
+                if (snap == null) snap = streamVersionVisibility.snapshot();
+                if (snap != null) {
+                    java.util.function.BiPredicate<String, String> published = snap;
+                    effective = (sha, source) -> {
+                        if (accept != null && !accept.test(sha, source)) return false;
+                        boolean ok = published.test(sha, source);
+                        if (!ok) visibilityFilteredOut.incrementAndGet();
+                        return ok;
+                    };
+                }
             }
-            return index.search(query, topN, effective);
+            List<BM25Index.ScoredDoc> results = index.search(query, topN, effective);
+            if (results.size() < topN && visibilityFilteredOut.get() > 0) {
+                log.warn("BM25 visibility/archive filter prevented reaching requested topN for '{}' ({}/{} returned, {} excluded)",
+                        collectionName, results.size(), topN, visibilityFilteredOut.get());
+            }
+            return results;
         }
     }
 

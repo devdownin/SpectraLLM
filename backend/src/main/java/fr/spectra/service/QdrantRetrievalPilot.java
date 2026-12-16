@@ -64,6 +64,7 @@ class QdrantRetrievalPilot {
             List<String> documents = new ArrayList<>();
             List<Map<String, Object>> metadata = new ArrayList<>();
             List<Double> distances = new ArrayList<>();
+            int visibilityDropped = 0;
             for (Point point : points) {
                 Payload payload = point.payload();
                 if (!sourceId.equals(payload.sourceCollectionId())) {
@@ -72,7 +73,11 @@ class QdrantRetrievalPilot {
                 Map<String, Object> meta = payload.metadata();
                 String hash = meta.get("sha256") instanceof String value ? value : null;
                 String source = meta.get("sourceFile") instanceof String value ? value : null;
-                if (payload.document().isBlank() || !filter.accepts(hash, source) || !visible.test(hash, source)) continue;
+                if (payload.document().isBlank() || !filter.accepts(hash, source)) continue;
+                if (!visible.test(hash, source)) {
+                    visibilityDropped++;
+                    continue;
+                }
                 ids.add(payload.chunkId());
                 documents.add(payload.document());
                 metadata.add(meta);
@@ -80,6 +85,11 @@ class QdrantRetrievalPilot {
                 if (ids.size() == topN) break;
             }
             if (ids.size() >= topN || points.size() < limit || limit == FilteredVectorSearch.MAX_CANDIDATES) {
+                if (ids.size() < topN && visibilityDropped > 0) {
+                    org.slf4j.LoggerFactory.getLogger(QdrantRetrievalPilot.class).warn(
+                            "Qdrant pilot visibility/archive filter prevented reaching requested topN ({}/{} returned, {} excluded, limit={})",
+                            ids.size(), topN, visibilityDropped, limit);
+                }
                 return Map.of("ids", List.of(ids), "documents", List.of(documents),
                         "metadatas", List.of(metadata), "distances", List.of(distances));
             }

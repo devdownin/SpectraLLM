@@ -88,6 +88,20 @@ public class ChromaDbClient {
 
     // P1 — Cache name → (id, estampille embedding) pour éviter un POST ChromaDB à chaque appel
     private final ConcurrentHashMap<String, CollectionRef> collectionCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> collectionNamesById = new ConcurrentHashMap<>();
+
+    private String collectionNameForId(String collectionId) {
+        if (collectionId == null) return null;
+        String cached = collectionNamesById.get(collectionId);
+        if (cached != null) return cached;
+        for (Map.Entry<String, CollectionRef> e : collectionCache.entrySet()) {
+            if (collectionId.equals(e.getValue().id())) {
+                collectionNamesById.put(collectionId, e.getKey());
+                return e.getKey();
+            }
+        }
+        return null;
+    }
     // Collections legacy (sans estampille) déjà signalées, pour ne logger l'avertissement qu'une fois
     private final java.util.Set<String> warnedUnstamped = ConcurrentHashMap.newKeySet();
     // Collections indexées sous un contrat d'embedding antérieur au contrat courant, déjà signalées
@@ -175,14 +189,20 @@ public class ChromaDbClient {
                 metadata.get("sourceFile") instanceof String source ? source : null);
     }
 
-    /** Preserve alignment while hiding staged/deleted Kafka revisions at serving boundaries. */
+    /** Preserve alignment while hiding staged/deleted Kafka revisions and ARCHIVED GED docs at serving boundaries. */
     private Map<String, Object> visibleRows(Map<String, Object> raw, boolean nested) {
+        return visibleRows(raw, nested, null);
+    }
+
+    private Map<String, Object> visibleRows(Map<String, Object> raw, boolean nested, String collectionName) {
         if (streamVersionVisibility == null || raw == null) return raw;
         Map<String, Object> result = new java.util.LinkedHashMap<>(raw);
         Object metasValue = raw.get("metadatas");
         if (!(metasValue instanceof List<?> rows)) return raw;
         List<?> metas = nested ? (!rows.isEmpty() && rows.getFirst() instanceof List<?> row ? row : List.of()) : rows;
-        java.util.function.BiPredicate<String, String> accepts = streamVersionVisibility.snapshot();
+        java.util.function.BiPredicate<String, String> accepts = streamVersionVisibility.snapshot(collectionName);
+        if (accepts == null) accepts = streamVersionVisibility.snapshot();
+        if (accepts == null) return raw;
         List<Integer> keep = new java.util.ArrayList<>();
         for (int i = 0; i < metas.size(); i++) {
             if (metas.get(i) instanceof Map<?, ?> meta && accepts.test(
@@ -604,7 +624,7 @@ public class ChromaDbClient {
         if (!nativeHybridEnabled() || filter.matchesNothing()) return Optional.empty();
         try (var ignored = leaseId(collectionId)) {
             var raw = qdrant.queryHybrid(collectionId, question, embedding, limit, filter.qdrantWhere());
-            var rows = ChromaQueryResult.from(visibleRows(raw, true));
+            var rows = ChromaQueryResult.from(visibleRows(raw, true, collectionNameForId(collectionId)));
             // A valid empty result is evidence for a single-branch control, not a reason to mix in Java.
             if (raw.isEmpty() || (rows.documents().isEmpty() && !qdrant.nativeSingleBranch())
                     || rows.documents().size() != ChromaQueryResult.from(raw).documents().size()
@@ -637,7 +657,7 @@ public class ChromaDbClient {
             List<Map<String, Object>> accepted = new java.util.ArrayList<>(results.size());
             for (int i = 0; i < results.size(); i++) {
                 var raw = results.get(i);
-                var visible = visibleRows(raw, true);
+                var visible = visibleRows(raw, true, collectionNameForId(collectionId));
                 var rows = ChromaQueryResult.from(visible);
                 boolean rejected = rows.documents().size() != ChromaQueryResult.from(raw).documents().size()
                         || rows.metadatas().stream().anyMatch(meta ->
@@ -677,10 +697,15 @@ public class ChromaDbClient {
                         .uri(COLLECTIONS_BASE + "/{id}/query", collectionId)
                         .bodyValue(attempt).retrieve().bodyToMono(Map.class).block(TIMEOUT_QUERY);
                 if (streamVersionVisibility == null) return raw;
-                Map<String, Object> filtered = visibleRows(raw, true);
+                String collName = collectionNameForId(collectionId);
+                Map<String, Object> filtered = visibleRows(raw, true, collName);
                 int visibleCount = ChromaQueryResult.from(filtered).documents().size();
                 int rawCount = ChromaQueryResult.from(raw).documents().size();
                 if (visibleCount >= requested || rawCount < fetch || fetch >= 4096) {
+                    if (visibleCount < requested && rawCount > visibleCount) {
+                        log.warn("Visibility/archive filter prevented reaching requested results for collection '{}' ({}/{} returned, raw={}, fetch={})",
+                                collName != null ? collName : collectionId, visibleCount, requested, rawCount, fetch);
+                    }
                     Map<String, Object> limited = new java.util.LinkedHashMap<>(filtered);
                     for (String key : List.of("ids", "documents", "metadatas", "distances", "embeddings")) {
                         if (limited.get(key) instanceof List<?> rows && !rows.isEmpty()
@@ -731,12 +756,18 @@ public class ChromaDbClient {
             result.put("ids", ids);
             result.put("documents", documents);
             result.put("metadatas", metadatas);
-            return visibleRows(result, false);
+            return visibleRows(result, false, collectionNameForId(collectionId));
         }
     }
 
     /**
-     * Récupère une page de documents avec ids, textes et métadonnées (pour FTS rebuild).
+     * Récupère une page de documents avec ids, textes et métadonnées (pour FTS rebuild et réindexation).
+     *
+     * <p><strong>IMPORTANT (P0-2 / L1-4) : NE JAMAIS filtrer les documents archivés ici.</strong>
+     * {@link EmbeddingReindexService} et {@link FtsService#rebuildCollection} lisent les chunks
+     * via cette méthode : y masquer les documents {@code ARCHIVED} perdrait définitivement leur
+     * contenu lors d'une réindexation ou reconstruction BM25, car le fichier source d'origine n'est
+     * pas conservé.</p>
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> getDocumentsPaged(String collectionId, int limit, int offset) {

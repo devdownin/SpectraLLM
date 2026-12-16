@@ -2,7 +2,7 @@ import type { BadgeTone } from '../components/ui/Badge';
 
 export type StatusDomain = 'task' | 'document' | 'model';
 const running = new Set(['RUNNING', 'PROCESSING', 'TRAINING', 'EXPORTING_DATASET', 'IMPORTING_MODEL', 'DOWNLOADING', 'REGISTERING', 'UPLOADING']);
-const taskTones: Record<string, BadgeTone> = { pending: 'neutral', running: 'secondary', completed: 'success', partial: 'warning', failed: 'error', cancelled: 'neutral' };
+const taskTones: Record<string, BadgeTone> = { pending: 'neutral', running: 'secondary', completed: 'success', partial: 'warning', interrupted: 'warning', failed: 'error', cancelled: 'neutral' };
 const documentTones: Record<string, BadgeTone> = { INGESTED: 'neutral', QUALIFIED: 'secondary', TRAINED: 'success', ARCHIVED: 'neutral' };
 const modelTones: Record<string, BadgeTone> = { configured: 'neutral', loading: 'warning', loaded: 'success', unavailable: 'error', unverified: 'neutral' };
 

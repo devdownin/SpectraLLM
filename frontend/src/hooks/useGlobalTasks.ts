@@ -11,6 +11,7 @@ import {
   qualityBenchmarkApi,
   ablationApi,
 } from '../services/api';
+import { cleaningApi } from '../services/cleaningApi';
 
 /**
  * Agrégation de TOUTES les tâches asynchrones du backend (ingestion, génération
@@ -36,9 +37,10 @@ export type GlobalTaskKind =
   | 'ab'
   | 'install'
   | 'benchmark'
-  | 'ablation';
+  | 'ablation'
+  | 'cleanup';
 
-export type GlobalTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'partial';
+export type GlobalTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'partial' | 'interrupted';
 
 export interface GlobalTask {
   /** Unique inter-sources : `${kind}:${id brut}`. */
@@ -79,6 +81,8 @@ const RUNNING_STATES = new Set([
 export function toStatus(raw: string | null | undefined): GlobalTaskStatus {
   const s = (raw ?? '').toUpperCase();
   if (s === 'COMPLETED') return 'completed';
+  if (s === 'PARTIAL') return 'partial';
+  if (s === 'INTERRUPTED') return 'interrupted';
   if (s === 'CANCELLED') return 'cancelled';
   if (s === 'FAILED') return 'failed';
   if (RUNNING_STATES.has(s)) return 'running';
@@ -284,6 +288,27 @@ export function normalizeBenchmarkJobs(raw: unknown): GlobalTask[] {
   }));
 }
 
+export function normalizeCleanupScans(raw: unknown): GlobalTask[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { content?: unknown }).content)
+      ? (raw as { content: unknown[] }).content
+      : [];
+  return asArray(list).map((s) => ({
+    id: `cleanup:${s.id}`,
+    kind: 'cleanup' as const,
+    icon: 'cleaning_services',
+    label: typeof s.label === 'string' && s.label.length > 0 ? s.label : shortId(s.id),
+    detail: s.phase ? String(s.phase) : (typeof s.filesSeen === 'number' && s.filesSeen > 0 ? `${s.filesSeen} files` : null),
+    status: toStatus(s.status),
+    progress: ratio(s.phaseDone, s.phaseTotal),
+    path: `/cleanup?scan=${encodeURIComponent(String(s.id ?? ''))}`,
+    error: s.error ?? null,
+    timestamp: pickTimestamp(s.completedAt, s.createdAt),
+    startedAt: pickTimestamp(s.createdAt),
+  }));
+}
+
 export const isActiveTask = (t: GlobalTask): boolean =>
   t.status === 'running' || t.status === 'pending';
 
@@ -330,6 +355,7 @@ export interface TasksSnapshot {
   installs?: unknown;
   benchmarks?: unknown;
   ablations?: unknown;
+  cleanup?: unknown;
 }
 
 export function normalizeSnapshot(snap: TasksSnapshot | null | undefined): GlobalTask[] {
@@ -344,6 +370,7 @@ export function normalizeSnapshot(snap: TasksSnapshot | null | undefined): Globa
     ...normalizeInstallations(snap.installs),
     ...normalizeBenchmarkJobs(snap.benchmarks),
     ...normalizeAblationJobs(snap.ablations),
+    ...normalizeCleanupScans(snap.cleanup),
   ];
 }
 
@@ -364,6 +391,7 @@ async function fetchGlobalTasks(): Promise<{ tasks: GlobalTask[]; unavailable: n
     [() => modelsHubApi.getInstallations(), normalizeInstallations],
     [() => qualityBenchmarkApi.listCompareJobs(), normalizeBenchmarkJobs],
     [() => ablationApi.listJobs(), normalizeAblationJobs],
+    [() => cleaningApi.listScans({ page: 0, size: 20 }), normalizeCleanupScans],
   ];
   const results = await Promise.allSettled(sources.map(([fetch]) => fetch()));
   const unavailable = results.filter(r => r.status === 'rejected').length;

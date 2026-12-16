@@ -366,9 +366,33 @@ spectra:
     # Câblé ici comme toutes les autres propriétés : la variable d'environnement documentée
     # n'était pas garantie de se lier via le seul @Value d'ArticleCommentService.
     auto-retrain-threshold: ${SPECTRA_GED_AUTO_RETRAIN_THRESHOLD:5}
+    # Audit conservé après suppression (P0-1) : nom du fichier conservé par défaut
+    # (attention aux données personnelles dans les noms de fichiers) et purge après 10 ans.
+    audit-keep-file-name: ${SPECTRA_GED_AUDIT_KEEP_FILE_NAME:true}
+    audit-retention-years: ${SPECTRA_GED_AUDIT_RETENTION_YEARS:10}
+    audit-retention-cron: ${SPECTRA_GED_AUDIT_RETENTION_CRON:0 50 3 * * *}
     retention:
       archive-after-days: ${SPECTRA_GED_ARCHIVE_AFTER_DAYS:0}
       purge-after-days: ${SPECTRA_GED_PURGE_AFTER_DAYS:0}
+
+  # Module Désherber (Lot 2 — §4.13) : désactivé par défaut, lecture seule.
+  cleaning:
+    enabled: ${SPECTRA_CLEANING_ENABLED:false}
+    max-folders: ${SPECTRA_CLEANING_MAX_FOLDERS:20}
+    max-files: ${SPECTRA_CLEANING_MAX_FILES:200000}
+    max-extraction-size-mb: ${SPECTRA_CLEANING_MAX_EXTRACTION_SIZE_MB:50}
+    extraction-timeout-seconds: ${SPECTRA_CLEANING_EXTRACTION_TIMEOUT_SECONDS:60}
+    concurrency: ${SPECTRA_CLEANING_CONCURRENCY:2}
+    similarity-threshold: ${SPECTRA_CLEANING_SIMILARITY_THRESHOLD:0.85}
+    min-words: ${SPECTRA_CLEANING_MIN_WORDS:50}
+    version-similarity-threshold: ${SPECTRA_CLEANING_VERSION_SIMILARITY_THRESHOLD:0.50}
+    max-family-size: ${SPECTRA_CLEANING_MAX_FAMILY_SIZE:30}
+    scan-retention-days: ${SPECTRA_CLEANING_SCAN_RETENTION_DAYS:30}
+    temporary-patterns:
+      - "~$*"
+      - "*.tmp"
+      - ".DS_Store"
+      - "Thumbs.db"
 
   # R8 — Classification automatique des documents par le LLM.
   # Le modèle lit des extraits représentatifs de chaque document et lui attribue les

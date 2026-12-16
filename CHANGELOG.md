@@ -8,6 +8,15 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Non publié]
 
+### Modifié / Ajouté — GED (Lot 1 : audit, archivage hors RAG, réactivation)
+
+- **Changement de comportement (`ARCHIVED`) :** un document au statut `ARCHIVED` est désormais exclu de toutes les recherches RAG (dense, BM25, hybride, long contexte, agentique), des nouveaux datasets de fine-tuning et des brouillons de benchmark. Le retour `ARCHIVED → INGESTED` le rend de nouveau visible sans réingestion, y compris après une réindexation ou reconstruction BM25 effectuée pendant l'archivage. Les paires déjà générées et les modèles déjà entraînés ne sont pas modifiés.
+- **Conservation de l'audit après suppression (`P0-1`) :** la suppression d'un document conserve désormais son historique `ged_audit_log`, enregistre un événement `DELETED` (avec acteur, collection et nom de fichier par défaut — désactivable via `spectra.ged.audit-keep-file-name=false`) et reste consultable sur `GET /api/ged/documents/{sha256}/audit`.
+- **Purge planifiée de l'audit après 10 ans :** tâche planifiée par lots (`spectra.ged.audit-retention-years=10`, `0` = illimité, `spectra.ged.audit-retention-cron=0 50 3 * * *`) qui purge uniquement les audits de documents absents de `ingested_files` dont le dernier événement `DELETED` est expiré.
+- **Journal des suppressions :** nouvelle route paginée `GET /api/ged/audit/deletions` (recherche par nom ou empreinte) et onglet dédié dans la page « Documents », avec accès à l'historique complet et mention du caractère indicatif de l'acteur tant qu'il n'y a pas de comptes utilisateurs.
+- **Réimport d'un document archivé :** l'ingestion distingue désormais « Déjà présent » de « Déjà présent, mais archivé » et propose le bouton « Réactiver » (`ARCHIVED → INGESTED`).
+- **Messages d'archivage et de suppression :** confirmation explicite avant archivage (unitaire ou en lot), libellé « Archivé, hors RAG », retrait de la couleur d'erreur sur la date d'archivage, et mention de la conservation d'audit sur 10 ans lors d'une suppression.
+
 ### Ajouté — benchmark Onyx
 
 - Lanceur EnterpriseRAG-Bench avec lots de réglage (120) et de validation (380), manifestes de reprise, jugement officiel et comparaisons appariées.

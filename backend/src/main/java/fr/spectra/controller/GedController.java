@@ -276,11 +276,41 @@ public class GedController {
 
     // ── Audit trail (R6) ──────────────────────────────────────────────────────
 
+    @GetMapping("/audit/deletions")
+    @Operation(summary = "Journal paginé des suppressions GED (recherche par nom ou empreinte)")
+    public Map<String, Object> listDeletions(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<GedService.DeletionLogEntry> result = gedService.findDeletions(q, page, size);
+        List<Map<String, Object>> content = result.getContent().stream().map(e -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", e.id());
+            m.put("sha256", e.sha256());
+            m.put("fileName", e.fileName());
+            m.put("actor", e.actor());
+            m.put("collection", e.collection());
+            m.put("timestamp", e.timestamp() != null ? e.timestamp().toString() : null);
+            m.put("details", e.details());
+            return m;
+        }).toList();
+        return Map.of(
+                "content", content,
+                "page", result.getNumber(),
+                "size", result.getSize(),
+                "totalElements", result.getTotalElements(),
+                "totalPages", result.getTotalPages()
+        );
+    }
+
     @GetMapping("/documents/{sha256}/audit")
-    @Operation(summary = "Retourne l'audit trail complet d'un document")
+    @Operation(summary = "Retourne l'audit trail complet d'un document (y compris après suppression)")
     public ResponseEntity<List<Map<String, Object>>> getAudit(@PathVariable String sha256) {
-        if (gedService.findById(sha256).isEmpty()) return ResponseEntity.notFound().build();
-        List<Map<String, Object>> trail = gedService.getAuditTrail(sha256).stream()
+        List<AuditLogEntity> auditEntries = gedService.getAuditTrail(sha256);
+        if (gedService.findById(sha256).isEmpty() && auditEntries.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        List<Map<String, Object>> trail = auditEntries.stream()
                 .map(a -> Map.<String, Object>of(
                         "action",    a.getAction().name(),
                         "actor",     a.getActor(),

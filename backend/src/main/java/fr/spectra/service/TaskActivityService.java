@@ -50,6 +50,12 @@ public class TaskActivityService {
     private final QualityBenchmarkService qualityBenchmarkService;
     private final RagAblationService ragAblationService;
     private final LlmFitService llmFitService;
+    private fr.spectra.cleaning.CleaningScanService cleaningScanService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCleaningScanService(fr.spectra.cleaning.CleaningScanService cleaningScanService) {
+        this.cleaningScanService = cleaningScanService;
+    }
 
     private final Flux<Map<String, Object>> shared;
 
@@ -120,6 +126,13 @@ public class TaskActivityService {
                 "processedUnits", j.processedUnits(), "totalUnits", j.totalUnits(),
                 "currentStep", j.currentStep(),
                 "error", j.error(), "createdAt", j.createdAt(), "completedAt", j.completedAt())).toList()));
+        if (cleaningScanService != null) {
+            snap.put("cleanup", safe("cleanup", () -> cleaningScanService.listRecentForSse().stream().map(s -> compact(
+                    "id", s.getId(), "label", s.getLabel(), "status", name(s.getStatus()),
+                    "phase", name(s.getPhase()), "phaseDone", s.getPhaseDone(), "phaseTotal", s.getPhaseTotal(),
+                    "filesSeen", s.getFilesSeen(), "error", s.getError(),
+                    "createdAt", s.getCreatedAt(), "completedAt", s.getCompletedAt())).toList()));
+        }
         return snap;
     }
 

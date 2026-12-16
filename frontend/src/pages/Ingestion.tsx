@@ -8,7 +8,8 @@ import Tooltip from '../components/Tooltip';
 import Skeleton from '../components/Skeleton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { PageHeader, Button, StatusBadge } from '../components/ui';
-import { ingestApi, datasetApi } from '../services/api';
+import { ingestApi, datasetApi, gedApi } from '../services/api';
+import type { ArchivedDuplicate } from '../types/api';
 import { etaMs, formatEta } from '../hooks/useGlobalTasks';
 import { apiErrorMessage, apiErrorStatus } from '../lib/apiError';
 
@@ -27,6 +28,10 @@ interface IngestEntry {
   error?: string;
   /** Échecs par fichier ("nom: cause") remontés par la tâche — succès partiel possible. */
   fileErrors?: string[];
+  /** L1-5 — fichiers déjà présents (actifs) ignorés. */
+  skippedAlreadyPresent?: string[];
+  /** L1-5 — fichiers déjà présents mais archivés (réactivables). */
+  skippedArchived?: ArchivedDuplicate[];
   /** Source conservée pour relancer une ingestion échouée/partielle (fichier uploadé ou URL).
    *  Disponible uniquement le temps où la page reste montée (l'objet File n'est pas persisté). */
   retryFile?: File;
@@ -51,6 +56,8 @@ interface IngestionTask {
   chunksExpected?: number;
   error: string | null;
   fileErrors?: string[];
+  skippedAlreadyPresent?: string[];
+  skippedArchived?: ArchivedDuplicate[];
 }
 
 interface IngestedFile {
@@ -153,6 +160,27 @@ const Ingestion: FC = () => {
 
   const queryClient = useQueryClient();
   const [ingestEntries, setIngestEntries] = useState<IngestEntry[]>([]);
+  const [reactivatingShas, setReactivatingShas] = useState<Set<string>>(new Set());
+  const [reactivatedShas, setReactivatedShas] = useState<Set<string>>(new Set());
+
+  const reactivateArchived = useCallback(async (item: ArchivedDuplicate) => {
+    setReactivatingShas(prev => new Set(prev).add(item.sha256));
+    try {
+      await gedApi.updateLifecycle(item.sha256, 'INGESTED', 'ui');
+      setReactivatedShas(prev => new Set(prev).add(item.sha256));
+      toast.success(i18n.t('ingestion.reactivateSuccess', { name: item.fileName }));
+      queryClient.invalidateQueries({ queryKey: ['ged-documents'] });
+      queryClient.invalidateQueries({ queryKey: ['ged-stats'] });
+    } catch (err) {
+      toast.error(apiErrorMessage(err) || i18n.t('ingestion.reactivateError'));
+    } finally {
+      setReactivatingShas(prev => {
+        const next = new Set(prev);
+        next.delete(item.sha256);
+        return next;
+      });
+    }
+  }, [i18n, queryClient]);
   const [genTask, setGenTask] = useState<GenerationTask | null>(null);
   const [history, setHistory] = useState<IngestedFile[]>([]);
   const [historyTotal, setHistoryTotal] = useState(0);
@@ -231,6 +259,8 @@ const Ingestion: FC = () => {
             chunksExpected: t.chunksExpected ?? 0,
             error: t.error ?? undefined,
             fileErrors: t.fileErrors ?? undefined,
+            skippedAlreadyPresent: t.skippedAlreadyPresent ?? undefined,
+            skippedArchived: t.skippedArchived ?? undefined,
           };
           if (entryId === taskId) {
             return prev.map(e => e.taskId === taskId ? { ...e, ...patch } : e);
@@ -389,6 +419,8 @@ const Ingestion: FC = () => {
                 status: t.status,
                 chunksCreated: t.chunksCreated,
                 chunksExpected: t.chunksExpected ?? 0,
+                skippedAlreadyPresent: t.skippedAlreadyPresent ?? undefined,
+                skippedArchived: t.skippedArchived ?? undefined,
               });
             });
             pollIngest(t.taskId, t.taskId); // entryId matches taskId for restored group
@@ -788,6 +820,38 @@ const Ingestion: FC = () => {
                     {entryErrors.map((fe, i) => (
                       <p key={i} className="text-[10px] text-error truncate" title={fe}>{fe}</p>
                     ))}
+                    {(entry.skippedAlreadyPresent ?? [])
+                      .filter(name => siblings <= 1 || name === entry.fileName)
+                      .map((name, i) => (
+                        <p key={`present-${i}`} className="text-[11px] text-on-surface-variant">
+                          {t('ingestion.alreadyPresent', { name })}
+                        </p>
+                      ))}
+                    {(entry.skippedArchived ?? [])
+                      .filter(item => siblings <= 1 || item.fileName === entry.fileName)
+                      .map((item) => {
+                        const isReactivating = reactivatingShas.has(item.sha256);
+                        const isReactivated = reactivatedShas.has(item.sha256);
+                        return (
+                          <div key={`arch-${item.sha256}`} className="flex items-center justify-between gap-2 text-[11px] bg-surface-container-lowest border-l-2 border-secondary px-2.5 py-1.5">
+                            <span className="text-on-surface">
+                              {isReactivated
+                                ? t('ingestion.reactivated')
+                                : t('ingestion.alreadyPresentArchived', { name: item.fileName })}
+                            </span>
+                            {!isReactivated && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={isReactivating}
+                                onClick={() => void reactivateArchived(item)}
+                              >
+                                {isReactivating ? t('ingestion.reactivating') : t('ingestion.reactivate')}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                   );
                 })}

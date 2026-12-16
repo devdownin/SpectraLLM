@@ -5,6 +5,11 @@ export interface ServiceStatus {
   version: string | null;
 }
 
+export interface ArchivedDuplicate {
+  fileName: string;
+  sha256: string;
+}
+
 export interface IngestionTask {
   taskId: string;
   status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
@@ -14,6 +19,10 @@ export interface IngestionTask {
   error?: string;
   /** Échecs par fichier ("nom: cause") — une tâche COMPLETED peut être un succès partiel. */
   fileErrors?: string[];
+  /** L1-5 — fichiers déjà présents (actifs) ignorés lors de l'import. */
+  skippedAlreadyPresent?: string[];
+  /** L1-5 — fichiers déjà présents mais ARCHIVED, réactivables sans réingestion. */
+  skippedArchived?: ArchivedDuplicate[];
 }
 
 export interface DatasetStats {
@@ -81,6 +90,24 @@ export interface AuditEntry {
   actor: string;
   timestamp: string;
   details: string;
+}
+
+export interface DeletionAuditEntry {
+  id: number;
+  sha256: string;
+  fileName: string | null;
+  actor: string;
+  collection: string | null;
+  timestamp: string;
+  details: string;
+}
+
+export interface DeletionAuditPage {
+  content: DeletionAuditEntry[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
 }
 
 export interface DocumentModelLink {

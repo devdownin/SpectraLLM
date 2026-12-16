@@ -39,6 +39,7 @@ const STATUS_ICON: Record<GlobalTaskStatus, string> = {
   failed: 'error',
   cancelled: 'cancel',
   partial: 'warning',
+  interrupted: 'pause_circle',
 };
 
 const STATUS_COLOR: Record<GlobalTaskStatus, string> = {
@@ -48,6 +49,7 @@ const STATUS_COLOR: Record<GlobalTaskStatus, string> = {
   failed: 'text-error',
   cancelled: 'text-outline',
   partial: 'text-secondary',
+  interrupted: 'text-secondary',
 };
 
 /**

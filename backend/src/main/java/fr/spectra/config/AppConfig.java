@@ -14,7 +14,7 @@ import reactor.netty.http.client.HttpClient;
 import java.time.Duration;
 
 @Configuration
-@EnableConfigurationProperties(SpectraProperties.class)
+@EnableConfigurationProperties({SpectraProperties.class, fr.spectra.cleaning.CleaningProperties.class})
 @EnableScheduling
 public class AppConfig {
 
