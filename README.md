@@ -72,6 +72,7 @@ Four stages, one continuous flow — all driven from a guided web interface (FR/
 - **🔍 Ask** — Hybrid search (keyword + vector) with reranking and **cited sources**. Six retrieval strategies, picked adaptively per question — up to an agentic ReAct loop for multi-hop reasoning. **See exactly how each answer was built**: live pipeline steps, a server-measured timeline, per-module toggles, and one-click A/B comparison of any module.
 - **🎓 Fine-tune** — Spectra builds a training dataset from your own corpus, then bakes the knowledge into the model's weights (QLoRA/DPO, CPU or GPU). Approved answers feed a continuous-learning loop.
 - **📦 Deploy** — Out comes a single GGUF file, runnable anywhere (llama.cpp, Ollama, LM Studio…). Built-in evaluation, A/B comparison and ablation benchmarks prove the gain at every step.
+- **🧹 Cleanup (« Désherber »)** — Optional, 100% read-only analysis (`/cleanup`) of local server folders and **SharePoint Online** libraries to surface exact copies, text near-copies (MinHash LSH), and old versions, with safe review workflows, atomic undo, and streaming `archive.xlsx` export. See the [Cleanup guide](docs/user/cleaning.en.md) ([FR](docs/user/cleaning.fr.md)).
 
 | | |
 |:---:|:---:|
@@ -94,6 +95,7 @@ Browse everything from the **[documentation index](docs/README.md)**, or jump st
 | **[Architecture & Services](docs/architecture.en.md)** | Every service in depth: RAG internals, ingestion, evaluation, tech stack |
 | **[Configuration](docs/configuration.en.md)** | All environment variables, health endpoints, Prometheus metrics |
 | **[User Manual](docs/user/user-manual.en.md)** ([FR](docs/user/user-manual.fr.md)) | Complete walkthrough of the web interface |
+| **[Cleanup module (« Désherber »)](docs/user/cleaning.en.md)** ([FR](docs/user/cleaning.fr.md)) | Read-only duplicate, near-copy, old-version & SharePoint Online analysis |
 | **[Technical Reference](docs/tech/technical-doc.fr.md)** | Implementation-level detail |
 | **[How Spectra works](docs/user/documentation-pedagogique.en.md)** ([FR](docs/user/documentation-pedagogique.fr.md)) | The ideas in plain language: embeddings, BM25 + RRF, the RAG strategies, DPO/QLoRA |
 | **[llama.cpp Guide](docs/tech/llama-cpp.fr.md)** | Inference engine details and tuning |

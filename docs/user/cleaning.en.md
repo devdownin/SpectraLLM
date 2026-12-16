@@ -1,0 +1,95 @@
+# Cleanup Module (« Désherber »)
+
+The **Cleanup** page (`/cleanup`) analyzes local server folders and **SharePoint Online** document libraries to surface **exact copies**, **text near-copies**, and **old versions**, then produces an actionable review and export (`CSV`, `XLSX`, `archive.xlsx`).
+
+> 🌍 Version française : **[cleaning.fr.md](cleaning.fr.md)**.
+
+---
+
+## Principles & Guarantees (V1)
+
+- **100% read-only**: the module never deletes, moves, or modifies any source file or GED record. Every decision remains a proposal until exported and applied manually by an operator or document owner.
+- **Disabled by default**: opt in explicitly via `SPECTRA_CLEANING_ENABLED=true`.
+- **Strict privacy**:
+  - No raw document text is persisted in the database, logs, or exports (only SHA-256, QuickXorHash, Office content hashes, and MinHash signatures are stored).
+  - No file paths or document contents are logged at `INFO` level in `fr.spectra.cleaning`.
+  - Microsoft Entra ID credentials are never stored in clear text: configuration holds **environment variable names only** (`secret-env` / `certificate-env`).
+
+---
+
+## Enabling & Configuration
+
+### 1. Local server folders
+
+1. Enable the module (`SPECTRA_CLEANING_ENABLED=true`).
+2. Allow local root directories via `SPECTRA_SOURCES_LOCAL_ROOTS` (shared with [synchronized data sources](data-sources.fr.md)). Symbolic links are never traversed.
+3. Declare named roots in `application.yml` (or an override file) with a workstation `display-path` so exported spreadsheets contain directly openable locations:
+
+```yaml
+spectra:
+  cleaning:
+    enabled: true
+    roots:
+      - path: /app/sources/shared
+        label: Shared Drive
+        display-path: \\fileserver\shared
+```
+
+If `display-path` is missing, Spectra logs a startup warning and displays a banner before export.
+
+### 2. SharePoint Online (Microsoft Graph, read-only)
+
+SharePoint Online access uses **OAuth2 client-credentials** against an Entra ID app scoped to selected sites (`Sites.Selected` read-only — see the [M365 setup & verification guide (FR)](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)):
+
+```yaml
+spectra:
+  cleaning:
+    sharepoint:
+      enabled: true
+      concurrency: 2
+      connections:
+        - id: m365-prod
+          label: Corporate SharePoint
+          tenant-id: "00000000-0000-0000-0000-000000000000"
+          client-id: "11111111-1111-1111-1111-111111111111"
+          secret-env: SPECTRA_SP_PROD_SECRET
+          sites:
+            - url: https://contoso.sharepoint.com/sites/Corporate
+              label: Corporate
+```
+
+---
+
+## User Workflow (`/cleanup`)
+
+The UI guides users through 4 steps:
+
+1. **Select folders**: pick one or more allowed local folders and/or SharePoint Online libraries (up to 20 folders and 200,000 files by default). Use **Test connection** to verify Entra ID / Microsoft Graph access before scanning.
+2. **Scan**: track real-time progress via SSE in the **Task Center**. Temporary files (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), SharePoint shortcuts (`remoteItem`), and OneNote notebooks are skipped and counted.
+3. **Review**:
+   - **Exact copies**: matched via binary hash (`SHA-256` locally, `QuickXorHash` on SharePoint, cross-source local ↔ SharePoint matching) plus `SAME_OFFICE_CONTENT` for DOCX/XLSX/PPTX files whose XML payload matches after excluding metadata.
+   - **Text near-copies**: bounded-size, timeout-guarded text extraction, normalization, **MinHash LSH** indexing (`similarity-threshold=0.85`), separating `SAME_TEXT` (same text in another format) from `DIFFERENT_VALUES` (templates/invoices with differing amounts or dates, protected).
+   - **Old versions**: version-family grouping (version naming, dates, `supersedes` mentions, text similarity) and ordered classification (`VERSION_LATEST` / `VERSION_OLDER`).
+   - **Corrections & undo**: set **preferred reference folders**, decide per group (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), run **bulk actions** (asynchronous via SSE above 1,000 groups), and revert any batch atomically (`Undo` by `batchId`).
+4. **Export**:
+   - **CSV** (with spreadsheet formula-injection neutralization) and **XLSX** group exports.
+   - **`archive.xlsx`** (streaming `SXSSFWorkbook`): reclaimable volume summary by source, detailed review sheets, clickable **Open** links for SharePoint items, and a **Retention label** column.
+
+---
+
+## Built-in Safeguards
+
+- **Last file protection**: it is impossible to mark every file in a group as `REMOVE_CANDIDATE`.
+- **Synced OneDrive / SharePoint folders**: when a local folder is detected as synced with a scanned SharePoint site, `REMOVE_CANDIDATE` is blocked to prevent cascading cloud deletions.
+- **M365 retention labels**: SharePoint files carrying an active retention label cannot be marked `REMOVE_CANDIDATE`.
+- **Mid-scan access revocation**: a Microsoft Graph `403` during a scan marks the affected folder in error and completes the scan as `PARTIAL` without losing already collected data.
+
+---
+
+## Operational Guides & Checklists
+
+- [M365 / SharePoint Online setup & verification guide (FR)](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)
+- [Text near-copy threshold calibration (FR)](../process/cleaning-lot5-calibration.fr.md)
+- [User test checklist — exact copies (FR)](../process/cleaning-user-test-checklist.fr.md)
+- [User test checklist — versions & archive (FR)](../process/cleaning-lot6-user-checklist.fr.md)
+- [Environment variable reference](../configuration.en.md#cleanup-module-désherber)

@@ -202,9 +202,54 @@ Disabled by default — no Kafka bean is created unless `SPECTRA_KAFKA_ENABLED=t
 |---|---|---|
 | `SPECTRA_GED_ARCHIVE_DIR` | `./data/archive` | Archive manifest directory |
 | `SPECTRA_GED_AUTO_QUALIFY_THRESHOLD` | `0.0` | Auto-qualify threshold (0 = disabled) |
-| `SPECTRA_GED_ARCHIVE_AFTER_DAYS` | `0` | Auto-archive INGESTED docs after N days (0 = disabled) |
+| `SPECTRA_GED_ARCHIVE_AFTER_DAYS` | `0` | Auto-archive INGESTED docs after N days (0 = disabled). Archived documents are excluded from RAG, new fine-tuning datasets and benchmark drafts |
 | `SPECTRA_GED_PURGE_AFTER_DAYS` | `0` | Auto-purge ARCHIVED docs N days after their **archival date** (0 = disabled) |
 | `SPECTRA_GED_AUTO_RETRAIN_THRESHOLD` | `5` | Approved AI comments per auto fine-tuning trigger (0 = disabled) |
+| `SPECTRA_GED_AUDIT_KEEP_FILE_NAME` | `true` | Keep original filename in `ged_audit_log` `DELETED` events (set `false` if filenames may contain personal data) |
+| `SPECTRA_GED_AUDIT_RETENTION_YEARS` | `10` | Retention period (years) for deleted-document audit entries before scheduled batch purge (`0` = keep forever) |
+| `SPECTRA_GED_AUDIT_RETENTION_CRON` | `0 50 3 * * *` | Cron expression for the deleted-document audit retention purge |
+
+### Cleanup module (« Désherber »)
+
+Disabled by default and strictly **read-only** on source files and GED records. See the [Cleanup guide](user/cleaning.en.md) ([FR](user/cleaning.fr.md)).
+
+| Environment variable | Default | Description |
+|---|---|---|
+| `SPECTRA_CLEANING_ENABLED` | `false` | Enable the `/cleanup` read-only analysis module |
+| `SPECTRA_CLEANING_MAX_FOLDERS` | `20` | Maximum folders per scan |
+| `SPECTRA_CLEANING_MAX_FILES` | `200000` | Maximum files per scan |
+| `SPECTRA_CLEANING_MAX_EXTRACTION_SIZE_MB` | `50` | Maximum file size (MB) for text extraction |
+| `SPECTRA_CLEANING_EXTRACTION_TIMEOUT_SECONDS` | `60` | Per-file text extraction timeout (seconds) |
+| `SPECTRA_CLEANING_CONCURRENCY` | `2` | Worker concurrency for hashing and text extraction |
+| `SPECTRA_CLEANING_SIMILARITY_THRESHOLD` | `0.85` | MinHash LSH Jaccard threshold for text near-copies |
+| `SPECTRA_CLEANING_MIN_WORDS` | `50` | Minimum word count to participate in text near-copy detection |
+| `SPECTRA_CLEANING_VERSION_SIMILARITY_THRESHOLD` | `0.50` | Minimum text similarity used when grouping version families |
+| `SPECTRA_CLEANING_MAX_FAMILY_SIZE` | `30` | Maximum files grouped in a single version family |
+| `SPECTRA_CLEANING_SCAN_RETENTION_DAYS` | `30` | Days before old scan results are purged (`0` = keep forever) |
+
+Named local roots (`spectra.cleaning.roots[]`) and SharePoint Online connections (`spectra.cleaning.sharepoint.*`) are configured in `application.yml` (or a YAML override). `secret-env` and `certificate-env` always hold **environment variable names**, never raw secrets:
+
+```yaml
+spectra:
+  cleaning:
+    enabled: true
+    roots:
+      - path: /app/sources/shared
+        label: Shared Drive
+        display-path: \\fileserver\shared
+    sharepoint:
+      enabled: true
+      concurrency: 2
+      connections:
+        - id: m365-prod
+          label: Corporate SharePoint
+          tenant-id: "00000000-0000-0000-0000-000000000000"
+          client-id: "11111111-1111-1111-1111-111111111111"
+          secret-env: SPECTRA_SP_PROD_SECRET
+          sites:
+            - url: https://contoso.sharepoint.com/sites/Corporate
+              label: Corporate
+```
 
 ### Evaluation & fine-tuning
 
