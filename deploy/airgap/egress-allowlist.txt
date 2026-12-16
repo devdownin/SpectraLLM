@@ -10,6 +10,8 @@
 # pour linux x86_64 et aarch64.
 
 runtime | huggingface.co | Model Hub : recherche de dépôt GGUF (LlmFitService) ; `llmfit download` lit HF_ENDPOINT. SPECTRA_OFFLINE=true refuse l'installation ; HF_ENDPOINT désigne un miroir interne.
+runtime | graph.microsoft.com | Microsoft Graph : source SharePoint du nettoyage (SharePointCleaningSource), désactivée par défaut (spectra.cleaning.sharepoint.enabled=false) ; spectra.cleaning.sharepoint.graph-base-url désigne une passerelle interne.
+runtime | login.microsoftonline.com | Entra ID : jeton OAuth de la même source SharePoint, désactivée par défaut ; spectra.cleaning.sharepoint.token-endpoint-template le redirige.
 
 build | adoptium.net | scripts/setup-java.sh : JDK de l'hôte, hors conteneur.
 build | sdkman.io | scripts/setup-java.sh : installation de SDKMAN, hors conteneur.
