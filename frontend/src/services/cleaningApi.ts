@@ -5,13 +5,16 @@ import type {
   CleaningCapabilities,
   CleaningCorrectionResult,
   CleaningCursorPage,
+  CleaningDecisionItem,
   CleaningExactGroup,
   CleaningExportJob,
   CleaningFileItem,
   CleaningFolderListResult,
   CleaningFolderOverlap,
+  CleaningLlmAssistResult,
   CleaningRelationGroup,
   CleaningScan,
+  CleaningTextCompare,
   CleaningVersionFamily,
 } from '../types/cleaning';
 
@@ -117,4 +120,29 @@ export const cleaningApi = {
       `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
     ),
   archiveXlsxUrl: (scanId: string) => `/api/ged/cleaning/scans/${scanId}/archive.xlsx`,
+
+  // P2 (§6): Human decisions, on-demand text diff & optional LLM assist
+  listDecisions: (params?: { decision?: string; q?: string; page?: number; size?: number }) =>
+    api.get<{ content: CleaningDecisionItem[]; totalElements: number; actorNotice: string }>(
+      '/ged/cleaning/decisions',
+      { params },
+    ),
+  recordDecision: (
+    scanId: string,
+    payload: {
+      fileId: number;
+      decision: 'KEEP' | 'REMOVE_PLANNED' | 'IGNORE_GROUP' | 'VERSION_OF' | 'NOT_A_VERSION';
+      targetFileId?: number;
+      familyLabel?: string;
+      reason?: string;
+    },
+    actor = 'api',
+  ) => api.post<CleaningDecisionItem>(`/ged/cleaning/scans/${scanId}/decisions`, payload, { params: { actor } }),
+  deleteDecision: (decisionId: number) => api.delete(`/ged/cleaning/decisions/${decisionId}`),
+  compareFiles: (scanId: string, leftFileId: number, rightFileId: number) =>
+    api.get<CleaningTextCompare>(`/ged/cleaning/scans/${scanId}/compare`, {
+      params: { leftFileId, rightFileId },
+    }),
+  requestLlmAssist: (scanId: string, payload: { leftFileId: number; rightFileId: number; familyId?: number }) =>
+    api.post<CleaningLlmAssistResult>(`/ged/cleaning/scans/${scanId}/llm-assist/pair`, payload),
 };

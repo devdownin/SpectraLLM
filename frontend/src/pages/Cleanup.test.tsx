@@ -16,6 +16,8 @@ const mockListArchive = vi.fn();
 const mockPatchGroup = vi.fn();
 const mockExecuteBulk = vi.fn();
 const mockUndo = vi.fn();
+const mockCompareFiles = vi.fn();
+const mockRequestLlmAssist = vi.fn();
 
 vi.mock('../services/cleaningApi', () => ({
   cleaningApi: {
@@ -34,6 +36,8 @@ vi.mock('../services/cleaningApi', () => ({
     patchGroup: (...args: unknown[]) => mockPatchGroup(...args),
     executeBulk: (...args: unknown[]) => mockExecuteBulk(...args),
     undo: (...args: unknown[]) => mockUndo(...args),
+    compareFiles: (...args: unknown[]) => mockCompareFiles(...args),
+    requestLlmAssist: (...args: unknown[]) => mockRequestLlmAssist(...args),
   },
 }));
 
@@ -444,5 +448,102 @@ describe('Cleanup page (Lot 2)', () => {
     expect(await screen.findByText(/Conservation 10 ans/i)).toBeInTheDocument();
     const openSp = await screen.findByRole('link', { name: /Ouvrir dans SharePoint|Open in SharePoint/i });
     expect(openSp).toHaveAttribute('href', 'https://contoso.sharepoint.com/sites/qualite/Contrat_Retenu.bin');
+  });
+
+  it('renders P2 carry-over badges, on-demand text diff modal, LLM advisory suggestion, and Validated plan export option', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null, p2Enabled: true,
+        llmAssist: { enabled: true, available: true, model: 'qwen2.5-7b', promptVersion: 'cleaning-p2-v1' },
+        roots: [{ id: 'r1', label: 'Partage', displayPath: '\\\\srv\\a', hasDisplayPath: true, available: true }],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000, similarityThreshold: 0.85 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-p2', label: 'Analyse P2', status: 'COMPLETED', phase: null,
+        filesSeen: 2, filesFailed: 0, bytesSeen: 4000, phaseDone: 2, phaseTotal: 2,
+        algorithmVersion: '2.0.0', error: null, createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'Notes', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 2, bytesSeen: 4000 }],
+        summary: {
+          totalFiles: 2, totalBytes: 4000, hashedFiles: 2, exactGroups: 0, exactCopiesRemovable: 0,
+          reclaimableBytes: 0, acrossFolderGroups: 0, hardLinkFiles: 0,
+          textComparedFiles: 2, sameTextGroups: 0, nearCopyGroups: 1, differentValuesAlerts: 1, reviewCount: 1,
+          decisionsCarriedOver: 3, decisionsNeedingReview: 1, validatedFiles: 3,
+          issueCounts: {}, folders: [], folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 120, algorithmVersion: '2.0.0',
+        },
+      },
+    });
+    const leftFile = {
+      id: 201, folderId: 1, folderLabel: 'Notes', sourceType: 'LOCAL',
+      relativePath: 'note_alpha.txt', displayPath: '\\\\srv\\a\\note_alpha.txt',
+      sizeBytes: 2000, modifiedAt: '2026-01-10T10:00:00Z', extension: 'txt',
+      sha256: 'sha-p2-a', issue: null, suggestion: 'REVIEW', reason: 'NEAR_COPY',
+      referenceFileId: null, choiceSource: 'RULE', gedKnown: false, gedLifecycle: null,
+      groupSize: 0, reclaimableBytes: 0,
+    };
+    const rightFile = {
+      id: 202, folderId: 1, folderLabel: 'Notes', sourceType: 'LOCAL',
+      relativePath: 'note_beta.txt', displayPath: '\\\\srv\\a\\note_beta.txt',
+      sizeBytes: 2010, modifiedAt: '2026-02-10T10:00:00Z', extension: 'txt',
+      sha256: 'sha-p2-b', issue: null, suggestion: 'REVIEW', reason: 'NEAR_COPY',
+      referenceFileId: null, choiceSource: 'RULE', gedKnown: false, gedLifecycle: null,
+      groupSize: 0, reclaimableBytes: 0,
+    };
+    mockListRelationGroups.mockResolvedValue({
+      data: {
+        items: [{
+          referenceFileId: 201,
+          relationType: 'NEAR_COPY',
+          hasDifferentValues: true,
+          maxScore: 0.89,
+          referenceFile: leftFile,
+          members: [{ relationType: 'NEAR_COPY', score: 0.89, differentValues: true, file: rightFile }],
+        }],
+        nextCursor: null, previousCursor: null, total: 1,
+      },
+    });
+    mockCompareFiles.mockResolvedValue({
+      data: {
+        leftFile, rightFile,
+        leftChangedSinceScan: false, rightChangedSinceScan: false,
+        hunks: [{ type: 'REPLACE', leftStartLine: 3, rightStartLine: 3, leftLines: ['Forfait 4500 EUR'], rightLines: ['Forfait 6200 EUR'] }],
+        addedBlocks: 0, removedBlocks: 0, changedBlocks: 1, equalLines: 8, similarityEstimate: 0.89, truncated: false,
+        ephemeralNotice: 'Texte extrait à la demande pour comparaison et non stocké par SpectraLLM.',
+      },
+    });
+    mockRequestLlmAssist.mockResolvedValue({
+      data: {
+        label: 'Suggestion du modèle', advisoryOnly: true, verdict: 'DOCUMENTS_DISTINCTS',
+        suggestedOrder: 'UNKNOWN', explanation: 'Les deux notes portent sur des forfaits différents.',
+        citations: [{ side: 'LEFT', quote: 'Forfait 4500 EUR' }],
+        rejected: false, rejectionReason: null, fromCache: false, model: 'qwen2.5-7b', promptVersion: 'cleaning-p2-v1',
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-p2&view=review']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // P2 carry-over & needs-review badges in header
+    expect(await screen.findByText(/3 décision\(s\) reprise\(s\)|3 carried-over decision/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 fichier\(s\) modifié\(s\) à revoir|1 modified file/i)).toBeInTheDocument();
+
+    // Open side-by-side comparison panel -> trigger on-demand text diff + LLM assist
+    fireEvent.click(await screen.findByRole('button', { name: /Comparer côte à côte|Compare side by side/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Demander l'aide du modèle|Ask model for help/i }));
+    expect(await screen.findByText(/DOCUMENTS_DISTINCTS/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Les deux notes portent sur des forfaits différents/i)).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Comparer le texte|Compare text/i }));
+    expect(await screen.findByText(/Comparaison de texte \(non stockée\)|Text comparison \(not stored\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Forfait 6200 EUR/i)).toBeInTheDocument();
   });
 });

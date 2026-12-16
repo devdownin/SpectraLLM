@@ -54,6 +54,7 @@ public class CleaningScanService {
     private final CleaningFileRepository fileRepo;
     private final CleaningTextService textService;
     private final CleaningVersionService versionService;
+    private final CleaningDecisionService decisionService;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
@@ -84,6 +85,7 @@ public class CleaningScanService {
                                CleaningFileRepository fileRepo,
                                CleaningTextService textService,
                                CleaningVersionService versionService,
+                               CleaningDecisionService decisionService,
                                JdbcTemplate jdbcTemplate,
                                PlatformTransactionManager txManager) {
         this.properties = properties;
@@ -94,6 +96,7 @@ public class CleaningScanService {
         this.fileRepo = fileRepo;
         this.textService = textService;
         this.versionService = versionService;
+        this.decisionService = decisionService;
         this.jdbcTemplate = jdbcTemplate;
         this.txTemplate = new TransactionTemplate(txManager);
         this.mapper = new ObjectMapper()
@@ -1167,6 +1170,20 @@ public class CleaningScanService {
                 .limit(20)
                 .toList();
 
+        // P2 (§6): Apply saved human decisions across scans (unchanged real_path + sha256) and flag changed files
+        CleaningDecisionService.CarryOverStats carryStats = decisionService.applySavedDecisions(scanId, folderById);
+        // Recompute exact-group reclaimable & archive totals after decision carry-over
+        long finalExactRemovable = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_files WHERE scan_id = ? AND suggestion = 'REMOVE_CANDIDATE'", Long.class, scanId);
+        long finalTotalReclaimable = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(reclaimable_bytes), 0) FROM cleaning_files WHERE scan_id = ?", Long.class, scanId);
+        long finalArchiveCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_files WHERE scan_id = ? AND suggestion = 'TO_ARCHIVE'", Long.class, scanId);
+        long finalArchiveBytes = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(size_bytes), 0) FROM cleaning_files WHERE scan_id = ? AND suggestion = 'TO_ARCHIVE'", Long.class, scanId);
+        long finalPendingFamilies = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_version_families WHERE scan_id = ? AND user_status = 'PENDING'", Long.class, scanId);
+
         long emptyCount = issueCounts.getOrDefault(CleaningModels.FileIssue.EMPTY.name(), 0L);
         long tempCount = issueCounts.getOrDefault(CleaningModels.FileIssue.TEMPORARY.name(), 0L);
         long reviewCount = textStats.sameTextGroups() + sameOfficeContentGroups + textStats.nearCopyGroups()
@@ -1174,17 +1191,18 @@ public class CleaningScanService {
 
         return new CleaningDtos.ScanSummary(
                 totalFiles, totalBytes, hashingStats.hashedFiles(),
-                exactGroups, exactCopiesRemovable, totalReclaimableBytes,
+                exactGroups, finalExactRemovable, finalTotalReclaimable,
                 reclaimableLocal, reclaimableSharePoint,
                 acrossFolderGroups, hardLinkFiles,
                 textStats.textComparedFiles(), textStats.sameTextGroups(), sameOfficeContentGroups, textStats.nearCopyGroups(),
                 textStats.differentValuesAlerts(), reviewCount,
                 versionStats.totalFamilies(), versionStats.established(), versionStats.probable(),
-                versionStats.unknown(), versionStats.pending(), 0L, 0L, versionStats.oldVersionsInGed(),
+                versionStats.unknown(), finalPendingFamilies, finalArchiveCount, finalArchiveBytes, versionStats.oldVersionsInGed(),
                 spSkippedShortcuts, spSkippedOneNote, hashingStats.sharePointBytesDownloaded(),
                 issueCounts, folderSummaries, overlaps,
                 duplicateMountWarnings, absorbedFolders, incompleteFolders,
-                maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION);
+                maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION,
+                carryStats.decisionsCarriedOver(), carryStats.decisionsNeedingReview(), carryStats.validatedFiles());
     }
 
     private long detectSameOfficeContent(String scanId, Map<Long, CleaningScanFolderEntity> folderById) {

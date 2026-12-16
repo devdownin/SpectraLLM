@@ -7,7 +7,7 @@ public final class CleaningModels {
 
     private CleaningModels() {}
 
-    public static final String ALGORITHM_VERSION = "1.3.0";
+    public static final String ALGORITHM_VERSION = "2.0.0";
 
     public enum ScanStatus {
         PENDING, RUNNING, COMPLETED, PARTIAL, FAILED, CANCELLED, INTERRUPTED
@@ -55,5 +55,25 @@ public final class CleaningModels {
 
     public enum VersionRole {
         CURRENT, OLD, UNORDERED
+    }
+
+    /** Décisions humaines conservées d'un scan à l'autre (P2 — §6). */
+    public enum HumanDecision {
+        KEEP, REMOVE_PLANNED, IGNORE_GROUP, VERSION_OF, NOT_A_VERSION
+    }
+
+    /** Statut d'application d'une décision humaine sur un fichier d'un scan (P2 — §6). */
+    public enum DecisionCarryStatus {
+        CARRIED_OVER, NEEDS_REVIEW, VALIDATED
+    }
+
+    /** Verdict structuré retourné par l'aide facultative du modèle (P2 — §6). */
+    public enum LlmVerdict {
+        VERSION, DOCUMENTS_DISTINCTS, MISE_EN_FORME, INDETERMINE
+    }
+
+    /** Ordre éventuel suggéré par le modèle pour un verdict VERSION (P2 — §6). */
+    public enum LlmSuggestedOrder {
+        LEFT_NEWER, RIGHT_NEWER, UNKNOWN
     }
 }

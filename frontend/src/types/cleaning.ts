@@ -26,6 +26,13 @@ export interface CleaningCapabilities {
       connections?: Array<{ id: string; label: string; sites: Array<{ url: string; label: string }> }>;
     };
   };
+  p2Enabled?: boolean;
+  llmAssist?: {
+    enabled: boolean;
+    available: boolean;
+    model: string;
+    promptVersion: string;
+  };
 }
 
 export interface CleaningFolderEntry {
@@ -111,6 +118,9 @@ export interface CleaningScanSummary {
   maxFilesReached: boolean;
   durationMs: number;
   algorithmVersion: string;
+  decisionsCarriedOver?: number;
+  decisionsNeedingReview?: number;
+  validatedFiles?: number;
 }
 
 export type CleaningScanStatus =
@@ -168,6 +178,8 @@ export interface CleaningFileItem {
   webUrl?: string | null;
   retentionLabel?: string | null;
   nativeVersionCount?: number | null;
+  decisionStatus?: 'CARRIED_OVER' | 'NEEDS_REVIEW' | 'VALIDATED' | null;
+  decisionActor?: string | null;
 }
 
 export interface CleaningExactGroup {
@@ -259,6 +271,7 @@ export interface CleaningVersionFamily {
   memberCount: number;
   contradictionNote: string | null;
   members: CleaningVersionMember[];
+  proposedNewCurrentFileId?: number | null;
 }
 
 export interface CleaningArchiveItem {
@@ -277,4 +290,60 @@ export interface CleaningArchiveResponse {
   pendingFamiliesCount: number;
   items: CleaningArchiveItem[];
   nextCursor: string | null;
+}
+
+export interface CleaningDecisionItem {
+  id: number;
+  sha256: string;
+  realPath: string;
+  decision: 'KEEP' | 'REMOVE_PLANNED' | 'IGNORE_GROUP' | 'VERSION_OF' | 'NOT_A_VERSION';
+  targetSha256: string | null;
+  targetRealPath: string | null;
+  familyLabel: string | null;
+  reason: string | null;
+  actor: string;
+  decidedAt: string;
+  sourceScanId: string | null;
+}
+
+export interface CleaningDiffHunk {
+  type: 'EQUAL' | 'INSERT' | 'DELETE' | 'REPLACE';
+  leftStartLine: number;
+  rightStartLine: number;
+  leftLines: string[];
+  rightLines: string[];
+}
+
+export interface CleaningTextCompare {
+  leftFile: CleaningFileItem;
+  rightFile: CleaningFileItem;
+  leftChangedSinceScan: boolean;
+  rightChangedSinceScan: boolean;
+  hunks: CleaningDiffHunk[];
+  addedBlocks: number;
+  removedBlocks: number;
+  changedBlocks: number;
+  equalLines: number;
+  similarityEstimate: number;
+  truncated: boolean;
+  ephemeralNotice: string;
+}
+
+export interface CleaningLlmCitation {
+  side: 'LEFT' | 'RIGHT';
+  quote: string;
+}
+
+export interface CleaningLlmAssistResult {
+  label: string;
+  advisoryOnly: boolean;
+  verdict: 'VERSION' | 'DOCUMENTS_DISTINCTS' | 'MISE_EN_FORME' | 'INDETERMINE';
+  suggestedOrder: 'LEFT_NEWER' | 'RIGHT_NEWER' | 'UNKNOWN';
+  explanation: string;
+  citations: CleaningLlmCitation[];
+  rejected: boolean;
+  rejectionReason: string | null;
+  fromCache: boolean;
+  model: string;
+  promptVersion: string;
 }

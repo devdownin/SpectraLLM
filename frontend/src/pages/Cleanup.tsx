@@ -17,7 +17,9 @@ import type {
   CleaningExportJob,
   CleaningFileItem,
   CleaningFolderEntry,
+  CleaningLlmAssistResult,
   CleaningScan,
+  CleaningTextCompare,
 } from '../types/cleaning';
 
 function formatBytes(bytes: number, lang: string): string {
@@ -92,11 +94,17 @@ const Cleanup: FC = () => {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmBatchVersions, setConfirmBatchVersions] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
-  const [exportScope, setExportScope] = useState<'removable' | 'all'>('removable');
+  const [exportScope, setExportScope] = useState<'removable' | 'validated' | 'all'>('removable');
   const [exportFormat, setExportFormat] = useState<'xlsx' | 'csv' | 'json'>('xlsx');
   const [exportSeparator, setExportSeparator] = useState<';' | ','>(i18n.language.startsWith('fr') ? ';' : ',');
   const [exportJob, setExportJob] = useState<CleaningExportJob | null>(null);
   const [exportedOnce, setExportedOnce] = useState(false);
+
+  // P2 (§6): On-demand text comparison & optional LLM assist on ambiguous cases
+  const [textCompare, setTextCompare] = useState<CleaningTextCompare | null>(null);
+  const [loadingTextCompare, setLoadingTextCompare] = useState(false);
+  const [llmAssistResult, setLlmAssistResult] = useState<CleaningLlmAssistResult | null>(null);
+  const [loadingLlmAssist, setLoadingLlmAssist] = useState(false);
 
   // Lot 4: Selection, bulk action confirmation, async bulk job
   const [selectedShas, setSelectedShas] = useState<Set<string>>(new Set());
@@ -117,6 +125,33 @@ const Cleanup: FC = () => {
     setSelectAllMatching(false);
     setExcludedShas(new Set());
   }, [qParam, folderIdParam, acrossParam, sortParam, viewParam, scanIdParam]);
+
+  const openTextCompare = async (leftFileId: number, rightFileId: number) => {
+    if (!scanIdParam) return;
+    setLoadingTextCompare(true);
+    try {
+      const { data } = await cleaningApi.compareFiles(scanIdParam, leftFileId, rightFileId);
+      setTextCompare(data);
+    } catch (e) {
+      toast.error(apiErrorMessage(e));
+    } finally {
+      setLoadingTextCompare(false);
+    }
+  };
+
+  const requestLlmAssist = async (leftFileId: number, rightFileId: number, familyId?: number) => {
+    if (!scanIdParam) return;
+    setLoadingLlmAssist(true);
+    setLlmAssistResult(null);
+    try {
+      const { data } = await cleaningApi.requestLlmAssist(scanIdParam, { leftFileId, rightFileId, familyId });
+      setLlmAssistResult(data);
+    } catch (e) {
+      toast.error(apiErrorMessage(e));
+    } finally {
+      setLoadingLlmAssist(false);
+    }
+  };
 
   // Sync search input with URL q param on Back/Forward navigation
   useEffect(() => {
@@ -1261,6 +1296,21 @@ const Cleanup: FC = () => {
                 </button>
               </div>
 
+              {((currentScan.summary?.decisionsCarriedOver ?? 0) > 0 || (currentScan.summary?.decisionsNeedingReview ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {(currentScan.summary?.decisionsCarriedOver ?? 0) > 0 && (
+                    <Badge tone="success">
+                      {t('cleanup.p2CarriedOverCount', { count: currentScan.summary!.decisionsCarriedOver })}
+                    </Badge>
+                  )}
+                  {(currentScan.summary?.decisionsNeedingReview ?? 0) > 0 && (
+                    <Badge tone="warning">
+                      ⚠ {t('cleanup.p2NeedsReviewCount', { count: currentScan.summary!.decisionsNeedingReview })}
+                    </Badge>
+                  )}
+                </div>
+              )}
+
               {/* Filters bar */}
               <div className="flex flex-wrap items-center gap-3">
                 <input
@@ -1700,8 +1750,37 @@ const Cleanup: FC = () => {
                               {fam.orderStatus === 'UNKNOWN' && (
                                 <p className="text-xs text-on-surface-variant">{t('cleanup.versionsUnknownPrompt')}</p>
                               )}
+                              {fam.proposedNewCurrentFileId != null && (
+                                <p className="text-xs text-primary font-medium">
+                                  ★ {t('cleanup.p2ProposedNewCurrent')}
+                                </p>
+                              )}
                             </div>
-                            <span className="text-xs text-on-surface-variant">{fam.memberCount} versions</span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {fam.members.length >= 2 && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={loadingTextCompare}
+                                  onClick={() => void openTextCompare(fam.members[0].file.id, fam.members[1].file.id)}
+                                >
+                                  {loadingTextCompare ? t('cleanup.p2CompareTextLoading') : t('cleanup.p2CompareText')}
+                                </Button>
+                              )}
+                              {capabilities?.llmAssist?.enabled
+                                && (fam.membership === 'POSSIBLE' || fam.orderStatus === 'UNKNOWN')
+                                && fam.members.length >= 2 && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={loadingLlmAssist}
+                                    onClick={() => void requestLlmAssist(fam.members[0].file.id, fam.members[1].file.id, fam.id)}
+                                  >
+                                    {loadingLlmAssist ? t('cleanup.p2LlmAssistLoading') : t('cleanup.p2LlmAssistButton')}
+                                  </Button>
+                                )}
+                              <span className="text-xs text-on-surface-variant">{fam.memberCount} versions</span>
+                            </div>
                           </div>
                           {fam.members.map(m => (
                             <div key={m.id} className="p-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2019,6 +2098,59 @@ const Cleanup: FC = () => {
                   </div>
                 ))}
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loadingTextCompare}
+                  onClick={() => void openTextCompare(comparePair.referenceFile.id, comparePair.memberFile.id)}
+                >
+                  {loadingTextCompare ? t('cleanup.p2CompareTextLoading') : t('cleanup.p2CompareText')}
+                </Button>
+                {capabilities?.llmAssist?.enabled && (comparePair.relationType === 'NEAR_COPY' || comparePair.relationType === 'SAME_TEXT') && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={loadingLlmAssist}
+                    onClick={() => void requestLlmAssist(comparePair.referenceFile.id, comparePair.memberFile.id)}
+                  >
+                    {loadingLlmAssist ? t('cleanup.p2LlmAssistLoading') : t('cleanup.p2LlmAssistButton')}
+                  </Button>
+                )}
+              </div>
+              {llmAssistResult && (
+                <div className="p-3 bg-surface-container-lowest border-l-2 border-primary space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-headline font-bold text-xs">{t('cleanup.p2LlmAssistTitle')}</span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone={llmAssistResult.rejected ? 'warning' : 'secondary'}>{llmAssistResult.verdict}</Badge>
+                      {llmAssistResult.suggestedOrder !== 'UNKNOWN' && (
+                        <Badge tone="neutral">{llmAssistResult.suggestedOrder}</Badge>
+                      )}
+                      {llmAssistResult.fromCache && (
+                        <Badge tone="neutral">{t('cleanup.p2LlmAssistCache')}</Badge>
+                      )}
+                    </div>
+                  </div>
+                  {llmAssistResult.rejected ? (
+                    <p className="text-warning">
+                      ⚠ {t('cleanup.p2LlmAssistRejected', { reason: llmAssistResult.rejectionReason ?? 'INVALID' })}
+                    </p>
+                  ) : (
+                    <>
+                      <p>{llmAssistResult.explanation}</p>
+                      {llmAssistResult.citations.length > 0 && (
+                        <ul className="space-y-1 text-[11px] font-mono text-on-surface-variant">
+                          {llmAssistResult.citations.map((c, idx) => (
+                            <li key={idx}>[{c.side}] « {c.quote} »</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                  <p className="text-[11px] text-on-surface-variant">{t('cleanup.p2LlmAssistAdvisoryNote')}</p>
+                </div>
+              )}
               <details className="pt-2 border-t border-outline-variant/20">
                 <summary className="cursor-pointer font-bold uppercase tracking-widest text-[11px] text-on-surface-variant">
                   {t('cleanup.technicalDetails')}
@@ -2031,8 +2163,87 @@ const Cleanup: FC = () => {
               </details>
             </div>
           }
-          actions={<Button variant="outline" onClick={() => setComparePair(null)}>{t('cleanup.cancel')}</Button>}
+          actions={<Button variant="outline" onClick={() => { setComparePair(null); setLlmAssistResult(null); }}>{t('cleanup.cancel')}</Button>}
         />
+      )}
+
+      {/* P2 (§6): Standalone LLM assist result panel (when triggered from Version Families tab) */}
+      {llmAssistResult && !comparePair && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-headline font-bold text-base">{t('cleanup.p2LlmAssistTitle')}</h2>
+              <Badge tone={llmAssistResult.rejected ? 'warning' : 'secondary'}>{llmAssistResult.verdict}</Badge>
+            </div>
+            {llmAssistResult.rejected ? (
+              <p className="text-warning">⚠ {t('cleanup.p2LlmAssistRejected', { reason: llmAssistResult.rejectionReason ?? 'INVALID' })}</p>
+            ) : (
+              <>
+                <p className="text-sm">{llmAssistResult.explanation}</p>
+                {llmAssistResult.citations.length > 0 && (
+                  <ul className="space-y-1 font-mono text-[11px] text-on-surface-variant bg-surface-container-lowest p-3">
+                    {llmAssistResult.citations.map((c, idx) => (
+                      <li key={idx}>[{c.side}] « {c.quote} »</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+            <p className="text-[11px] text-on-surface-variant">{t('cleanup.p2LlmAssistAdvisoryNote')}</p>
+            <div className="flex justify-end pt-2">
+              <Button variant="outline" onClick={() => setLlmAssistResult(null)}>{t('cleanup.cancel')}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* P2 (§6): On-demand text diff modal (extracted on demand, never stored) */}
+      {textCompare && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="bg-surface-container-high border border-outline-variant/30 max-w-4xl w-full max-h-[85vh] flex flex-col p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="font-headline font-bold text-lg">{t('cleanup.p2CompareTextTitle')}</h2>
+              <Badge tone="neutral">{Math.round(textCompare.similarityEstimate * 100)}%</Badge>
+            </div>
+            <p className="text-xs text-on-surface-variant">
+              {t('cleanup.p2CompareStats', {
+                equal: textCompare.equalLines,
+                changed: textCompare.changedBlocks,
+                added: textCompare.addedBlocks,
+                removed: textCompare.removedBlocks,
+              })}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="p-2 bg-surface-container-lowest border border-outline-variant/20">
+                <p className="font-bold truncate">{textCompare.leftFile.relativePath}</p>
+                {textCompare.leftChangedSinceScan && <p className="text-warning">⚠ {t('cleanup.p2CompareChangedWarning')}</p>}
+              </div>
+              <div className="p-2 bg-surface-container-lowest border border-outline-variant/20">
+                <p className="font-bold truncate">{textCompare.rightFile.relativePath}</p>
+                {textCompare.rightChangedSinceScan && <p className="text-warning">⚠ {t('cleanup.p2CompareChangedWarning')}</p>}
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-surface-container-lowest border border-outline-variant/20 p-3 font-mono text-xs space-y-2">
+              {textCompare.hunks.map((h, idx) => (
+                <div key={idx} className="space-y-0.5">
+                  {h.type === 'EQUAL' && h.leftLines.map((line, li) => (
+                    <div key={li} className="text-on-surface-variant whitespace-pre-wrap">  {line}</div>
+                  ))}
+                  {(h.type === 'DELETE' || h.type === 'REPLACE') && h.leftLines.map((line, li) => (
+                    <div key={`l-${li}`} className="bg-error/15 text-error px-1 whitespace-pre-wrap">- {line}</div>
+                  ))}
+                  {(h.type === 'INSERT' || h.type === 'REPLACE') && h.rightLines.map((line, ri) => (
+                    <div key={`r-${ri}`} className="bg-success/15 text-success px-1 whitespace-pre-wrap">+ {line}</div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-on-surface-variant">{textCompare.ephemeralNotice}</p>
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setTextCompare(null)}>{t('cleanup.cancel')}</Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* File Detail Panel (optional history omitted per §4.12.11) */}
@@ -2124,10 +2335,11 @@ const Cleanup: FC = () => {
                 </label>
                 <select
                   value={exportScope}
-                  onChange={e => setExportScope(e.target.value as 'removable' | 'all')}
+                  onChange={e => setExportScope(e.target.value as 'removable' | 'validated' | 'all')}
                   className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant/30"
                 >
                   <option value="removable">{t('cleanup.exportScopeRemovable')}</option>
+                  <option value="validated">{t('cleanup.p2ExportScopeValidated')}</option>
                   <option value="all">{t('cleanup.exportScopeAll')}</option>
                 </select>
               </div>
@@ -2163,6 +2375,11 @@ const Cleanup: FC = () => {
               <p className="text-xs text-on-surface-variant bg-surface-container-lowest p-3 border-l-2 border-secondary">
                 {t('cleanup.exportDisclaimer')}
               </p>
+              {exportScope === 'validated' && (
+                <p className="text-xs text-on-surface-variant bg-surface-container-lowest p-3 border-l-2 border-primary">
+                  {t('cleanup.p2ActorDisclaimer')}
+                </p>
+              )}
             </div>
 
             {exportJob && (exportJob.status === 'PENDING' || exportJob.status === 'RUNNING') && (

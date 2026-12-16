@@ -45,6 +45,9 @@ public class CleaningVersionFamilyEntity {
     @Column(name = "contradiction_note", length = 1000)
     private String contradictionNote;
 
+    @Column(name = "proposed_new_current_file_id")
+    private Long proposedNewCurrentFileId;
+
     protected CleaningVersionFamilyEntity() {}
 
     public CleaningVersionFamilyEntity(String scanId, String label,
@@ -78,4 +81,7 @@ public class CleaningVersionFamilyEntity {
     public int getMemberCount() { return memberCount; }
     public void setMemberCount(int memberCount) { this.memberCount = memberCount; }
     public String getContradictionNote() { return contradictionNote; }
+    public void setContradictionNote(String contradictionNote) { this.contradictionNote = contradictionNote; }
+    public Long getProposedNewCurrentFileId() { return proposedNewCurrentFileId; }
+    public void setProposedNewCurrentFileId(Long proposedNewCurrentFileId) { this.proposedNewCurrentFileId = proposedNewCurrentFileId; }
 }

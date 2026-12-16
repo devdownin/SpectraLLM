@@ -1744,6 +1744,25 @@
     "syncedSharePointBanner": "“{{a}}” appears to be the synced copy of “{{b}}”: no extra copies are proposed for removal between them.",
     "retentionLabelBadge": "Retention label: {{label}}",
     "motifSameOfficeContent": "Same Office content, saved differently",
-    "sharePointNativeVersions": "SharePoint keeps {{count}} native version(s) of this file"
+    "sharePointNativeVersions": "SharePoint keeps {{count}} native version(s) of this file",
+    "p2CarriedOverCount": "{{count}} carried-over decision(s)",
+    "p2NeedsReviewCount": "{{count}} modified file(s) to review",
+    "p2BadgeCarriedOver": "Carried over",
+    "p2BadgeNeedsReview": "Modified — review",
+    "p2BadgeValidated": "Validated",
+    "p2ProposedNewCurrent": "Newer version proposed at head of family (confirmation required before replacing the current version).",
+    "p2CompareText": "Compare text",
+    "p2CompareTextLoading": "Extracting text on demand…",
+    "p2CompareTextTitle": "Text comparison (not stored)",
+    "p2CompareChangedWarning": "This file changed since the scan.",
+    "p2CompareStats": "{{equal}} equal line(s) · {{changed}} changed block(s) · {{added}} insertion(s) · {{removed}} deletion(s)",
+    "p2LlmAssistButton": "Ask model for help",
+    "p2LlmAssistLoading": "Asking model…",
+    "p2LlmAssistTitle": "Model suggestion",
+    "p2LlmAssistAdvisoryNote": "Advisory hint only — never confirms a family and never marks an order as established.",
+    "p2LlmAssistCache": "From cache",
+    "p2LlmAssistRejected": "Model response rejected by server validation ({{reason}}).",
+    "p2ExportScopeValidated": "Validated plan (human decisions only)",
+    "p2ActorDisclaimer": "Without user authentication, the actor is indicative only. The validated plan assists review; it is not a binding approval."
   }
 }

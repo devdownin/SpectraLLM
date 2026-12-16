@@ -111,8 +111,34 @@ public final class CleaningDtos {
             List<String> incompleteFolders,
             boolean maxFilesReached,
             long durationMs,
-            String algorithmVersion
-    ) {}
+            String algorithmVersion,
+            long decisionsCarriedOver,
+            long decisionsNeedingReview,
+            long validatedFiles
+    ) {
+        public ScanSummary(long totalFiles, long totalBytes, long hashedFiles, long exactGroups,
+                           long exactCopiesRemovable, long reclaimableBytes, long reclaimableBytesLocal,
+                           long reclaimableBytesSharePoint, long acrossFolderGroups, long hardLinkFiles,
+                           long textComparedFiles, long sameTextGroups, long sameOfficeContentGroups,
+                           long nearCopyGroups, long differentValuesAlerts, long reviewCount,
+                           long versionFamiliesTotal, long versionFamiliesEstablished, long versionFamiliesProbable,
+                           long versionFamiliesUnknown, long versionFamiliesPending, long archiveCount,
+                           long archiveBytes, long oldVersionsInGed, long sharePointSkippedShortcuts,
+                           long sharePointSkippedOneNote, long sharePointBytesDownloaded,
+                           Map<String, Long> issueCounts, List<FolderSummary> folders,
+                           List<FolderOverlap> folderOverlaps, List<DuplicateMountWarning> duplicateMountWarnings,
+                           List<String> absorbedFolders, List<String> incompleteFolders, boolean maxFilesReached,
+                           long durationMs, String algorithmVersion) {
+            this(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, 0L, 0L, 0L);
+        }
+    }
 
     public record FileItem(
             long id,
@@ -137,7 +163,9 @@ public final class CleaningDtos {
             String externalId,
             String webUrl,
             String retentionLabel,
-            Integer nativeVersionCount
+            Integer nativeVersionCount,
+            String decisionStatus,
+            String decisionActor
     ) {
         public FileItem(long id, long folderId, String folderLabel, String sourceType, String relativePath,
                         String displayPath, long sizeBytes, Instant modifiedAt, String extension, String sha256,
@@ -145,7 +173,18 @@ public final class CleaningDtos {
                         boolean gedKnown, String gedLifecycle, int groupSize, long reclaimableBytes) {
             this(id, folderId, folderLabel, sourceType, relativePath, displayPath, sizeBytes, modifiedAt,
                     extension, sha256, issue, suggestion, reason, referenceFileId, choiceSource,
-                    gedKnown, gedLifecycle, groupSize, reclaimableBytes, null, null, null, null);
+                    gedKnown, gedLifecycle, groupSize, reclaimableBytes, null, null, null, null, null, null);
+        }
+
+        public FileItem(long id, long folderId, String folderLabel, String sourceType, String relativePath,
+                        String displayPath, long sizeBytes, Instant modifiedAt, String extension, String sha256,
+                        String issue, String suggestion, String reason, Long referenceFileId, String choiceSource,
+                        boolean gedKnown, String gedLifecycle, int groupSize, long reclaimableBytes,
+                        String externalId, String webUrl, String retentionLabel, Integer nativeVersionCount) {
+            this(id, folderId, folderLabel, sourceType, relativePath, displayPath, sizeBytes, modifiedAt,
+                    extension, sha256, issue, suggestion, reason, referenceFileId, choiceSource,
+                    gedKnown, gedLifecycle, groupSize, reclaimableBytes, externalId, webUrl, retentionLabel,
+                    nativeVersionCount, null, null);
         }
     }
 
@@ -255,8 +294,16 @@ public final class CleaningDtos {
             boolean gedAlertPriority,
             int memberCount,
             String contradictionNote,
-            List<VersionMemberDto> members
-    ) {}
+            List<VersionMemberDto> members,
+            Long proposedNewCurrentFileId
+    ) {
+        public VersionFamilyDto(long id, String label, String membership, String orderStatus, String userStatus,
+                                boolean hasGedOld, boolean gedAlertPriority, int memberCount,
+                                String contradictionNote, List<VersionMemberDto> members) {
+            this(id, label, membership, orderStatus, userStatus, hasGedOld, gedAlertPriority, memberCount,
+                    contradictionNote, members, null);
+        }
+    }
 
     public record FamilyPatchRequest(
             String action, // CONFIRM, REJECT, SET_CURRENT, REORDER, REMOVE_MEMBER
@@ -288,5 +335,96 @@ public final class CleaningDtos {
             long pendingFamiliesCount,
             List<ArchiveFileItem> items,
             String nextCursor
+    ) {}
+
+    // ── P2 (§6): Human decisions, on-demand text diff & optional LLM assist ──
+
+    public record DecisionRequest(
+            Long fileId,
+            String decision,       // KEEP, REMOVE_PLANNED, IGNORE_GROUP, VERSION_OF, NOT_A_VERSION
+            Long targetFileId,     // optional for VERSION_OF / NOT_A_VERSION
+            String familyLabel,
+            String reason
+    ) {}
+
+    public record DecisionItem(
+            long id,
+            String sha256,
+            String realPath,
+            String decision,
+            String targetSha256,
+            String targetRealPath,
+            String familyLabel,
+            String reason,
+            String actor,
+            Instant decidedAt,
+            String sourceScanId
+    ) {}
+
+    public record DiffHunk(
+            String type,           // EQUAL, INSERT, DELETE, REPLACE
+            int leftStartLine,
+            int rightStartLine,
+            List<String> leftLines,
+            List<String> rightLines
+    ) {}
+
+    public record TextCompareResponse(
+            FileItem leftFile,
+            FileItem rightFile,
+            boolean leftChangedSinceScan,
+            boolean rightChangedSinceScan,
+            List<DiffHunk> hunks,
+            int addedBlocks,
+            int removedBlocks,
+            int changedBlocks,
+            int equalLines,
+            double similarityEstimate,
+            boolean truncated,
+            String ephemeralNotice
+    ) {}
+
+    public record LlmAssistRequest(
+            Long leftFileId,
+            Long rightFileId,
+            Long familyId
+    ) {}
+
+    public record LlmCitation(
+            String side,           // LEFT or RIGHT
+            String quote
+    ) {}
+
+    public record LlmAssistResponse(
+            String label,          // "Suggestion du modèle"
+            boolean advisoryOnly,
+            String verdict,        // VERSION, DOCUMENTS_DISTINCTS, MISE_EN_FORME, INDETERMINE
+            String suggestedOrder, // LEFT_NEWER, RIGHT_NEWER, UNKNOWN
+            String explanation,
+            List<LlmCitation> citations,
+            boolean rejected,
+            String rejectionReason,
+            boolean fromCache,
+            String model,
+            String promptVersion
+    ) {}
+
+    public record AmbiguousQueueItem(
+            String kind,           // VERSION_FAMILY or RELATION
+            Long familyId,
+            String familyLabel,
+            String relationType,
+            long leftFileId,
+            String leftFileName,
+            long rightFileId,
+            String rightFileName,
+            String orderStatus,
+            String membership,
+            boolean differentValues
+    ) {}
+
+    public record AmbiguousQueueResponse(
+            long totalEligible,
+            List<AmbiguousQueueItem> items
     ) {}
 }
