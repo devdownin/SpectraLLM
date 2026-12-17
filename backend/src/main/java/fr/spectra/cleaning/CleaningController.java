@@ -5,9 +5,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
@@ -366,7 +368,7 @@ public class CleaningController {
 
     @GetMapping("/scans/{id}/export")
     @Operation(summary = "Exporte le plan de nettoyage en flux (xlsx, csv ou json)")
-    public ResponseEntity<?> exportPlan(
+    public ResponseEntity<StreamingResponseBody> exportPlan(
             @PathVariable String id,
             @RequestParam(defaultValue = "xlsx") String format,
             @RequestParam(defaultValue = "removable") String scope,
@@ -390,9 +392,9 @@ public class CleaningController {
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
     }
 
@@ -424,7 +426,7 @@ public class CleaningController {
     }
 
     @GetMapping("/export-jobs/{jobId}/download")
-    public ResponseEntity<?> downloadExportJob(@PathVariable String jobId) {
+    public ResponseEntity<StreamingResponseBody> downloadExportJob(@PathVariable String jobId) {
         Optional<CleaningExportService.ExportJob> jobOpt = exportService.getExportJob(jobId);
         Optional<Path> fileOpt = exportService.getCompletedExportFile(jobId);
         if (jobOpt.isEmpty() || fileOpt.isEmpty()) return ResponseEntity.notFound().build();

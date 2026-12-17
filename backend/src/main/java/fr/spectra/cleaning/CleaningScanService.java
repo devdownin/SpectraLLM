@@ -1233,6 +1233,8 @@ public class CleaningScanService {
             else finalSplit[0] += rs.getLong(2);
         }, scanId);
 
+        long[] nativeStats = computeNativeVersionStats(scanId);
+
         return new CleaningDtos.ScanSummary(
                 totalFiles, totalBytes, hashingStats.hashedFiles(),
                 totals.exactGroups, finalExactRemovable, finalTotalReclaimable,
@@ -1246,7 +1248,27 @@ public class CleaningScanService {
                 issueCounts, folderSummaries, overlaps,
                 duplicateMountWarnings, absorbedFolders, incompleteFolders,
                 maxFilesReached, durationMs, CleaningModels.ALGORITHM_VERSION,
-                carryStats.decisionsCarriedOver(), carryStats.decisionsNeedingReview(), carryStats.validatedFiles());
+                carryStats.decisionsCarriedOver(), carryStats.decisionsNeedingReview(), carryStats.validatedFiles(),
+                nativeStats[0], nativeStats[1], nativeStats[2]);
+    }
+
+    /**
+     * Versions natives SharePoint (§4.16.5, lues pour les membres de familles) :
+     * [fichiers avec au moins une version antérieure, volume des versions antérieures, fichiers au-delà du seuil d'alerte].
+     */
+    long[] computeNativeVersionStats(String scanId) {
+        int threshold = properties.getSharepoint().getVersionAlertThreshold();
+        Map<String, Object> row = jdbcTemplate.queryForMap("""
+                SELECT COUNT(CASE WHEN native_version_count > 1 THEN 1 END) AS versioned,
+                       COALESCE(SUM(native_versions_bytes), 0) AS bytes,
+                       COUNT(CASE WHEN ? > 0 AND native_version_count >= ? THEN 1 END) AS alerts
+                FROM cleaning_files
+                WHERE scan_id = ? AND native_version_count IS NOT NULL
+                """, threshold, threshold, scanId);
+        return new long[]{
+                ((Number) row.get("VERSIONED")).longValue(),
+                ((Number) row.get("BYTES")).longValue(),
+                ((Number) row.get("ALERTS")).longValue()};
     }
 
     /**

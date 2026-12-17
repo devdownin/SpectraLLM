@@ -63,7 +63,7 @@ Two consequences worth stating outright:
 | `LLM_PARALLEL` | `2` | Parallel inference slots per server |
 | `LLAMA_CPP_IMAGE_TAG` | `server-b12110` | Pinned `ghcr.io/ggml-org/llama.cpp` image tag for llm-chat/llm-embed (the floating `server` tag tracks llama.cpp master and can break without warning) |
 | `LLAMA_CPP_CUDA_IMAGE_TAG` | `server-cuda-b12110` | Pinned NVIDIA CUDA image tag for llm-chat/llm-embed when using `docker-compose.gpu.yml` |
-| `QDRANT_IMAGE_TAG` | `v1.16.3` | Pinned Qdrant image tag. Storage lives in `./data/qdrant`; Compose checks `/readyz` |
+| `QDRANT_IMAGE_TAG` | `v1.20.3` | Pinned Qdrant image tag. Storage lives in `./data/qdrant`; Compose checks `/readyz`. Qdrant cannot skip minor versions: `./scripts/qdrant-upgrade.sh` migrates older storage one minor at a time (backup, per-step checks), and `start.sh` refuses to start on a gap of more than one minor |
 | `SPECTRA_STARTUP_AUTO_INSTALL_MODELS` | `true` | On boot, download the default chat GGUF via the Model Hub when it is absent. Only the **default** model can be installed this way — the HuggingFace repo is hardcoded, and no repo can be derived from an arbitrary filename. If `LLM_CHAT_MODEL_FILE` names a different model and that file is missing, the API logs a warning and installs nothing rather than fetching several GB of something you did not ask for. Set to `false` in CI and on metered connections |
 | `SPECTRA_OFFLINE` | `false` | Offline / air-gapped switch. When `true`, model installation (Model Hub) is refused with a 403 and nothing is downloaded at boot, instead of attempting Hugging Face and waiting for a timeout. It does not isolate the network: use `docker-compose.airgap.yml` for that (see [the privacy checklist](process/checklist-confidentialite.fr.md)). Forwarded to `spectra-api` by Compose |
 | `HF_ENDPOINT` | *(unset)* | Hugging Face mirror used by the Model Hub repository lookup and `llmfit download`. Previously the lookup ignored it and always called `huggingface.co`. Forwarded to `spectra-api` by Compose |
@@ -229,6 +229,7 @@ Disabled by default and strictly **read-only** on source files and GED records. 
 | `SPECTRA_CLEANING_LLM_ASSIST_ENABLED` | `false` | Enable optional user-triggered LLM suggestions on ambiguous Cleanup cases only (advisory only; never auto-confirms) |
 | `SPECTRA_CLEANING_LLM_ASSIST_MAX_PROMPT_CHARS` | `6000` | Maximum prompt size (characters) for differing passages sent to the LLM |
 | `SPECTRA_CLEANING_LLM_ASSIST_CACHE_MAX_ENTRIES` | `2000` | Maximum in-memory cached LLM verdicts keyed by `(leftSha, rightSha, model, promptVersion)` |
+| `SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD` | `100` | Flag SharePoint version-family files with at least this many native versions (`0` = disabled) |
 
 Named local roots (`spectra.cleaning.roots[]`) and SharePoint Online connections (`spectra.cleaning.sharepoint.*`) are configured in `application.yml` (or a YAML override). `secret-env` and `certificate-env` always hold **environment variable names**, never raw secrets:
 

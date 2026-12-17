@@ -1092,6 +1092,19 @@ const Cleanup: FC = () => {
                       })}
                     </p>
                   )}
+                  {(currentScan.summary?.sharePointVersionedFiles ?? 0) > 0 && (
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      {t('cleanup.sharePointOldVersionsSub', {
+                        count: currentScan.summary?.sharePointVersionedFiles ?? 0,
+                        size: formatBytes(currentScan.summary?.sharePointOldVersionsBytes ?? 0, i18n.language),
+                      })}
+                      {(currentScan.summary?.sharePointVersionAlerts ?? 0) > 0 && (
+                        <span className="text-warning">
+                          {' '}⚠ {t('cleanup.sharePointVersionAlertsSub', { count: currentScan.summary?.sharePointVersionAlerts ?? 0 })}
+                        </span>
+                      )}
+                    </p>
+                  )}
                   {(currentScan.summary?.archiveCount ?? 0) > 0 && (
                     <p className="text-xs text-secondary mt-1">
                       {t('cleanup.archiveVolumeSub', { size: formatBytes(currentScan.summary?.archiveBytes ?? 0, i18n.language) })}
@@ -1831,6 +1844,12 @@ const Cleanup: FC = () => {
                                 {m.file.nativeVersionCount != null && m.file.nativeVersionCount > 0 && (
                                   <p className="text-[11px] text-on-surface-variant">
                                     {t('cleanup.sharePointNativeVersions', { count: m.file.nativeVersionCount })}
+                                    {(m.file.nativeVersionsBytes ?? 0) > 0 && (
+                                      <> {t('cleanup.sharePointNativeVersionsBytes', { size: formatBytes(m.file.nativeVersionsBytes ?? 0, i18n.language) })}</>
+                                    )}
+                                    {m.file.nativeVersionAlert && (
+                                      <span className="text-warning"> ⚠ {t('cleanup.sharePointNativeVersionsAlert')}</span>
+                                    )}
                                   </p>
                                 )}
                                 {m.role === 'OLD' && m.gedActive && (

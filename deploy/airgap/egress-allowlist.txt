@@ -10,6 +10,8 @@
 # pour linux x86_64 et aarch64.
 
 runtime | huggingface.co | Model Hub : recherche de dépôt GGUF (LlmFitService) ; `llmfit download` lit HF_ENDPOINT. SPECTRA_OFFLINE=true refuse l'installation ; HF_ENDPOINT désigne un miroir interne.
+runtime | graph.microsoft.com | Module Désherber (SharePoint Online, lecture seule) : API Microsoft Graph. Désactivé par défaut (spectra.cleaning.sharepoint.enabled=false) ; aucun appel sans connexion configurée.
+runtime | login.microsoftonline.com | Module Désherber (SharePoint Online) : jeton OAuth2 client-credentials Entra ID. Même condition que graph.microsoft.com.
 
 build | adoptium.net | scripts/setup-java.sh : JDK de l'hôte, hors conteneur.
 build | sdkman.io | scripts/setup-java.sh : installation de SDKMAN, hors conteneur.
