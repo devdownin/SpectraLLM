@@ -597,7 +597,7 @@ def report(args: argparse.Namespace) -> None:
             if q.question_id in gold and q.question_id in rankings:
                 per_question[q.question_id] = retrieval_report([q], rankings)["overall"]
         retrieval = {"overall": ranking["overall"], "by_type": ranking["by_type"]}
-        for metric in ("recall@10", "mrr@10", "ndcg@10", "extra@10"):
+        for metric in ("recall@10", "mrr@10", "ndcg@10", "ceiling@10", "extra@10"):
             retrieval[metric] = summary([row[metric] for row in per_question.values()])
         retrieval["all-gold@10"] = summary([float(row["recall@10"] == 1.0) for qid, row in per_question.items()
                                             if len(gold[qid]) > 1])

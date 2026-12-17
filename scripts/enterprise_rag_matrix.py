@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-METRICS = ("recall@10", "ndcg@10", "mrr@10", "all-gold@10", "extra@10")
+METRICS = ("recall@10", "ndcg@10", "ceiling@10", "mrr@10", "all-gold@10", "extra@10")
 
 
 def load_rows(audit_dir: Path) -> list[dict]:
@@ -77,7 +77,7 @@ def signed(delta: dict | None, metric: str) -> str:
 
 
 def render(rows: list[dict], with_delta: bool) -> str:
-    header = ["Index", "Variante", "recall@10", "ndcg@10", "mrr@10", "all-gold@10", "extra@10",
+    header = ["Index", "Variante", "recall@10", "ndcg@10", "plafond nDCG@10", "mrr@10", "all-gold@10", "extra@10",
               "p50 (ms)", "p95 (ms)"] + (["Δ recall@10", "Δ ndcg@10"] if with_delta else []) + ["Pareto"]
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for row in rows:
@@ -87,6 +87,8 @@ def render(rows: list[dict], with_delta: bool) -> str:
             values += [signed(row.get("delta"), "recall@10"), signed(row.get("delta"), "ndcg@10")]
         values.append("★" if row["pareto"] else "")
         lines.append("| " + " | ".join(values) + " |")
+    lines += ["", "Plafond nDCG@10 : les mêmes candidats parfaitement ordonnés. Un faible écart avec nDCG@10 "
+                  "dit qu'un meilleur ordre (reranker, formules) n'apportera presque rien."]
     if with_delta:
         lines += ["", "`*` : écart dont l'IC95 % exclut 0 (comparaison appariée à la référence)."]
     return "\n".join(lines) + "\n"

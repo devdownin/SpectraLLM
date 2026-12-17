@@ -263,6 +263,18 @@ class EnterpriseRagBenchTest(unittest.TestCase):
         self.assertAlmostEqual(report["overall"]["ndcg@3"],
                                (1 / math.log2(3) + 1 / (1 + 1 / math.log2(3))) / 2)
         self.assertEqual(sorted(report["by_type"]), ["basic", "completeness"])
+        # Plafond @3 : qst_0001 parfait (A remonté en tête) ; qst_0002 trouve A et B (B au rang 4),
+        # parfaitement ordonnés → 1. Plafond @1 : 1 sur chaque question.
+        self.assertAlmostEqual(report["overall"]["ceiling@3"], 1.0)
+        self.assertAlmostEqual(report["overall"]["ceiling@1"], 1.0)
+
+    def test_retrieval_ceiling_is_capped_by_the_documents_the_pool_contains(self):
+        questions = bench.load_questions(self.work / "questions.jsonl")
+        # qst_0002 : seule A sur les deux références est dans le pool, au 3e rang.
+        report = bench.retrieval_report(questions, {"qst_0002": [OTHER, "dsid_" + "d" * 32, GOLD_A]}, ks=(3,))
+
+        self.assertAlmostEqual(report["overall"]["ndcg@3"], (1 / 2) / (1 + 1 / math.log2(3)))
+        self.assertAlmostEqual(report["overall"]["ceiling@3"], 1 / (1 + 1 / math.log2(3)))
 
     def test_retrieval_report_ignores_questions_without_references_or_without_a_ranking(self):
         questions = bench.load_questions(self.work / "questions.jsonl")

@@ -7,7 +7,7 @@ validation ne servent qu'à confirmer le réglage retenu.
 
 | Variante | Réglage | Redémarrage |
 |---|---|---|
-| 20 contre 50 candidats du reranker | `topCandidates` par requête | non |
+| 10, 20 et 50 candidats du reranker | `topCandidates` par requête | non |
 | question seule contre question + 2 reformulations | `multiQuery` par requête | non, si le module est activé |
 | regroupement Qdrant par document | `SPECTRA_QDRANT_GROUP_SIZE=2` | API seule |
 
@@ -44,7 +44,11 @@ Adopter une variante si, sur la comparaison appariée :
 - `extra@10` n'augmente pas significativement ;
 - le p95 client reste inférieur ou égal à 2 × celui de la référence (`--max-p95-ratio`).
 
-`mrr@10` et `all-gold@10` servent au diagnostic. Le bloc `variants` du rapport indique combien de
+`mrr@10` et `all-gold@10` servent au diagnostic. Le rapport de chaque variante donne aussi le
+**plafond nDCG@10** (`ceiling@10`) : le nDCG des mêmes candidats parfaitement ordonnés. Si l'écart
+entre `ndcg@10` et ce plafond est faible, un meilleur ordre (reranker, formules) n'apportera presque
+rien et c'est le rappel qu'il faut améliorer. Comme Qdrant le recommande, le reranker se compare à
+10 candidats d'abord, et un réglage n'est retenu que s'il tient sur les 380 questions de validation. Le bloc `variants` du rapport indique combien de
 questions ont réellement utilisé le reranking, l'hybride et les reformulations : un écart n'a de sens
 que si ces taux sont proches de 1.
 
@@ -62,6 +66,7 @@ que si ces taux sont proches de 1.
 
 | Variante | Δ recall@10 | Δ ndcg@10 | Δ extra@10 | p95 (ms) | Décision |
 |---|---|---|---|---|---|
+| 20 contre 10 candidats | — | — | — | — | — |
 | 50 contre 20 candidats | — | — | — | — | — |
 | multi-query on contre off | — | — | — | — | — |
 | regroupement 2 contre 0 | — | — | — | — | — |
