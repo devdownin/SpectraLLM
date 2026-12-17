@@ -1358,27 +1358,32 @@
     "types": {
       "LOCAL_FOLDER": "Local folder",
       "S3": "S3 / MinIO",
-      "WEB": "Website"
+      "WEB": "Website",
+      "SHAREPOINT": "SharePoint Online"
     },
     "descriptions": {
       "LOCAL_FOLDER": "Keep documents from a mounted server folder in your knowledge base.",
       "S3": "Connect a bucket and sync selected files from your object storage.",
-      "WEB": "Follow a website or sitemap and keep its pages searchable."
+      "WEB": "Follow a website or sitemap and keep its pages searchable.",
+      "SHAREPOINT": "Sync a SharePoint document library in read-only mode via Microsoft Graph."
     },
     "tags": {
       "LOCAL_FOLDER": "Local first",
       "S3": "Object storage",
-      "WEB": "Web content"
+      "WEB": "Web content",
+      "SHAREPOINT": "Microsoft 365"
     },
     "benefits": {
       "LOCAL_FOLDER": "No cloud account needed",
       "S3": "AWS and compatible storage",
-      "WEB": "Scheduled page updates"
+      "WEB": "Scheduled page updates",
+      "SHAREPOINT": "Read-only Sites.Selected"
     },
     "examples": {
       "LOCAL_FOLDER": "Internal procedures",
       "S3": "Product documentation",
-      "WEB": "Support knowledge base"
+      "WEB": "Support knowledge base",
+      "SHAREPOINT": "Quality & SOP library"
     },
     "steps": {
       "choose": "Choose",
@@ -1398,6 +1403,10 @@
       "accessKeyEnv": "Access key environment variable",
       "secretKeyEnv": "Secret key environment variable",
       "sessionTokenEnv": "Session token environment variable (optional)",
+      "sharepointConnectionId": "SharePoint connection ID",
+      "sharepointSiteUrl": "SharePoint site URL (optional)",
+      "sharepointDriveId": "Document library drive ID",
+      "sharepointFolderItemId": "Subfolder item ID (optional)",
       "intervalMinutes": "Synchronization schedule",
       "extensions": "File extensions",
       "excludePatterns": "Excluded paths",
@@ -1439,6 +1448,7 @@
     "localHint": "This is a folder on the Spectra server or inside its container, not on this device. Your administrator must authorize and mount the parent folder. Symbolic links are not followed.",
     "sitemapHint": "Optional: discover pages from a sitemap instead of following links.",
     "endpointHint": "Leave empty for AWS S3. For MinIO, use the endpoint authorized by your administrator.",
+    "sharepointHint": "Uses the read-only Entra ID connection configured on the server (Sites.Selected). Leave the subfolder item ID empty to scan the entire library.",
     "credentialsTitle": "Credentials stay on the server",
     "credentialsHint": "Enter environment variable names, never access keys or passwords. Leave the key fields empty to use the server’s default AWS credential chain.",
     "scheduleHint": "Choose manual synchronization or a recurring interval. Pause a source to suspend scheduled runs.",

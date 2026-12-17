@@ -61,8 +61,11 @@ public class LayoutAwarePdfExtractor implements DocumentExtractor {
             meta.put("format", "PDF");
             meta.put("parser", r.parser());
             meta.put("layoutAware", "true");
-            log.info("Layout-aware extraction succeeded for '{}': {} chars, {} pages, parser={}",
-                    fileName, r.text().length(), r.pageCount(), r.parser());
+            if (r.ocrApplied()) {
+                meta.put("ocrApplied", "true");
+            }
+            log.info("Layout-aware extraction succeeded for '{}': {} chars, {} pages, parser={}, ocr={}",
+                    fileName, r.text().length(), r.pageCount(), r.parser(), r.ocrApplied());
             return new ExtractedDocument(fileName, "application/pdf", r.text(), r.pageCount(), meta);
         }
 

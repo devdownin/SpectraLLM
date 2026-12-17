@@ -96,3 +96,56 @@ def test_health_reports_active_parser(client):
     body = resp.json()
     assert body["status"] == "ok"
     assert body["parser"] == "pymupdf4llm"
+    assert "ocr_mode" in body
+    assert "ocr_engine" in body
+
+
+# ── Upstream OCR for scanned PDFs ────────────────────────────────────────────
+
+def test_needs_ocr_detects_low_text_density(app_module):
+    assert app_module.needs_ocr("   ", page_count=3) is True
+    assert app_module.needs_ocr("Short scan", page_count=3) is True
+    assert app_module.needs_ocr("A" * 200, page_count=3) is False
+    assert app_module.needs_ocr("", page_count=0) is False
+
+
+def test_parse_runs_upstream_ocrmypdf_for_scanned_pdf(app_module, client, monkeypatch, tmp_path):
+    ocr_pdf = tmp_path / "ocr-out.pdf"
+    ocr_pdf.write_bytes(b"%PDF-1.4 ocr")
+
+    calls = {"n": 0}
+
+    def fake_to_markdown(path):
+        calls["n"] += 1
+        if str(path) == str(ocr_pdf):
+            return "# Scanned Report\n\nExtracted text from upstream OCR pass."
+        return "   "
+
+    monkeypatch.setattr(app_module.pymupdf4llm, "to_markdown", fake_to_markdown)
+    monkeypatch.setattr(app_module, "detect_ocr_engine", lambda: "ocrmypdf")
+    monkeypatch.setattr(app_module, "_run_ocrmypdf", lambda _in, _lang: str(ocr_pdf))
+
+    resp = client.post(
+        "/parse",
+        files={"file": ("scan.pdf", io.BytesIO(b"%PDF-1.4 scan"), "application/pdf")},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ocr_applied"] is True
+    assert body["parser"] == "pymupdf4llm+ocr"
+    assert "Extracted text from upstream OCR pass." in body["text"]
+    assert calls["n"] == 2
+
+
+def test_parse_falls_back_gracefully_when_ocr_disabled_or_missing(app_module, client, monkeypatch):
+    monkeypatch.setattr(app_module.pymupdf4llm, "to_markdown", lambda _path: "")
+    monkeypatch.setattr(app_module, "detect_ocr_engine", lambda: None)
+
+    resp = client.post(
+        "/parse",
+        files={"file": ("scan.pdf", io.BytesIO(b"%PDF-1.4 scan"), "application/pdf")},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["ocr_applied"] is False
+    assert body["parser"] == "pymupdf4llm"

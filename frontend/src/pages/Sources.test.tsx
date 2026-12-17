@@ -14,6 +14,7 @@ const catalog: SourceCatalogEntry[] = [
   { type: 'LOCAL_FOLDER', name: 'Local folder', icon: 'folder_open', available: true, capabilities: [] },
   { type: 'S3', name: 'S3 / MinIO', icon: 'cloud', available: true, capabilities: [] },
   { type: 'WEB', name: 'Website', icon: 'language', available: true, capabilities: [] },
+  { type: 'SHAREPOINT', name: 'SharePoint Online', icon: 'cloud_sync', available: true, capabilities: ['read-only', 'delta'] },
 ];
 const source: Source = {
   id: 'source-1', name: 'Internal procedures', type: 'LOCAL_FOLDER', collection: 'spectra_documents', enabled: true,
@@ -76,6 +77,26 @@ describe('Source configuration', () => {
     expect(await screen.findByText('Access denied by the bucket policy')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save source' })).toBeDisabled();
     expect(api.create).not.toHaveBeenCalled();
+  });
+  it('configures, tests and saves a SharePoint Online source', async () => {
+    const user = userEvent.setup();
+    const onSaved = vi.fn();
+    api.create.mockResolvedValue({ data: { ...source, id: 'sp-created', type: 'SHAREPOINT' } });
+    render(<SourceWizard initialType="SHAREPOINT" catalog={catalog} onClose={vi.fn()} onSaved={onSaved} />);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByRole('textbox', { name: 'Source name' }), 'Quality SOPs');
+    await user.type(screen.getByRole('textbox', { name: 'SharePoint connection ID' }), 'corp');
+    await user.type(screen.getByRole('textbox', { name: 'Document library drive ID' }), 'drv-ops');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText('Connection successful')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save source' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Quality SOPs',
+      type: 'SHAREPOINT',
+      config: expect.objectContaining({ sharepointConnectionId: 'corp', sharepointDriveId: 'drv-ops' }),
+    }));
   });
 });
 describe('Sources workspace', () => {

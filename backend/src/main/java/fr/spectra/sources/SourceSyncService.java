@@ -36,6 +36,12 @@ public class SourceSyncService {
     private volatile boolean closing;
     private final IngestionService ingestion;
     private final Map<SourceModels.Type, SourceConnector> connectors;
+    private fr.spectra.cleaning.SharePointCleaningSource sharePoint;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSharePointCleaningSource(fr.spectra.cleaning.SharePointCleaningSource sharePoint) {
+        this.sharePoint = sharePoint;
+    }
     private final ObjectMapper json = new ObjectMapper();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final Map<String, AtomicBoolean> active = new ConcurrentHashMap<>();
@@ -68,7 +74,9 @@ public class SourceSyncService {
     public List<SourceModels.Catalog> catalog() {
         return List.of(new SourceModels.Catalog(SourceModels.Type.LOCAL_FOLDER, "Local folder", "folder_open", true, List.of("scheduled", "recursive", "exclusions")),
                 new SourceModels.Catalog(SourceModels.Type.S3, "S3 / MinIO", "cloud", true, List.of("scheduled", "pagination", "prefix")),
-                new SourceModels.Catalog(SourceModels.Type.WEB, "Website / sitemap", "language", true, List.of("scheduled", "sitemap", "robots")));
+                new SourceModels.Catalog(SourceModels.Type.WEB, "Website / sitemap", "language", true, List.of("scheduled", "sitemap", "robots")),
+                new SourceModels.Catalog(SourceModels.Type.SHAREPOINT, "SharePoint Online", "cloud_sync",
+                        sharePoint != null && sharePoint.isEnabledAndConfigured(), List.of("scheduled", "read-only", "delta")));
     }
     public List<SourceModels.Source> list() { return sources.findAllByOrderByNameAsc().stream().map(this::dto).toList(); }
     public SourceModels.Source get(String id) { return dto(source(id)); }

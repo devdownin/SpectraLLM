@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Connecteur SharePoint pour le RAG et OCR amont dans `docparser` (Vague 6)
+
+- **Connecteur SharePoint Online pour le RAG (`SHAREPOINT`) :** nouveau `SharePointSourceConnector` implémentant `SourceConnector` en réutilisant le socle Microsoft Graph / Entra ID (`Sites.Selected`, requêtes `GET` uniquement, gestion `429`/`503 Retry-After`, parcours `delta` ou sous-dossier, streaming mémoire borné sans fichier temporaire) de `SharePointCleaningSource`. Exposé dans `SourceSyncService.catalog()`, `SourceModels.Config` (constructeur 15 arguments conservé pour compatibilité) et l'assistant *Sources de données* (`SourceWizard`, `sourcePresentation`, traductions FR/EN).
+- **OCR automatique en amont de `docparser` pour les PDF scannés :** détection automatique des PDF à faible densité textuelle (`DOCPARSER_OCR_ENABLED=auto|true|false`, `DOCPARSER_OCR_LANGUAGES=fra+eng`, `DOCPARSER_OCR_MIN_CHARS_PER_PAGE=30`), passe `ocrmypdf --skip-text` en amont de `pymupdf4llm`/`docling` (ou repli `pytesseract`), repli silencieux si aucun moteur OCR n'est installé, argument de build Docker optionnel `ENABLE_OCR=true` (Tesseract FR/EN + `ocrmypdf`), exposition `ocr_mode`/`ocr_engine` sur `GET /health`, et propagation de `ocr_applied` → métadonnée `ocrApplied=true` dans `LayoutParserClient` et `LayoutAwarePdfExtractor`.
+
 ### Ajouté — Qualité du RAG : Formula Queries Qdrant et harnais RAGAS CI (Vague 5)
 
 - **Synchronisation des signaux GED dans le payload Qdrant et Formula Queries calibrées :** `GedRankingService` synchronise désormais les signaux métier (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) vers le payload Qdrant des chunks du document via `ChromaDbClient.syncRankingPayload` → `QdrantStore.setDocumentRankingPayload` (sans jamais faire échouer une transaction GED si Qdrant est indisponible). Lorsque `spectra.ranking.qdrant-formula-enabled=true` (`SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`), `QdrantStore.query` et `queryHybrid` enveloppent la recherche dans une Formula Query Qdrant calibrée (`$score * (1 + bonus_version + bonus_approbation + exp_decay(fraîcheur))`) et `RagService` court-circuite automatiquement son post-classement Java pour éviter tout double bonus.

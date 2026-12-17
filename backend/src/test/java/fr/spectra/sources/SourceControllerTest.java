@@ -64,7 +64,7 @@ class SourceControllerTest {
     }
     @Test void authenticatedHttpLifecyclePublishesListsPausesAndDeletesOnlyItsSource() throws Exception {
         mvc.perform(get("/api/sources")).andExpect(status().isUnauthorized());
-        mvc.perform(auth(get("/api/sources/catalog"))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(auth(get("/api/sources/catalog"))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4));
         mvc.perform(auth(post("/api/sources/test")).contentType(MediaType.APPLICATION_JSON).content(request("Preview", true, "spectra_documents")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
         String id = create("HTTP lifecycle");
