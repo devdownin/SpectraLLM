@@ -6,10 +6,6 @@ chaque composant et comment les données circulent. L'historique des changements
 défaut de chaque variable est commentée dans [`.env.example`](../.env.example) et
 [`application.yml`](../backend/src/main/resources/application.yml), qui font foi.
 
-Les anciens documents techniques, audits et plans (doc technique, C4, pipeline RAG, bancs,
-audits par thème) sont conservés tels quels dans [`archives/`](../archives/README.md). Ils ne sont
-plus tenus à jour.
-
 ---
 
 ## 1. Vue d'ensemble
