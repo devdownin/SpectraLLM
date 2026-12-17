@@ -21,7 +21,7 @@ parser.add_argument("--base-model", default="phi3")
 parser.add_argument("--model-name", default="spectra-autoroute",
                     help="Nom du modèle à enregistrer dans Spectra")
 # q8_0 : format servi. f16 / bf16 : référence non quantifiée, pour vérifier que la quantification ne
-# change pas le comportement (scripts/finetune_audit.py, contrôle de parité GGUF).
+# change pas le comportement (archives/scripts/finetune_audit.py, contrôle de parité GGUF).
 parser.add_argument("--outtype", choices=("q8_0", "f16", "bf16"), default="q8_0",
                     help="type des poids GGUF (défaut q8_0, le format servi)")
 args = parser.parse_args()

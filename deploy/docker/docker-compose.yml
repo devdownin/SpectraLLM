@@ -345,7 +345,7 @@ services:
       - SPECTRA_MCP_RATE_LIMIT_PER_MINUTE=${SPECTRA_MCP_RATE_LIMIT_PER_MINUTE:-60}
       - SPECTRA_MCP_RATE_LIMIT_BURST=${SPECTRA_MCP_RATE_LIMIT_BURST:-10}
       - SPECTRA_QDRANT_BASE_URL=http://qdrant:6333
-      # Confidentialité et hors ligne (docs/process/checklist-confidentialite.fr.md). Ces variables
+      # Confidentialité et hors ligne (archives/docs/process/checklist-confidentialite.fr.md). Ces variables
       # n'atteignaient pas le conteneur : une valeur posée dans .env était sans effet, y compris
       # SPECTRA_STARTUP_AUTO_INSTALL_MODELS, documenté comme interrupteur du téléchargement au démarrage.
       - SPECTRA_OFFLINE=${SPECTRA_OFFLINE:-false}
@@ -416,7 +416,7 @@ services:
       - SPECTRA_HYBRID_SEARCH_ENABLED=${SPECTRA_HYBRID_SEARCH_ENABLED:-true}
       - SPECTRA_HYBRID_BM25_TOP=${SPECTRA_HYBRID_BM25_TOP:-20}
       - SPECTRA_HYBRID_BM25_WEIGHT=${SPECTRA_HYBRID_BM25_WEIGHT:-1.0}
-      # ── Qualité et fiabilité du RAG (docs/process/audit-rag.fr.md) ─────────────
+      # ── Qualité et fiabilité du RAG (archives/docs/process/audit-rag.fr.md) ─────────────
       - SPECTRA_RERANKER_MIN_SCORE=${SPECTRA_RERANKER_MIN_SCORE:-}
       - SPECTRA_RAG_CONTEXT_PLACEMENT=${SPECTRA_RAG_CONTEXT_PLACEMENT:-user}
       - SPECTRA_RAG_CONTEXTUAL_HEADERS=${SPECTRA_RAG_CONTEXTUAL_HEADERS:-true}

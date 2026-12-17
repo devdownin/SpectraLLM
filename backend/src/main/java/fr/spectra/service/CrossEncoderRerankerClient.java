@@ -21,7 +21,7 @@ import java.util.Map;
  * <p>Active when {@code spectra.reranker.enabled=true} and {@code spectra.reranker.engine=http}
  * (the default). {@code engine=onnx} selects
  * {@link fr.spectra.service.reranker.OnnxCrossEncoderReranker} instead, which runs the same kind
- * of model inside the JVM — see {@code docs/process/audit-python-java.fr.md}. Both satisfy
+ * of model inside the JVM — see {@code archives/docs/process/audit-python-java.fr.md}. Both satisfy
  * {@link RerankerClient}, so switching engines (and switching back) is a configuration property.
  */
 @Service

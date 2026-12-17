@@ -41,7 +41,7 @@
 # il sert simplement une vieille version à tous ceux qui n'épinglent pas.
 #
 # Espace de noms et version : cf. SPECTRA_IMAGE_NAMESPACE / SPECTRA_IMAGE_TAG dans
-# .env.example. Détail complet : docs/tech/docker-hub.fr.md
+# .env.example. Détail complet : docs/ARCHITECTURE.md
 services:
   spectra-api:
     image: ${SPECTRA_IMAGE_NAMESPACE:-compagnonsdudev}/spectrallm:${SPECTRA_IMAGE_TAG:-0.21.0}

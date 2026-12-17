@@ -3,7 +3,7 @@
  * comment elles s'accumulent en série traçable.
  *
  * Extrait de `pages/FineTuning.tsx` pour être testable sans navigateur — ces règles étaient
- * la source de trois défauts de suivi (cf. `docs/process/audit-suivi-finetuning-ui.fr.md`) :
+ * la source de trois défauts de suivi (cf. `archives/docs/process/audit-suivi-finetuning-ui.fr.md`) :
  * la première époque était invisible, la loss de validation était effacée par le sondage, et
  * les losses par étape étaient toutes écrasées dans un unique point par époque.
  */

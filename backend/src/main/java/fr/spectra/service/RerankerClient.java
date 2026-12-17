@@ -17,7 +17,7 @@ public interface RerankerClient {
      * <p>Déclaré ici — et non sur la seule implémentation HTTP — pour que les contrôleurs
      * dépendent de l'abstraction : ils injectaient {@code CrossEncoderRerankerClient}, si bien
      * qu'une implémentation alternative (moteur exécuté dans la JVM, cf.
-     * {@code docs/process/audit-python-java.fr.md}) aurait disparu des deux endpoints sans
+     * {@code archives/docs/process/audit-python-java.fr.md}) aurait disparu des deux endpoints sans
      * qu'aucun test n'échoue.
      *
      * <p>Une implémentation locale n'ayant pas d'URL renseigne {@code url} avec ce qui

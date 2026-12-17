@@ -14,7 +14,7 @@
 
 **100% local · No cloud · No API keys · No subscriptions**
 
-[GitHub](https://github.com/devdownin/SpectraLLM) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/README.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
+[GitHub](https://github.com/devdownin/SpectraLLM) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
 
 ![Spectra dashboard](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/dashboard.png)
 
@@ -114,7 +114,7 @@ Everything has a working default. The variables worth knowing:
 | `SPECTRA_CLEANING_ENABLED` | `false` | Turns on the read-only Cleanup module (`/cleanup`) for the folders allowed in `SPECTRA_SOURCES_LOCAL_ROOTS` and configured SharePoint Online sites. |
 | `JAVA_OPTS` | `-Xms256m -Xmx1024m -XX:+UseZGC` | JVM heap for this container. |
 
-Full list: [Configuration guide](https://github.com/devdownin/SpectraLLM/blob/main/docs/configuration.en.md).
+Full list: [`.env.example`](https://github.com/devdownin/SpectraLLM/blob/main/.env.example).
 
 **MCP evidence.** On image versions that include document reading, pass a search result’s `documentId` to `spectra_read_document`. Start near a cited passage with `aroundChunk` or continue with the returned `nextCursor`. `spectra_ask` includes its citation report when available.
 
@@ -156,10 +156,8 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 
 | Guide | Inside |
 |---|---|
-| [Getting Started](https://github.com/devdownin/SpectraLLM/blob/main/docs/getting-started.en.md) | Step-by-step install, model downloads, Docker profiles |
-| [Publier / consommer les images (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/tech/docker-hub.fr.md) | These images: how they are published, pinned and pulled |
-| [Architecture & Services](https://github.com/devdownin/SpectraLLM/blob/main/docs/architecture.en.md) | Every service in depth |
-| [Configuration](https://github.com/devdownin/SpectraLLM/blob/main/docs/configuration.en.md) | All environment variables, health endpoints, metrics |
+| [Architecture (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) | Every service in depth, including how these images are published and pulled |
+| [`.env.example`](https://github.com/devdownin/SpectraLLM/blob/main/.env.example) | Every setting, with its default |
 | [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) | Complete walkthrough of the web interface |
 | [Cleanup module](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md) | Read-only duplicate, near-copy and old-version analysis, SharePoint Online included |
 

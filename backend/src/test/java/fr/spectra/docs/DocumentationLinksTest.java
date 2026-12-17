@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * ({@code scripts/check-doc-links.py}) exécuté par un workflow dédié, ce qui imposait une
  * troisième chaîne d'outils (Python) au dépôt pour 40 lignes de comparaison de chemins — et ne
  * détectait le lien cassé qu'après le push. Porté ici, il tourne dans le job de build existant
- * et échoue en local avant le commit. Voir {@code docs/process/audit-python-java.fr.md}.
+ * et échoue en local avant le commit. Voir {@code archives/docs/process/audit-python-java.fr.md}.
  *
  * <p>Le test s'exécute depuis le module {@code backend/} ; la racine du dépôt est donc son
  * répertoire parent. Hors arborescence de sources (exécution depuis un jar packagé), il est
@@ -41,7 +41,7 @@ class DocumentationLinksTest {
     /** Même expression que le script d'origine : capture la cible, ignore l'ancre {@code #…}. */
     private static final Pattern LINK = Pattern.compile("\\[[^\\]]*]\\(([^)#\\s]+)(?:#[^)]*)?\\)");
 
-    private static final Set<String> SKIP_DIRS = Set.of(".git", "node_modules", "target", "dist", "build");
+    private static final Set<String> SKIP_DIRS = Set.of(".git", "node_modules", "target", "dist", "build", "archives");
 
     /** Lien non résolu : de quoi le corriger sans relancer d'outil. */
     private record BrokenLink(Path file, int line, String target) {

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Le canal est unique et global : tous les jobs y écrivent. Sans identifiant dans l'enveloppe,
  * un client ne peut pas distinguer la sortie du job qu'il affiche de celle d'un autre — c'est ce
  * qui faisait qu'un job terminé de la veille se voyait attribuer les lignes du run en cours
- * (constat S9 de {@code docs/process/audit-suivi-finetuning-ui.fr.md}).</p>
+ * (constat S9 de {@code archives/docs/process/audit-suivi-finetuning-ui.fr.md}).</p>
  */
 class TrainingLogBroadcasterTest {
 

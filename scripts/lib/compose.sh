@@ -26,7 +26,7 @@ SPECTRA_COMPOSE_GPU_FILE="deploy/docker/docker-compose.gpu.yml"
 # ne le charge — il est déclaré ici pour que verify.sh puisse le valider comme les autres.
 SPECTRA_COMPOSE_CI_FILE="deploy/docker/docker-compose.ci.yml"
 # Overlay « images publiées sur Docker Hub » : démarre la pile sans rien construire. Chargé
-# à la main (cf. docs/tech/docker-hub.fr.md), donc jamais par la CI ni par start.sh — d'où
+# à la main (cf. docs/ARCHITECTURE.md), donc jamais par la CI ni par start.sh — d'où
 # la même déclaration ici, pour que verify.sh en valide la syntaxe comme celle des autres.
 SPECTRA_COMPOSE_HUB_FILE="deploy/docker/docker-compose.hub.yml"
 
