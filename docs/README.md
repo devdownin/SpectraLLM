@@ -64,6 +64,7 @@ New here? Start with **[Getting Started](getting-started.en.md)**.
 | Document | Inside |
 |---|---|
 | **[Roadmap (FR)](../ROADMAP.fr.md)** | Where Spectra is heading — short / medium / long-term evolutions, grounded in the audits and the changelog. |
+| **[Qdrant evolution proposal v1.2 (FR)](tech/evolution-qdrant.fr.md)** | Retrieval evolution plan audited against the as-built code and Qdrant sources: Qdrant 1.20 upgrade, fusion/reranker measurement, calibrated Formula Queries, local embeddings, TurboQuant `bits4`, multimodal POC, separate ACL track. |
 
 ---
 

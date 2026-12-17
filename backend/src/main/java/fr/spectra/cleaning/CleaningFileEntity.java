@@ -122,6 +122,9 @@ public class CleaningFileEntity {
     @Column(name = "native_version_count")
     private Integer nativeVersionCount;
 
+    @Column(name = "native_versions_bytes")
+    private Long nativeVersionsBytes;
+
     @Column(name = "decision_status", length = 32)
     private String decisionStatus;
 
@@ -187,6 +190,8 @@ public class CleaningFileEntity {
     public void setRetentionLabel(String retentionLabel) { this.retentionLabel = retentionLabel; }
     public Integer getNativeVersionCount() { return nativeVersionCount; }
     public void setNativeVersionCount(Integer nativeVersionCount) { this.nativeVersionCount = nativeVersionCount; }
+    public Long getNativeVersionsBytes() { return nativeVersionsBytes; }
+    public void setNativeVersionsBytes(Long nativeVersionsBytes) { this.nativeVersionsBytes = nativeVersionsBytes; }
     public String getDecisionStatus() { return decisionStatus; }
     public void setDecisionStatus(String decisionStatus) { this.decisionStatus = decisionStatus; }
     public String getDecisionActor() { return decisionActor; }

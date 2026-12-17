@@ -28,12 +28,15 @@ public class CleaningQueryService {
     private final CleaningScanFolderRepository folderRepo;
     private final LocalCleaningSource localSource;
     private final JdbcTemplate jdbcTemplate;
+    private final CleaningProperties properties;
     private final ObjectMapper mapper;
 
     public CleaningQueryService(CleaningScanRepository scanRepo,
                                 CleaningScanFolderRepository folderRepo,
                                 LocalCleaningSource localSource,
-                                JdbcTemplate jdbcTemplate) {
+                                JdbcTemplate jdbcTemplate,
+                                CleaningProperties properties) {
+        this.properties = properties;
         this.scanRepo = scanRepo;
         this.folderRepo = folderRepo;
         this.localSource = localSource;
@@ -423,6 +426,10 @@ public class CleaningQueryService {
         Long refId = rs.wasNull() ? null : refIdRaw;
         int nvcRaw = rs.getInt("native_version_count");
         Integer nativeVersionCount = rs.wasNull() ? null : nvcRaw;
+        long nvbRaw = rs.getLong("native_versions_bytes");
+        Long nativeVersionsBytes = rs.wasNull() ? null : nvbRaw;
+        int alertThreshold = properties.getSharepoint().getVersionAlertThreshold();
+        boolean nativeVersionAlert = alertThreshold > 0 && nativeVersionCount != null && nativeVersionCount >= alertThreshold;
 
         return new CleaningDtos.FileItem(
                 rs.getLong("id"),
@@ -449,7 +456,9 @@ public class CleaningQueryService {
                 rs.getString("retention_label"),
                 nativeVersionCount,
                 rs.getString("decision_status"),
-                rs.getString("decision_actor"));
+                rs.getString("decision_actor"),
+                nativeVersionsBytes,
+                nativeVersionAlert);
     }
 
     private record CursorKey(long numVal, String strVal, long id) {}
