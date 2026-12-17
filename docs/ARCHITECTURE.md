@@ -111,6 +111,12 @@ Spring Boot 4.1 sur Java 25, threads virtuels pour les tâches asynchrones. Code
 (`SPECTRA_VECTOR_STORE=chroma`) le temps de ré-indexer ; la classe `ChromaDbClient` est
 l'abstraction historique commune aux deux moteurs, `QdrantStore` l'implémentation Qdrant.
 
+Options Qdrant pour les collections créées ou ré-indexées : quantification
+(`SPECTRA_QDRANT_QUANTIZATION` : `none`, `int8`, `turbo8`, `turbo4`, `turbo2` ; TurboQuant garde les
+originaux sur disque et la copie compressée en RAM), hybride natif (`SPECTRA_QDRANT_NATIVE_HYBRID`,
+fusion `rrf` ou `dbsf`) et poids de sa fusion RRF (`SPECTRA_QDRANT_RRF_WEIGHTS=dense,lexical`, par
+exemple `2,1` ; vide : poids égaux).
+
 ---
 
 ## 3. Inférence : llama.cpp
@@ -195,6 +201,7 @@ configuration et peut être surchargée par requête.
 | 5 | Recherche vectorielle, ou hybride BM25 + vecteurs fusionnés par RRF (k = 60) | `HybridSearchService` | `spectra.hybrid-search.enabled` |
 | 6 | Identifiants exacts (`ENG-391`, `#4521`) ajoutés aux candidats | `EntityExtractor`, `ExactMatchRetriever` | `SPECTRA_RAG_ENTITY_EXPANSION` |
 | 7 | Re-ranking cross-encoder, seuil d'abstention optionnel | `OnnxCrossEncoderReranker` ou `CrossEncoderRerankerClient` | `spectra.reranker.enabled` |
+| 7 bis | Bonus de rang GED (version en vigueur, approbation, fraîcheur) : `(1 + bonus) / (60 + rang)` | `GedRankingService` | `SPECTRA_RANKING_ENABLED` |
 | 8 | Déduplication sémantique (Jaccard) | `RagService` | toujours |
 | 9 | Filtrage des passages non pertinents | `CorrectiveRagService` | `spectra.corrective-rag.enabled` |
 | 10 | Compression : seules les phrases utiles sont gardées | `ContextCompressionService` | `spectra.context-compression.enabled` |
@@ -231,6 +238,15 @@ automatique, la classification par le LLM selon une taxonomie, les liens documen
 (`TRAINED_ON`, `EVALUATED_ON`) et des politiques de rétention planifiées
 (`RetentionPolicyService`, `GedAuditRetentionService`). Supprimer un document le retire en une
 opération de H2, de Qdrant et de l'index BM25.
+
+**Signaux de classement** (`GedRankingService`) : version en vigueur, date d'effet et statut
+(`DRAFT`, `APPROVED`) par document. Ils se saisissent par `PUT /api/ged/documents/{sha256}/ranking`
+ou se reportent depuis une famille de versions Désherber confirmée
+(`POST /api/ged/cleaning/scans/{scanId}/version-families/{familyId}/apply-to-ged`) ; chaque
+changement est audité (`RANKING_CHANGED`). Avec `SPECTRA_RANKING_ENABLED=true`, ils donnent un bonus
+de rang après la fusion ou le reranker (poids `SPECTRA_RANKING_CURRENT_WEIGHT`,
+`…_APPROVED_WEIGHT`, `…_FRESHNESS_WEIGHT`, demi-vie `SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS`).
+Désactivé par défaut ; une ancienne version reste trouvable quand elle est seule à répondre.
 
 Les commentaires d'articles (`ArticleCommentService`) servent de boucle de retour : notés, ils
 s'exportent en paires DPO et peuvent déclencher un ré-entraînement.

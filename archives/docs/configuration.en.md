@@ -50,9 +50,15 @@ Two consequences worth stating outright:
 | `SPECTRA_QDRANT_BASE_URL` | `http://qdrant:6333` | Qdrant base URL |
 | `SPECTRA_QDRANT_API_KEY` | empty | Optional Qdrant API key for an authenticated server |
 | `SPECTRA_QDRANT_INT8` | `false` | Store original vectors on disk and keep an INT8 copy in RAM for new or reindexed collections |
+| `SPECTRA_QDRANT_RRF_WEIGHTS` | *(empty)* | Native hybrid RRF weights `dense,lexical` (e.g. `2,1`). Empty keeps equal weights. Tune on half of the evaluation questions, check on the other half |
 | `SPECTRA_QDRANT_QUANTIZATION` | *(empty)* | Quantization of new or reindexed collections: `none`, `int8`, `turbo8`, `turbo4`, `turbo2`. Empty follows `SPECTRA_QDRANT_INT8`. TurboQuant (Qdrant ≥ 1.20 here) keeps originals on disk (`memory: cold`) and the compressed copy in RAM (`pinned`); `turbo4` compresses ×8 versus ×4 for `int8` and `turbo8` |
 | `SPECTRA_QDRANT_OVERSAMPLING` | `2` | Quantized candidate oversampling factor before rescoring with original vectors |
 | `SPECTRA_QDRANT_NATIVE_HYBRID` | `false` | Store sparse lexical vectors and try Qdrant RRF. Existing collections require a rebuild. See the [Qdrant guide](tech/qdrant-pilot.fr.md) |
+| `SPECTRA_RANKING_ENABLED` | `false` | Rank bonus from GED signals after fusion or reranking: score `(1 + bonus) / (60 + rank)`. Signals are set per document (`PUT /api/ged/documents/{sha256}/ranking`) or from a confirmed Désherber version family (`POST /api/ged/cleaning/scans/{scanId}/version-families/{familyId}/apply-to-ged`). With the reranker, all candidates are reranked before the cut |
+| `SPECTRA_RANKING_CURRENT_WEIGHT` | `0.25` | Bonus for the current version (≈ 15 ranks near the top). 0–5 |
+| `SPECTRA_RANKING_APPROVED_WEIGHT` | `0.10` | Bonus for an approved document. 0–5 |
+| `SPECTRA_RANKING_FRESHNESS_WEIGHT` | `0.10` | Freshness bonus, halved every half-life after the effective date; none before it. 0–5 |
+| `SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS` | `365` | Freshness half-life (days) |
 | `SPECTRA_VECTOR_STORE` | `qdrant` | Selects the vector engine. The comparison overlay explicitly sets `chroma` for its baseline |
 
 **Container-level (docker-compose):**

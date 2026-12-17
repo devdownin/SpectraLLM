@@ -36,6 +36,13 @@ export interface DatasetStats {
 }
 
 export type DocumentLifecycle = 'INGESTED' | 'QUALIFIED' | 'TRAINED' | 'ARCHIVED';
+export type ApprovalStatus = 'DRAFT' | 'APPROVED';
+
+export interface RankingSignals {
+  currentVersion: boolean | null;
+  effectiveDate: string | null;
+  approvalStatus: ApprovalStatus | null;
+}
 
 export interface IngestedFile {
   sha256: string;
@@ -58,6 +65,13 @@ export interface IngestedFile {
   classificationSummary?: string | null;
   /** Modèle ayant produit la classification. */
   classifierModel?: string | null;
+  /** Classement : version en vigueur (null = non renseigné). */
+  currentVersion?: boolean | null;
+  /** Origine du signal de version : « manual » ou « cleaning:<scan>:<famille> ». */
+  versionFamily?: string | null;
+  /** Date d'effet (AAAA-MM-JJ) : base du bonus de fraîcheur. */
+  effectiveDate?: string | null;
+  approvalStatus?: ApprovalStatus | null;
   /** Date de la dernière classification ; absente tant que le document n'est pas classifié. */
   classifiedAt?: string | null;
 }

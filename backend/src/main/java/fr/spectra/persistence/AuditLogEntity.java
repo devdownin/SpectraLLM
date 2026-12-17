@@ -24,7 +24,8 @@ public class AuditLogEntity {
         CLASSIFIED,
         LINKED_TO_MODEL,
         ARCHIVED,
-        DELETED
+        DELETED,
+        RANKING_CHANGED
     }
 
     @Id

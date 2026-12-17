@@ -65,4 +65,16 @@ class QdrantStoreIndexSettingsTest {
         assertThatThrownBy(() -> store.configureStorage(false, false, "bits4", 2))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void poidsRrfOptionnels() {
+        store.configureHybrid("rrf", 60, 0);
+        store.configureRrfWeights("");
+        assertThat(store.rrfQuery()).isEqualTo(Map.of("rrf", Map.of("k", 60)));
+        store.configureRrfWeights(" 2 , 1 ");
+        assertThat(store.rrfQuery()).isEqualTo(Map.of("rrf", Map.of("k", 60, "weights", java.util.List.of(2.0, 1.0))));
+        assertThatThrownBy(() -> store.configureRrfWeights("2")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.configureRrfWeights("2,0")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.configureRrfWeights("a,b")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

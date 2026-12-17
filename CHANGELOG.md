@@ -18,7 +18,8 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 ## [0.22.0] — 2026-12-17
 
 Module « Désherber » complet (copies exactes, quasi-copies, familles de versions, SharePoint Online),
-GED avec audit et archivage hors RAG, Qdrant 1.20.3, cache KV du chat en `q8_0` par défaut et
+GED avec audit, archivage hors RAG et classement par version en vigueur,
+Qdrant 1.20.3 (TurboQuant, RRF pondéré), cache KV du chat en `q8_0` par défaut et
 documentation ramenée à [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et
 [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md).
 [Comparer v0.21.0…v0.22.0](https://github.com/devdownin/SpectraLLM/compare/v0.21.0...v0.22.0).
@@ -26,6 +27,18 @@ documentation ramenée à [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et
 À la mise à jour : migrer un stockage Qdrant existant avec `./scripts/qdrant-upgrade.sh` (pas de
 saut de version mineure) ; `LLM_CACHE_TYPE_K=f16` et `LLM_CACHE_TYPE_V=f16` rétablissent l'ancien
 cache non compressé.
+
+### Ajouté — Qdrant : TurboQuant, RRF pondéré, plafond de classement
+
+- `SPECTRA_QDRANT_QUANTIZATION` (`none`, `int8`, `turbo8`, `turbo4`, `turbo2`) pour les collections créées ou réindexées : TurboQuant garde les originaux sur disque et la copie compressée en RAM ; `turbo4` compresse ×8 contre ×4 pour l'INT8. Vide : suit `SPECTRA_QDRANT_INT8`.
+- `SPECTRA_QDRANT_RRF_WEIGHTS` (`dense,lexical`, par exemple `2,1`) pondère la fusion RRF de l'hybride natif. Vide : poids égaux.
+- Banc : plafond de classement `ceiling@k` (les mêmes candidats parfaitement ordonnés) dans les rapports, série du reranker à 10 candidats, overlays `index-turbo4.env` et `native-rrf-dense2.env` (outillage depuis déplacé dans `archives/`).
+
+### Ajouté — GED : classement par version en vigueur, approbation et fraîcheur
+
+- Trois signaux par document de la GED : version en vigueur, date d'effet, statut (`DRAFT`, `APPROVED`). Saisie par `PUT /api/ged/documents/{sha256}/ranking`, ou report d'une famille de versions Désherber **confirmée** (`POST /api/ged/cleaning/scans/{scanId}/version-families/{familyId}/apply-to-ged`) : le membre « actuel » devient version en vigueur, les anciens non. Chaque changement est audité (`RANKING_CHANGED`).
+- `SPECTRA_RANKING_ENABLED=true` applique un bonus de rang `(1 + bonus) / (60 + rang)` après la fusion ou le reranker (poids `SPECTRA_RANKING_*_WEIGHT`, demi-vie `SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS`). Désactivé par défaut ; une ancienne version reste trouvable quand elle est seule à répondre.
+- Interface : section « Classement dans la recherche » dans la fiche document de la GED, et bouton « Appliquer à la GED » sur les familles de versions confirmées dans Désherber.
 
 ### Modifié — ménage du dépôt et documentation unique
 

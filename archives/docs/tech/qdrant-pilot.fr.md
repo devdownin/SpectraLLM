@@ -166,6 +166,7 @@ pour `ef=128` avec ACORN. Le p95 moteur correspondant était de 1,09, 1,39 et
 | `SPECTRA_QDRANT_NATIVE_HYBRID` | `false` | Index lexical clairsemé dans Qdrant et fusion RRF des candidats denses et lexicaux. |
 | `SPECTRA_QDRANT_HYBRID_STRATEGY` | `rrf` | Fusion `rrf` ou `dbsf`. Les contrôles `dense` et `sparse` interrogent une seule branche Qdrant. |
 | `SPECTRA_QDRANT_RRF_K` | `60` | Constante RRF du chemin natif. |
+| `SPECTRA_QDRANT_RRF_WEIGHTS` | *(vide)* | Poids RRF `dense,lexical` du chemin natif (Qdrant ≥ 1.17), par exemple `2,1`. Vide : poids égaux. À régler sur une moitié des questions et vérifier sur l'autre. |
 | `SPECTRA_QDRANT_LEXICAL_CANDIDATES` | `0` | Profondeur du préchargement lexical dans une fusion native. Zéro reprend le nombre de candidats demandé. |
 
 Renseigner les options dans `.env`, puis recréer le service `spectra-api`.
