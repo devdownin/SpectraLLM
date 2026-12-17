@@ -251,6 +251,11 @@ class QdrantPilotIntegrationTest {
         assertThat(hybrid.search("tungsten", QUERY, name, name, 2, filter))
                 .extracting(HybridSearchService.HybridChunk::id).contains("lexical").doesNotContain("denied");
 
+        store.configureRrfWeights("1,3");
+        assertThat(hybrid.search("tungsten", QUERY, name, name, 2, filter))
+                .extracting(HybridSearchService.HybridChunk::id).contains("lexical").doesNotContain("denied");
+        store.configureRrfWeights("");
+
         store.configureHybrid("dbsf", 60, 2);
         assertThat(hybrid.search("tungsten", QUERY, name, name, 2, filter))
                 .extracting(HybridSearchService.HybridChunk::id).contains("lexical").doesNotContain("denied");

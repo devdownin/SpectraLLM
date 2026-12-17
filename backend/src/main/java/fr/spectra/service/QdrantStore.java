@@ -180,6 +180,8 @@ final class QdrantStore {
 
     private HybridStrategy hybridStrategy = HybridStrategy.RRF;
     private int rrfK = 60;
+    /** Poids RRF [dense, lexical] (Qdrant ≥ 1.17) ; vide = poids égaux, comportement historique. */
+    private List<Double> rrfWeights = List.of();
     private int lexicalCandidates;
     private boolean nativeHybrid;
     /**
@@ -266,6 +268,33 @@ final class QdrantStore {
         this.hybridStrategy = HybridStrategy.valueOf(strategy.strip().toUpperCase(java.util.Locale.ROOT));
         this.rrfK = rrfK;
         this.lexicalCandidates = lexicalCandidates;
+    }
+
+    /** « dense,lexical », par exemple « 2,1 » : un rang lexical pèse deux fois moins qu'un rang dense. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureRrfWeights(@Value("${spectra.qdrant.rrf-weights:}") String weights) {
+        if (weights == null || weights.isBlank()) {
+            rrfWeights = List.of();
+            return;
+        }
+        List<Double> parsed;
+        try {
+            parsed = java.util.Arrays.stream(weights.split(",")).map(String::strip).map(Double::valueOf).toList();
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Qdrant RRF weights must be two numbers: dense,lexical", e);
+        }
+        if (parsed.size() != 2 || parsed.stream().anyMatch(w -> !Double.isFinite(w) || w <= 0)) {
+            throw new IllegalArgumentException("Qdrant RRF weights must be two positive numbers: dense,lexical");
+        }
+        rrfWeights = parsed;
+    }
+
+    /** Requête de fusion RRF : {@code k} toujours, poids seulement s'ils sont réglés. */
+    Map<String, Object> rrfQuery() {
+        var rrf = new LinkedHashMap<String, Object>();
+        rrf.put("k", rrfK);
+        if (!rrfWeights.isEmpty()) rrf.put("weights", rrfWeights);
+        return Map.of("rrf", rrf);
     }
 
     boolean nativeSingleBranch() {
@@ -373,7 +402,7 @@ final class QdrantStore {
             case RRF, DBSF -> {
                 body.put("prefetch", List.of(dense, lexical));
                 body.put("query", hybridStrategy == HybridStrategy.RRF
-                        ? Map.of("rrf", Map.of("k", rrfK)) : Map.of("fusion", "dbsf"));
+                        ? rrfQuery() : Map.of("fusion", "dbsf"));
             }
         }
         body.put("limit", limit);

@@ -389,6 +389,10 @@ public class GedController {
         m.put("chunksCreated",  doc.getChunksCreated());
         m.put("collectionName", doc.getCollectionName());
         m.put("archivedAt",     doc.getArchivedAt() != null ? doc.getArchivedAt().toString() : null);
+        m.put("currentVersion", doc.getCurrentVersion());
+        m.put("versionFamily",  doc.getVersionFamily());
+        m.put("effectiveDate",  doc.getEffectiveDate() != null ? doc.getEffectiveDate().toString() : null);
+        m.put("approvalStatus", doc.getApprovalStatus() != null ? doc.getApprovalStatus().name() : null);
         // R8 — classification automatique
         m.put("categories",     doc.getCategories());
         m.put("categoryScores", fr.spectra.service.DocumentClassificationService

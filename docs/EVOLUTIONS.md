@@ -54,11 +54,12 @@ utilisateur.
 Les briques sont codées ; il manque la mesure sur un corpus réel.
 
 - Comparer la fusion applicative actuelle (BM25 Java + dense, par défaut) et l'hybride natif Qdrant
-  (RRF, DBSF, `SPECTRA_QDRANT_NATIVE_HYBRID`), contre un **plafond de classement**.
+  (RRF, DBSF, `SPECTRA_QDRANT_NATIVE_HYBRID`), RRF pondéré compris (`SPECTRA_QDRANT_RRF_WEIGHTS`,
+  réglé sur une moitié des questions et vérifié sur l'autre), contre un **plafond de classement**.
 - Requalifier le reranker : 20 puis 10 candidats, contre la fusion réglée, sur des questions tenues
   à l'écart. Ne le garder que s'il gagne.
-- Comparer la quantification TurboQuant `bits4` à l'INT8 actuel (Qdrant ≥ 1.18, désormais
-  disponible), sans changer de modèle d'embedding en même temps.
+- Comparer la quantification TurboQuant `turbo4` (`SPECTRA_QDRANT_QUANTIZATION`) à l'INT8,
+  sans changer de modèle d'embedding en même temps.
 - Évaluer `Qwen3-Embedding-0.6B` (déjà servi par `llama-server`) dans une collection séparée,
   basculée par alias seulement s'il gagne.
 

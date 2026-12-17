@@ -63,7 +63,7 @@ exclut 0). ★ marque les configurations non dominées en rappel et en p95.
 | | `*-filter0.1`, `*-filter0.01` | filtre `sources` laissant 10 % ou 1 % du corpus | recherche filtrée |
 | `ann` | `dense-ef64/128/256`, `dense-exact` | `SPECTRA_QDRANT_HNSW_EF`, `…_EXACT` | perte de rappel de l'ANN (la recherche exacte est le plafond) |
 | | `dense-acorn-filter0.01` | `SPECTRA_QDRANT_ACORN` sous filtre à 1 % | ACORN |
-| `native` | `native-dense/sparse/rrf/dbsf`, `native-rrf-rerank` | `SPECTRA_QDRANT_HYBRID_STRATEGY` | fusion et lexical natifs de Qdrant |
+| `native` | `native-dense/sparse/rrf/dbsf`, `native-rrf-rerank` ; RRF pondéré via `native-rrf-dense2.env` | `SPECTRA_QDRANT_HYBRID_STRATEGY`, `SPECTRA_QDRANT_RRF_WEIGHTS` | fusion et lexical natifs de Qdrant |
 
 Le filtre de payload est bâti par question : documents de référence plus tirage reproductible de
 distracteurs jusqu'à la sélectivité visée (`--filter-ratio`). Il ne teste pas la pertinence, mais la tenue du
