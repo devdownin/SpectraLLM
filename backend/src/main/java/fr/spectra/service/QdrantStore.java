@@ -42,6 +42,7 @@ final class QdrantStore {
     private final Map<String, String> rebuilds = new HashMap<>();
     private final AtomicLong mutation = new AtomicLong();
     private final ThreadLocal<Cursor> cursor = new ThreadLocal<>();
+    private volatile Boolean substringMatch;
 
     QdrantStore(@Qualifier("qdrantWebClient") WebClient http,
                 @Value("${spectra.qdrant.base-url:http://qdrant:6333}") String baseUrl,
@@ -58,6 +59,34 @@ final class QdrantStore {
 
     void ready() {
         http.get().uri("/readyz").retrieve().toBodilessEntity().block(TIMEOUT);
+    }
+
+    /** {@code match.substring} existe depuis Qdrant 1.20 ; avant, {@code match.text} faisait l'affaire. */
+    private boolean substringMatch() {
+        Boolean known = substringMatch;
+        if (known == null) {
+            Map<?, ?> root = http.get().uri("/").retrieve().bodyToMono(Map.class).block(TIMEOUT);
+            String version = root == null ? "" : String.valueOf(root.get("version"));
+            known = atLeast(version, 1, 20);
+            if (!known && !atLeast(version, 1, 19) && !version.isEmpty()) {
+                log.info("Qdrant {} : recherche de sous-chaîne par match.text", version);
+            } else if (!known) {
+                log.warn("Qdrant {} : match.text n'est plus une recherche de sous-chaîne ; passer en 1.20 ou plus", version);
+            }
+            substringMatch = known;
+        }
+        return known;
+    }
+
+    static boolean atLeast(String version, int major, int minor) {
+        String[] parts = version.split("[.-]");
+        try {
+            int ma = Integer.parseInt(parts[0]);
+            int mi = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return ma > major || (ma == major && mi >= minor);
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     synchronized Map<String, Object> resolve(String name, Map<String, Object> stamp) {
@@ -338,8 +367,11 @@ final class QdrantStore {
         String needle = (String) documentFilter.get("$contains");
         Map<String, Object> nativeFilter = filter(where);
         if (needle != null) {
-            // In Qdrant 1.16.3, text matching on the unindexed document field is case-sensitive substring matching.
-            nativeFilter = Map.of("must", List.of(nativeFilter, Map.of("key", "document", "match", Map.of("text", needle))));
+            // Contrat : sous-chaîne exacte, casse comprise (identifiants de ticket, codes projet).
+            // Depuis Qdrant 1.19, `text` découpe en mots et ignore la casse ; seul `substring`
+            // (1.20) conserve ce contrat. Avant 1.19, `text` sur un champ non indexé le tenait.
+            nativeFilter = Map.of("must", List.of(nativeFilter,
+                    Map.of("key", "document", "match", Map.of(substringMatch() ? "substring" : "text", needle))));
         }
         long generation = mutation.get();
         Cursor previous = cursor.get();

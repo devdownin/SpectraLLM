@@ -8,6 +8,11 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Non publié]
 
+### Modifié — Qdrant 1.20.3
+
+- **Qdrant passe de v1.16.3 à v1.20.3** (Compose, overlay pilote, CI). Qdrant ne saute pas de version mineure, même sur un seul nœud : `./scripts/qdrant-upgrade.sh` migre un stockage existant par le dernier correctif de chaque mineure (v1.17.1 → v1.18.3 → v1.19.2 → v1.20.3), après sauvegarde de `data/qdrant`, en vérifiant à chaque étape collections, alias, statut « green » et nombre de points. `start.sh` refuse de démarrer sur un écart de plus d'une mineure ; la version du stockage est notée dans `data/qdrant-version`.
+- **Recherche d'identifiants exacts (`findChunksContaining`) :** depuis Qdrant 1.19, `match.text` découpe en mots et ignore la casse, ce qui cassait la recherche de sous-chaînes (`PS-3` ne trouvait plus `OPS-33`). Spectra utilise désormais `match.substring` (Qdrant ≥ 1.20), qui conserve la sémantique d'origine : sous-chaîne, casse comprise ; `match.text` reste utilisé sur un Qdrant antérieur à 1.19.
+
 ### Ajouté — Désherber : versions natives SharePoint
 
 - Lecture paginée de l’historique de versions SharePoint (Microsoft Graph `/versions`, liens `@odata.nextLink` suivis uniquement sur l’hôte Graph) pour les membres de familles de versions : nombre de versions et volume des versions antérieures.
