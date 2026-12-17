@@ -51,7 +51,9 @@ utilisateur.
 
 ### Recherche : mesurer avant de changer
 
-Les briques sont codées ; il manque la mesure sur un corpus réel.
+Les briques sont codées ; il manque la mesure sur un corpus réel, avec
+[`scripts/retrieval_eval.py`](../scripts/retrieval_eval.py) (rappel@k, MRR, latence ; réglage sur
+la moitié `tune`, confirmation sur `holdout`).
 
 - Comparer la fusion applicative actuelle (BM25 Java + dense, par défaut) et l'hybride natif Qdrant
   (RRF, DBSF, `SPECTRA_QDRANT_NATIVE_HYBRID`), contre un **plafond de classement**.
