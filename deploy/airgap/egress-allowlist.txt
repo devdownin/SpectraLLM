@@ -1,8 +1,7 @@
 # Hôtes Internet cités dans le code, avec leur usage et ce qui les neutralise hors ligne.
 # Contrôlé par `python3 scripts/privacy_audit.py egress` : un hôte absent de cette liste fait échouer le
 # contrôle (et la CI). Format : portée | hôte | usage et parade.
-# Portées : runtime = code exécuté par la pile ; build = construction d'image et installation ;
-# bench = outils de mesure lancés à la main.
+# Portées : runtime = code exécuté par la pile ; build = construction d'image et installation.
 #
 # Hors de ce contrôle (le code n'écrit pas ces hôtes) : téléchargements implicites des bibliothèques
 # Python (huggingface_hub dans reranker, trainer, docparser/docling) — coupés par HF_HUB_OFFLINE=1 dans
@@ -22,9 +21,3 @@ build | huggingface.co | scripts/setup.bat : téléchargement des GGUF d'amorça
 build | llmfit.axjns.dev | deploy/docker/Dockerfile : installateur de llmfit, à la construction de l'image seulement (empreinte vérifiable via LLMFIT_SHA256).
 build | www.docker.com | Liens d'aide affichés par setup.sh et setup.bat, aucun appel.
 
-bench | api.openai.com | enterprise_rag_eval.py et enterprise_rag_experiment.py : juge par défaut du banc (OPENAI_BASE_URL le remplace).
-bench | en.wikipedia.org | frames_bench.py : corpus du banc FRAMES.
-bench | w.wiki | frames_bench.py : liens courts du jeu FRAMES.
-bench | github.com | Bancs EnterpriseRAG-Bench et FRAMES : dépôts clonés à une révision épinglée.
-bench | huggingface.co | Bancs : corpus et questions.
-bench | raw.githubusercontent.com | enterprise_rag_bench.py : fichier de questions à révision épinglée.

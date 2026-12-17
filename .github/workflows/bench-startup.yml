@@ -99,7 +99,7 @@ jobs:
             echo
             echo "L'audit annonçait un gain **calculé** de jusqu'à 70 s."
             echo "Si l'écart mesuré ici est plus petit, c'est le calcul qu'il faut corriger,"
-            echo "pas la mesure — voir \`docs/process/audit-deploiement.fr.md\` (D11)."
+            echo "pas la mesure — voir \`archives/docs/process/audit-deploiement.fr.md\` (D11)."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Journaux des conteneurs (en cas d'échec)

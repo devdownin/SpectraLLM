@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  * <p><b>Pourquoi maintenant.</b> Le service Python exposait ses propres métriques via
  * {@code prometheus-fastapi-instrumentator} ; le moteur ONNX est arrivé sans aucune. Basculer en
  * l'état échangeait un composant observé contre un composant muet (constat P15 de
- * {@code docs/process/audit-python-java.fr.md}). La mesure de parité d'ordre ayant par ailleurs
+ * {@code archives/docs/process/audit-python-java.fr.md}). La mesure de parité d'ordre ayant par ailleurs
  * été écartée, ces compteurs sont désormais le <b>seul</b> signal indiquant que le reranking
  * s'exécute et n'échoue pas en silence.
  *

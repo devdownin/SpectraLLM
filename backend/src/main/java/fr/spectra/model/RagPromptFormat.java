@@ -11,7 +11,7 @@ import java.util.List;
  * et une question nue. Le modèle était donc affiné sur des prompts courts sans contexte, puis
  * servi avec des prompts longs saturés de contexte et assortis d'une consigne de citation qu'il
  * n'avait jamais vue à l'entraînement (constat <b>F14</b> de
- * {@code docs/process/audit-finetuning.fr.md}).
+ * {@code archives/docs/process/audit-finetuning.fr.md}).
  *
  * <p>Le défaut n'est pas seulement un écart de distribution : le SFT enseignait activement à
  * répondre <i>de mémoire, sans citer</i>, alors que le service exige de répondre <i>à partir du

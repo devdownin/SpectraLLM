@@ -612,12 +612,12 @@ def test_the_documentation_names_the_secrets_the_workflow_reads():
     Le workflow échoue si les secrets manquent — c'est voulu. Encore faut-il que le document
     qu'il désigne dise LESQUELS créer, sous leur nom exact.
     """
-    doc = read(REPO_ROOT / "docs/tech/docker-hub.fr.md")
+    doc = read(REPO_ROOT / "docs/ARCHITECTURE.md")
     workflow = read(WORKFLOW)
 
     for secret in re.findall(r"secrets\.([A-Z_]+)", workflow):
         if secret == "GITHUB_TOKEN":  # fourni par Actions, rien à créer
             continue
         assert secret in doc, (
-            f"le workflow lit secrets.{secret}, que docs/tech/docker-hub.fr.md ne documente pas"
+            f"le workflow lit secrets.{secret}, que docs/ARCHITECTURE.md ne documente pas"
         )

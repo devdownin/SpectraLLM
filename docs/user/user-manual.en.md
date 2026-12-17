@@ -177,7 +177,7 @@ curl http://localhost:8080/api/ingest/abc-123
 # → {"status": "COMPLETED", "chunksCreated": 42}
 ```
 
-**Supported formats:** PDF, DOCX (Word 2007+), DOC (Word 97-2003), HTML, Markdown (`.md`), CSV, JSON, XML, Avro, TXT — and ZIP archives combining them. Reference table: [technical-doc (FR)](../tech/technical-doc.fr.md#31-extraction).
+**Supported formats:** PDF, DOCX (Word 2007+), DOC (Word 97-2003), HTML, Markdown (`.md`), CSV, JSON, XML, Avro, TXT — and ZIP archives combining them. Reference table: [technical-doc (FR)](../ARCHITECTURE.md#4-ingestion).
 
 > Scans without OCR (images with no selectable text) will not produce useful chunks.
 

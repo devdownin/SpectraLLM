@@ -21,7 +21,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Harnais de comparaison du reranking — étape 1 du lot 2 de la migration « full Java »
- * ({@code docs/process/audit-python-java.fr.md}).
+ * ({@code archives/docs/process/audit-python-java.fr.md}).
  *
  * <p>Une régression de reranking ne casse rien : elle dégrade les réponses. Elle est donc
  * invisible sans référence prise <b>avant</b> le portage. Cette classe fournit les deux modes,

@@ -5,7 +5,7 @@
 # partagées avec le mode hôte, et les dupliquer ici les ferait diverger en silence.
 #
 # Versions épinglées, bornes comprises — même exigence que pour les autres services
-# (cf. P12 de docs/process/audit-python-java.fr.md).
+# (cf. P12 de archives/docs/process/audit-python-java.fr.md).
 fastapi==0.136.1
 uvicorn[standard]==0.42.0
 pydantic==2.13.4
@@ -13,5 +13,5 @@ prometheus-fastapi-instrumentator==7.0.0
 # Importé DIRECTEMENT par app.py pour les métriques métier (durée d'entraînement, issues,
 # jobs actifs). Il n'arrivait jusqu'ici que par transitivité de l'instrumentator : une
 # dépendance directe non déclarée casse dès que l'amont change de version — c'est le défaut
-# P12 de docs/process/audit-python-java.fr.md, corrigé ailleurs et à ne pas réintroduire.
+# P12 de archives/docs/process/audit-python-java.fr.md, corrigé ailleurs et à ne pas réintroduire.
 prometheus-client==0.26.0

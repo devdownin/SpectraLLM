@@ -240,7 +240,7 @@ public record SpectraProperties(LlmProperties llm, ChromaDbProperties chromadb, 
              * Moteur de reranking : {@code http} (microservice Python) ou {@code onnx} (exécuté
              * dans la JVM). Défaut {@code http} — le moteur ONNX reste opt-in tant que la
              * référence de parité n'a pas été capturée et la qualité validée
-             * (cf. docs/process/audit-python-java.fr.md, lot 2).
+             * (cf. archives/docs/process/audit-python-java.fr.md, lot 2).
              */
             String engine,
             OnnxRerankerProperties onnx,

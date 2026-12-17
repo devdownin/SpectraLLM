@@ -4,7 +4,7 @@
 # --------------------------------------
 # `ci.yml` lance `docker compose … build` SANS `--profile` : les images des services
 # optionnels ne sont donc jamais construites (constat P11 de
-# docs/process/audit-python-java.fr.md). Une image devenue inconstructible — dépendance
+# archives/docs/process/audit-python-java.fr.md). Une image devenue inconstructible — dépendance
 # retirée en amont, base d'image modifiée, borne de version cassée — ne se découvrait que
 # chez l'utilisateur, au pire moment : celui où il essaie enfin d'activer la fonctionnalité.
 #

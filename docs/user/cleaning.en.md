@@ -39,7 +39,7 @@ If `display-path` is missing, Spectra logs a startup warning and displays a bann
 
 ### 2. SharePoint Online (Microsoft Graph, read-only)
 
-SharePoint Online access uses **OAuth2 client-credentials** against an Entra ID app scoped to selected sites (`Sites.Selected` read-only — see the [M365 setup & verification guide (FR)](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)):
+SharePoint Online access uses **OAuth2 client-credentials** against an Entra ID app scoped to selected sites (`Sites.Selected` read-only; never grant `Sites.Read.All` or `Files.Read.All`):
 
 ```yaml
 spectra:
@@ -97,10 +97,7 @@ The UI guides users through 4 steps:
 
 ---
 
-## Operational Guides & Checklists
+## See also
 
-- [M365 / SharePoint Online setup & verification guide (FR)](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)
-- [Text near-copy threshold calibration (FR)](../process/cleaning-lot5-calibration.fr.md)
-- [User test checklist — exact copies (FR)](../process/cleaning-user-test-checklist.fr.md)
-- [User test checklist — versions & archive (FR)](../process/cleaning-lot6-user-checklist.fr.md)
-- [Environment variable reference](../configuration.en.md#cleanup-module-désherber)
+- [Architecture › Cleanup module (FR)](../ARCHITECTURE.md#8-module--désherber-)
+- `SPECTRA_CLEANING_*` variables and their defaults: the `spectra.cleaning` section of [`application.yml`](../../backend/src/main/resources/application.yml)

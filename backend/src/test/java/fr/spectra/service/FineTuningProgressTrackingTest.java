@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
  * diffusé sur le flux SSE.
  *
  * <p>Ces invariants n'étaient couverts par aucun test, et deux d'entre eux étaient faux (cf.
- * {@code docs/process/audit-suivi-finetuning-ui.fr.md}, constats S3 et S12) :
+ * {@code archives/docs/process/audit-suivi-finetuning-ui.fr.md}, constats S3 et S12) :
  * l'époque était tronquée à l'entier — donc {@code 0} pendant toute la première époque, que
  * l'interface lisait comme « progression inconnue » et masquait — et chaque rafraîchissement de
  * barre {@code tqdm} devenait un évènement SSE.</p>

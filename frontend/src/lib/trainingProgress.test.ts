@@ -6,7 +6,7 @@ import type { LossPoint } from './trainingProgress';
 
 /**
  * Règles de lecture de la progression — les trois défauts de suivi qu'elles corrigent sont
- * décrits dans docs/process/audit-suivi-finetuning-ui.fr.md (S1, S2, S3).
+ * décrits dans archives/docs/process/audit-suivi-finetuning-ui.fr.md (S1, S2, S3).
  */
 
 describe('parseProgressLine', () => {

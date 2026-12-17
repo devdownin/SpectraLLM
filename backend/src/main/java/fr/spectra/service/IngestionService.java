@@ -139,7 +139,7 @@ public class IngestionService {
      * {@code ingestion_tasks} (cf. {@link PersistentTaskMap}). La table et son entité
      * existaient depuis longtemps sans que rien ne les alimente — une tâche interrompue par un
      * redémarrage disparaissait donc de l'historique, alors que les jobs de fine-tuning et
-     * d'installation de modèle, eux, survivaient. Voir docs/process/audit-simplification.fr.md (S1).
+     * d'installation de modèle, eux, survivaient. Voir archives/docs/process/audit-simplification.fr.md (S1).
      */
     private final PersistentTaskMap<IngestionTask> tasks;
     private final fr.spectra.persistence.IngestionTaskRepository taskRepository;

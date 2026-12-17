@@ -13,7 +13,7 @@ import java.util.Map;
  *
  * <p>Le corps de {@code checkHealth()} était identique dans {@code CrossEncoderRerankerClient}
  * et {@code LayoutParserClient} — seule l'étiquette du service différait. Voir
- * {@code docs/process/audit-simplification.fr.md} (S3).
+ * {@code archives/docs/process/audit-simplification.fr.md} (S3).
  */
 public final class HealthProbe {
 

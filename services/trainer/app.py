@@ -4,7 +4,7 @@ Exécute le fine-tuning QLoRA dans son propre conteneur, hors de l'image applica
 
 Pourquoi ce service existe
 --------------------------
-L'entraînement QLoRA n'a pas d'équivalent Java crédible (cf. docs/process/audit-python-java.fr.md,
+L'entraînement QLoRA n'a pas d'équivalent Java crédible (cf. archives/docs/process/audit-python-java.fr.md,
 §8). Il ne peut donc pas être migré — mais il n'a pas non plus sa place dans `spectra-api`, dont
 l'image est une JRE sans Python. Le résultat, jusqu'ici, était le pire des deux : l'API acceptait
 les jobs puis échouait à mi-course (constat F1).

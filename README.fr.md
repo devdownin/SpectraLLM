@@ -42,7 +42,7 @@ Spectra télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le mo
 
 > **`--hub` tire les images publiées** ([`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) et [`spectrallm-frontend`](https://hub.docker.com/r/compagnonsdudev/spectrallm-frontend), `amd64` + `arm64`) au lieu de les construire : ni `mvn package`, ni build Vite sur votre machine — et plus d'échec derrière un réseau qui filtre Maven Central ou le registre npm. Retirez le drapeau pour construire depuis les sources, ce qu'il faut faire dès que vous modifiez le code.
 
-> **Prérequis :** Docker Engine 25+ (Compose v2) et 16 Go de RAM. GPU optionnel — NVIDIA, AMD/ROCm et Vulkan supportés, détection automatique. Vous préférez le pas-à-pas ? → **[Getting Started](docs/getting-started.en.md)**
+> **Prérequis :** Docker Engine 25+ (Compose v2) et 16 Go de RAM. GPU optionnel — NVIDIA, AMD/ROCm et Vulkan supportés, détection automatique. Vous préférez le pas-à-pas ? → **[Architecture § construction et démarrage](docs/ARCHITECTURE.md#15-construction-tests-et-livraison)**
 
 > **Fine-tuning :** ajoutez `--trainer` pour qu'il soit disponible (`./scripts/start.sh --trainer`). Le moteur d'entraînement vit dans une image dédiée — plusieurs Go, torch compris — que la stack par défaut ne démarre pas. Sans ce drapeau, une soumission est refusée avec la marche à suivre.
 
@@ -80,29 +80,25 @@ Quatre étapes, un flux continu — le tout piloté par une interface web guidé
 | <img src="docs/assets/playground.png" alt="Dialoguer avec vos documents, réponses sourcées" width="100%"> | <img src="docs/assets/training.png" alt="Fine-tuner un modèle local sur votre corpus" width="100%"> |
 | **Interrogez** vos documents — réponses avec sources citées | **Fine-tunez** un modèle local qui garde le savoir |
 
-*Curieux du fonctionnement réel de la fusion hybride, du re-ranking et de la compression de contexte — et du **pourquoi** ? → **[Les internes du pipeline RAG](docs/tech/rag-pipeline.fr.md)** · **[Architecture](docs/architecture.en.md)***
-
-Comparez les réglages RAG sur [Onyx EnterpriseRAG-Bench](docs/tech/enterprise-rag-bench.fr.md#comparaison-reproductible-sur-120-questions) avec des lots de réglage et de validation fixes, des mesures appariées et le juge officiel.
+*Curieux du fonctionnement réel de la fusion hybride, du re-ranking et de la compression de contexte — et du **pourquoi** ? → **[Architecture › RAG](docs/ARCHITECTURE.md#5-recherche-augmentée-rag)***
 
 ## 📚 Documentation
 
-Tout est accessible depuis l'**[index de la documentation](docs/README.md)**, ou allez directement au but :
-
-| Guide | Contenu |
+| Document | Contenu |
 |---|---|
-| **[Getting Started](docs/getting-started.en.md)** | Installation pas-à-pas, téléchargement des modèles, profils Docker |
-| **[Architecture & Services](docs/architecture.en.md)** | Chaque service en détail : internals RAG, ingestion, évaluation, stack technique |
-| **[Configuration](docs/configuration.en.md)** | Toutes les variables d'environnement, endpoints de santé, métriques Prometheus |
+| **[Architecture](docs/ARCHITECTURE.md)** | La référence technique unique : services, ingestion, pipeline RAG, GED, fine-tuning, sécurité, exploitation |
+| **[Évolutions](docs/EVOLUTIONS.md)** · **[CHANGELOG](CHANGELOG.md)** | Ce qui est prévu, et ce qui est livré |
 | **[Manuel utilisateur](docs/user/user-manual.fr.md)** ([EN](docs/user/user-manual.en.md)) | Parcours complet de l'interface web |
 | **[Module « Désherber »](docs/user/cleaning.fr.md)** ([EN](docs/user/cleaning.en.md)) | Analyse lecture seule : doublons, quasi-copies, anciennes versions et SharePoint Online |
-| **[Référence technique](docs/tech/technical-doc.fr.md)** | Détail au niveau implémentation |
-| **[Comment marche Spectra](docs/user/documentation-pedagogique.fr.md)** ([EN](docs/user/documentation-pedagogique.en.md)) | Les idées en clair : embeddings, BM25 + RRF, les stratégies RAG, DPO/QLoRA |
-| **[Guide llama.cpp](docs/tech/llama-cpp.fr.md)** | Détails et réglages du moteur d'inférence |
-| **[Fiabilité](docs/process/reliability.fr.md)** · **[Sécurité](SECURITY.md)** | Garanties opérationnelles et politique de sécurité |
+| **[Sources synchronisées](docs/user/data-sources.fr.md)** | Dossiers locaux, S3/MinIO et sites web |
+| **[`.env.example`](.env.example)** | Chaque réglage, avec son défaut et son effet |
+| **[Sécurité](SECURITY.md)** | Politique de sécurité |
 
-**Stack :** Java 25 / Spring Boot 4 · React 19 · llama.cpp · Qdrant · Python (fine-tuning, parsing, re-ranking) — détaillée dans [Architecture](docs/architecture.en.md#technology-stack).
+Les anciens guides, audits et outils de banc sont conservés tels quels dans [`archives/`](archives/README.md).
 
-Qdrant conserve les vecteurs dans `data/qdrant`. Voir le [guide Qdrant](docs/tech/qdrant-pilot.fr.md) pour démarrer avec un index neuf et comparer les moteurs.
+**Stack :** Java 25 / Spring Boot 4 · React 19 · llama.cpp · Qdrant · Python (fine-tuning, parsing, re-ranking) — détaillée dans [Architecture](docs/ARCHITECTURE.md).
+
+Qdrant conserve les vecteurs dans `data/qdrant` ; `scripts/qdrant-upgrade.sh` migre un stockage existant d'une version à l'autre.
 
 ## Cycle de vie GED, archivage et conservation de l'audit
 
@@ -114,7 +110,7 @@ Qdrant conserve les vecteurs dans `data/qdrant`. Voir le [guide Qdrant](docs/tec
 
 Activez `SPECTRA_MCP_ENABLED=true` et configurez `SPECTRA_API_KEY` pour exposer le serveur Streamable HTTP en lecture seule sur `/mcp`. Les résultats de recherche fournissent une référence que l’agent peut passer à `spectra_read_document` pour relire la révision citée et continuer avec un curseur. `spectra_ask` fournit le rapport de citations lorsqu’il est disponible.
 
-Sur une instance partagée, `SPECTRA_MCP_CALLERS_JSON` attribue à chaque appelant une clé et des collections autorisées. Consultez le [guide de configuration MCP](docs/configuration.en.md#network-exposure--api-authentication).
+Sur une instance partagée, `SPECTRA_MCP_CALLERS_JSON` attribue à chaque appelant une clé et des collections autorisées. Voir [Architecture › Serveur MCP](docs/ARCHITECTURE.md#9-serveur-mcp).
 
 <!-- ecosystem:start -->
 ## 🧩 Écosystème
@@ -142,7 +138,7 @@ Les ports, un seul plan pour les trois : **8080** Kafka SQL Explorer · **8081**
 
 ## 🤝 Contribuer
 
-Issues et pull requests bienvenues — voir [CONTRIBUTING.md](CONTRIBUTING.md). Curieux de la suite ? → **[Roadmap](ROADMAP.fr.md)**. Si Spectra vous est utile, une ⭐ aide les autres à le découvrir.
+Issues et pull requests bienvenues — voir [CONTRIBUTING.md](CONTRIBUTING.md). Curieux de la suite ? → **[Évolutions](docs/EVOLUTIONS.md)**. Si Spectra vous est utile, une ⭐ aide les autres à le découvrir.
 
 ## 📄 Licence
 

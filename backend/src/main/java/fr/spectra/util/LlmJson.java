@@ -9,7 +9,7 @@ package fr.spectra.util;
  * <p>Existait en double, à l'identique, dans {@code EvaluationService} et
  * {@code QualityBenchmarkService} — la seule différence étant une espace. Deux copies d'une
  * fonction pure, c'est une correction sur deux qui se perd. Voir
- * {@code docs/process/audit-simplification.fr.md} (S3).
+ * {@code archives/docs/process/audit-simplification.fr.md} (S3).
  */
 public final class LlmJson {
 
