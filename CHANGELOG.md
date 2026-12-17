@@ -8,6 +8,16 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Non publié]
 
+### Ajouté — Désherber : versions natives SharePoint
+
+- Lecture paginée de l’historique de versions SharePoint (Microsoft Graph `/versions`, liens `@odata.nextLink` suivis uniquement sur l’hôte Graph) pour les membres de familles de versions : nombre de versions et volume des versions antérieures.
+- Synthèse, exports CSV/XLSX et `archive.xlsx` : volume des anciennes versions SharePoint présenté à part (hors volume récupérable) et alerte `TROP_DE_VERSIONS` au-delà de `SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD` (100 par défaut).
+
+### Corrigé — Désherber
+
+- Les exports CSV/XLSX du plan (`/scans/{id}/export`, `/export-jobs/{id}/download`) échouaient en HTTP 500.
+- Les compteurs de décisions reprises (`decisionsCarriedOver`, `decisionsNeedingReview`, `validatedFiles`) étaient remis à zéro après une correction en lot ou un recalcul de la synthèse d’archivage.
+
 ### Modifié / Ajouté — GED (Lot 1 : audit, archivage hors RAG, réactivation)
 
 - **Changement de comportement (`ARCHIVED`) :** un document au statut `ARCHIVED` est désormais exclu de toutes les recherches RAG (dense, BM25, hybride, long contexte, agentique), des nouveaux datasets de fine-tuning et des brouillons de benchmark. Le retour `ARCHIVED → INGESTED` le rend de nouveau visible sans réingestion, y compris après une réindexation ou reconstruction BM25 effectuée pendant l'archivage. Les paires déjà générées et les modèles déjà entraînés ne sont pas modifiés.
