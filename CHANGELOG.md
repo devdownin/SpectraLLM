@@ -4,6 +4,13 @@ Toutes les modifications notables sont documentées dans ce fichier.
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
+Les sections antérieures à la 0.7.1 portaient une numérotation interne 1.x, sans rapport avec les
+tags. Elles sont renumérotées sur les tags publiés (`v0.5`, `0.7`) ; l'ancien numéro reste indiqué
+entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
+0.3.0 (ex-0.9.0), 0.4.0 à 0.4.9 (ex-1.0.0 à 1.9.0, avant la première release publique),
+0.5.0 (ex-1.10.0, release v0.5), 0.6.0 et 0.6.1 (ex-1.11.0 et 1.12.0, release v0.6),
+0.7.0 (ex-1.13.0, release v0.7).
+
 ---
 
 ## [Non publié]
@@ -119,7 +126,7 @@ Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`
 
 ## [0.12.3] — 2026-10-19
 
-Entrées accumulées depuis la 1.13.0 jusqu'au tag `v0.12.3` (versions 0.7.1 à 0.12.3, non découpées
+Entrées accumulées depuis la 0.7.0 jusqu'au tag `v0.12.3` (versions 0.7.1 à 0.12.3, non découpées
 par version à l'époque).
 
 ### Corrigé — configuration ignorée depuis 0.12.0
@@ -1449,7 +1456,7 @@ Correctifs et améliorations issus d'un audit de la page Playground, avec pour o
 
 ---
 
-## [1.13.0] — 2026-07-18
+## [0.7.0] — 2026-07-18 *(ex-1.13.0)*
 
 ### Qualité & performance — tests d'intégration ChromaDB réel, lot d'embedding ×3
 
@@ -1556,7 +1563,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.12.0] — 2026-06-25
+## [0.6.1] — 2026-06-25 *(ex-1.12.0)*
 
 ### Infrastructure & déploiement
 
@@ -1582,7 +1589,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.11.0] — 2026-06-25
+## [0.6.0] — 2026-06-25 *(ex-1.11.0)*
 
 ### Nouvelles fonctionnalités — Déploiement Cloud (GKE)
 
@@ -1636,7 +1643,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.10.0] — 2026-06-12
+## [0.5.0] — 2026-06-12 *(ex-1.10.0)*
 
 ### Correctifs — Chat / RAG streaming
 
@@ -1670,7 +1677,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.9.0] — 2026-04-22
+## [0.4.9] — 2026-04-22 *(ex-1.9.0)*
 
 ### Correctifs — Bugs, sécurité, fiabilisation
 
@@ -1738,7 +1745,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.8.0] — 2026-04-15
+## [0.4.8] — 2026-04-15 *(ex-1.8.0)*
 
 ### Infra — Séparation chat/embed, ChromaDB v2, healthchecks
 
@@ -1767,7 +1774,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.7.0] — 2026-04-12
+## [0.4.7] — 2026-04-12 *(ex-1.7.0)*
 
 ### Ajouté — Agentic RAG / Boucle ReAct (I4)
 
@@ -1787,7 +1794,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.6.0] — 2026-04-12
+## [0.4.6] — 2026-04-12 *(ex-1.6.0)*
 
 ### Ajouté — Layout-Aware Parsing PDF (I3)
 
@@ -1806,7 +1813,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.5.0] — 2026-04-12
+## [0.4.5] — 2026-04-12 *(ex-1.5.0)*
 
 ### Ajouté — Hybrid Search BM25 + Vecteurs (I2)
 
@@ -1824,7 +1831,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.4.0] — 2026-04-12
+## [0.4.4] — 2026-04-12 *(ex-1.4.0)*
 
 ### Ajouté — Re-ranking Cross-Encoder (I1)
 
@@ -1845,7 +1852,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.3.0] — 2026-04-11
+## [0.4.3] — 2026-04-11 *(ex-1.3.0)*
 
 ### Ajouté — Observabilité, benchmarks et déploiement K8s
 
@@ -1881,7 +1888,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.2.0] — 2026-04-06
+## [0.4.2] — 2026-04-06 *(ex-1.2.0)*
 
 ### Ajouté — Fonctionnalités Axolotl (H1–H4)
 
@@ -1919,7 +1926,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.1.0] — 2026-04-02
+## [0.4.1] — 2026-04-02 *(ex-1.1.0)*
 
 ### Ajouté — Migration llama-cpp
 - Inférence chat et embedding migrées de Ollama vers llama-server (llama-cpp-turboquant)
@@ -1942,7 +1949,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.0.0] — 2026-04-01
+## [0.4.0] — 2026-04-01 *(ex-1.0.0)*
 
 ### Ajouté — Audit complet et corrections
 
@@ -1988,7 +1995,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [0.9.0] — 2026-03-25
+## [0.3.0] — 2026-03-25 *(ex-0.9.0)*
 
 ### Ajouté — Fonctionnalités initiales
 - Pipeline complet : ingestion → dataset → fine-tuning → RAG

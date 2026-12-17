@@ -122,8 +122,8 @@ Le même fichier vérifie que ce dernier tag a bien ses **notes de release curé
 elles, `release.yml` refuse désormais de publier (§3.1 de ce document décrit le pourquoi).
 
 *(Le contrôle interroge les tags git et non le CHANGELOG : ce sont les tags qui décident du
-tag d'image. Le CHANGELOG suit une autre numérotation — il en est à 1.13.0 quand le dernier
-tag est v0.8.0.)*
+tag d'image. Le CHANGELOG suit la même numérotation 0.x depuis sa renumérotation ; ses anciennes
+sections 1.x gardent leur ancien numéro entre parenthèses.)*
 
 ### 3.2 Déclenchement manuel
 
