@@ -254,7 +254,7 @@ public class DpoGenerationService {
 
     @Async
     protected void runAsync(String taskId, int maxPairs) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("dpo", taskId)) {
             generate(taskId, maxPairs);
         } catch (Exception e) {
             log.error("Génération DPO {} échouée: {}", taskId, e.getMessage(), e);

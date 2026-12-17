@@ -46,7 +46,7 @@ export function useSse<T>(url: string, options?: SseOptions<T>) {
 
     const connect = () => {
       setStatus('connecting');
-      es = new EventSource(url);
+      es = new EventSource(url, { withCredentials: true });
 
       es.onopen = () => {
         retriesRef.current = 0;

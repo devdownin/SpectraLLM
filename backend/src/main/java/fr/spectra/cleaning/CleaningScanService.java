@@ -383,7 +383,7 @@ public class CleaningScanService {
                          ActiveScan handle) {
         long startNanos = System.nanoTime();
         AtomicBoolean cancelled = handle.cancelled();
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("cleaning", scanId)) {
             updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.INVENTORY, 0, null, null);
 
             // Phase 1: INVENTORY

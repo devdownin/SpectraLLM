@@ -40,9 +40,10 @@ public class WebConfig implements WebMvcConfigurer {
         if (allowedOriginPatterns.length == 0) return; // CORS désactivé (ex. prod derrière nginx)
         registry.addMapping("/api/**")
                 .allowedOriginPatterns(allowedOriginPatterns)
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .exposedHeaders("Content-Type", "X-Requested-With")
+                .allowCredentials(true)
                 .maxAge(3600);
     }
 }

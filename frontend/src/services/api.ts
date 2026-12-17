@@ -5,6 +5,7 @@ import type { RankingSignals } from '../types/api';
 
 const api = axios.create({
   baseURL: '/api',
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -31,6 +32,12 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export const authApi = {
+  createSseSession: () =>
+    api.post<{ token: string; expiresInSeconds: number; sessionTtlSeconds: number; cookieSet: boolean }>('/auth/sse-session'),
+  clearSseSession: () => api.delete<{ cleared: boolean }>('/auth/sse-session'),
+};
 
 export const statusApi = {
   getStatus: () => api.get('/status'),

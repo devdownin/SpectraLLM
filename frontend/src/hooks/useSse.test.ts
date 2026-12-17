@@ -15,11 +15,17 @@ let sse: FakeEventSource | null = null;
 const registerSse = (instance: FakeEventSource) => { sse = instance; };
 
 class FakeEventSource {
+  static lastUrl: string | null = null;
+  static lastInit: EventSourceInit | undefined = undefined;
   onopen: ((e: unknown) => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: ((e: unknown) => void) | null = null;
   close = vi.fn();
-  constructor() { registerSse(this); }
+  constructor(url?: string, init?: EventSourceInit) {
+    FakeEventSource.lastUrl = url ?? null;
+    FakeEventSource.lastInit = init;
+    registerSse(this);
+  }
 }
 vi.stubGlobal('EventSource', FakeEventSource);
 
@@ -80,5 +86,11 @@ describe('useSse', () => {
     });
 
     expect(received).toEqual([{ ok: true }]);
+  });
+
+  it('passe withCredentials: true pour transmettre le cookie HttpOnly SSE', () => {
+    renderHook(() => useSse('/api/sse/tasks'));
+    expect(FakeEventSource.lastUrl).toBe('/api/sse/tasks');
+    expect(FakeEventSource.lastInit).toEqual({ withCredentials: true });
   });
 });
