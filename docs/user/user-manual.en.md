@@ -1386,13 +1386,14 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml up -d l
 | `LLM_PARALLEL` | Simultaneous conversations (parallel slots) — defaults to `2` |
 | `LLM_THREADS` | Compute threads for chat |
 | `LLM_BATCH` | Logical chat batch size (`-b`). llama.cpp uses its physical microbatch default (512, capped by the logical batch size). Add `--ubatch-size N` to `LLM_CHAT_EXTRA_ARGS` to tune it. |
+| `LLM_CACHE_TYPE_K`, `LLM_CACHE_TYPE_V` | KV cache compression (`-ctk`, `-ctv`). Default `q8_0` (halves the cache memory); `f16` to disable it |
 | `LLM_CHAT_EXTRA_ARGS` | Raw arguments appended to `llama-server` (e.g. `--n-gpu-layers 99`) |
 | `LLM_CHAT_MODEL_FILE` | GGUF to serve when the registry pointer is missing |
 | `LLM_CHAT_WATCH_INTERVAL` | Model-pointer polling interval, in seconds |
 | `LLM_EMBED_PARALLEL` | Parallel slots of the embedding server |
 | `LLM_EMBED_EXTRA_ARGS` | Raw arguments appended to the embedding server |
 
-Left empty, `LLM_CONTEXT`, `LLM_THREADS` and `LLM_BATCH` take the values computed by the API from the detected resources (see the previous section). Setting them in `.env` forces your value instead.
+Left empty, `LLM_CONTEXT`, `LLM_THREADS`, `LLM_BATCH` and `LLM_CACHE_TYPE_K/V` take the values computed by the API from the detected resources (see the previous section). Setting them in `.env` forces your value instead.
 
 ### Reference performance (CPU only)
 

@@ -8,6 +8,16 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Non publié]
 
+### Modifié — cache KV du chat compressé en `q8_0` par défaut
+
+- `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
+  `q8_0` par défaut : la mémoire du cache est divisée par deux, même au premier démarrage, avant
+  que l'API ait écrit ses recommandations (auparavant : `f16`).
+- Nouvelles variables `LLM_CACHE_TYPE_K` et `LLM_CACHE_TYPE_V` (priorité : variable, puis
+  recommandation de l'API, puis `q8_0` ; `f16` désactive la compression).
+- Documentation : les variables `LLAMA_CACHE_TYPE_K/V` et `LLAMA_FLASH_ATTN` citées dans la
+  référence technique n'existaient pas ; remplacées par les vraies.
+
 ### Modifié — Qdrant 1.20.3
 
 - **Qdrant passe de v1.16.3 à v1.20.3** (Compose, overlay pilote, CI). Qdrant ne saute pas de version mineure, même sur un seul nœud : `./scripts/qdrant-upgrade.sh` migre un stockage existant par le dernier correctif de chaque mineure (v1.17.1 → v1.18.3 → v1.19.2 → v1.20.3), après sauvegarde de `data/qdrant`, en vérifiant à chaque étape collections, alias, statut « green » et nombre de points. `start.sh` refuse de démarrer sur un écart de plus d'une mineure ; la version du stockage est notée dans `data/qdrant-version`.
