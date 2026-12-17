@@ -161,6 +161,7 @@ pour `ef=128` avec ACORN. Le p95 moteur correspondant était de 1,09, 1,39 et
 | Variable Compose | Défaut | Effet |
 | --- | --- | --- |
 | `SPECTRA_QDRANT_INT8` | `false` | Vecteurs float32 sur disque et copie scalaire INT8 en RAM pour les collections créées ou réindexées avec cette option. |
+| `SPECTRA_QDRANT_QUANTIZATION` | *(vide)* | `none`, `int8`, `turbo8`, `turbo4` ou `turbo2` pour les collections créées ou réindexées. Vide : suit `SPECTRA_QDRANT_INT8`. TurboQuant garde les originaux sur disque (`memory: cold`) et la copie compressée en RAM (`pinned`) ; `turbo4` compresse ×8, `int8` et `turbo8` ×4. |
 | `SPECTRA_QDRANT_OVERSAMPLING` | `2` | Nombre relatif de candidats quantifiés à reclasser sur les vecteurs originaux. Valeur comprise entre 1 et 10. |
 | `SPECTRA_QDRANT_NATIVE_HYBRID` | `false` | Index lexical clairsemé dans Qdrant et fusion RRF des candidats denses et lexicaux. |
 | `SPECTRA_QDRANT_HYBRID_STRATEGY` | `rrf` | Fusion `rrf` ou `dbsf`. Les contrôles `dense` et `sparse` interrogent une seule branche Qdrant. |

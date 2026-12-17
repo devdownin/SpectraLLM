@@ -8,7 +8,7 @@ configuration, produit par `enterprise_rag_matrix.py`. Référence : la [baselin
 
 | Famille | Réglages | Coût |
 |---|---|---|
-| **Index** (réindexation, un index et une pile par valeur) | embedding : nomic (baseline), BGE-M3, Qwen3-Embedding ; vecteurs clairsemés (`index-native.env`) ; quantification int8 (`index-int8.env`) ; graphe HNSW `m` / `ef_construct` (`index-hnsw-m32.env`) | ingestion complète |
+| **Index** (réindexation, un index et une pile par valeur) | embedding : nomic (baseline), BGE-M3, Qwen3-Embedding ; vecteurs clairsemés (`index-native.env`) ; quantification int8 (`index-int8.env`) et TurboQuant 4 bits (`index-turbo4.env`) ; graphe HNSW `m` / `ef_construct` (`index-hnsw-m32.env`) | ingestion complète |
 | **Recherche** (même index) | dense seul, hybride Java, + reranker ; `hnsw_ef`, recherche exacte ; filtre de payload et ACORN ; stratégie de l'hybride natif ; `oversampling` int8 | redémarrage de l'API seule, ou aucun |
 
 Les surcharges Compose sont dans `deploy/bench/stage3/`. Elles s'empilent après la baseline

@@ -541,7 +541,8 @@ RETRIEVAL_KS = (1, 3, 5, 10)
 
 def retrieval_report(questions: list[Question], rankings: dict[str, list[str]],
                      ks: tuple[int, ...] = RETRIEVAL_KS) -> dict:
-    """Qualité du classement de documents (sans juge) : rappel@k, hit@k, MRR, nDCG@k, hors référence.
+    """Qualité du classement de documents (sans juge) : rappel@k, hit@k, MRR, nDCG@k, plafond de
+    classement (ceiling@k), hors référence.
 
     ``rankings`` : question_id → doc_ids distincts, dans l'ordre de classement. Seules les questions
     avec documents de référence et un classement présent comptent. « Hors référence » = documents
@@ -566,6 +567,11 @@ def retrieval_report(questions: list[Question], rankings: dict[str, list[str]],
             dcg = sum(1.0 / math.log2(i + 2) for i, d in enumerate(ranking[:k]) if d in gold)
             ideal = sum(1.0 / math.log2(i + 2) for i in range(min(len(gold), k)))
             row[f"ndcg@{k}"] = dcg / ideal
+            # Plafond de classement : les mêmes candidats parfaitement ordonnés (références trouvées
+            # n'importe où dans la liste remontées en tête). Un faible écart avec nDCG@k dit qu'un
+            # meilleur ordre (reranker, formules) n'apportera presque rien : il faut du rappel.
+            found = len(gold & set(ranking))
+            row[f"ceiling@{k}"] = sum(1.0 / math.log2(i + 2) for i in range(min(found, k))) / ideal
         per_type[q.question_type].append(row)
 
     def mean(rows: list[dict]) -> dict:

@@ -50,6 +50,7 @@ Two consequences worth stating outright:
 | `SPECTRA_QDRANT_BASE_URL` | `http://qdrant:6333` | Qdrant base URL |
 | `SPECTRA_QDRANT_API_KEY` | empty | Optional Qdrant API key for an authenticated server |
 | `SPECTRA_QDRANT_INT8` | `false` | Store original vectors on disk and keep an INT8 copy in RAM for new or reindexed collections |
+| `SPECTRA_QDRANT_QUANTIZATION` | *(empty)* | Quantization of new or reindexed collections: `none`, `int8`, `turbo8`, `turbo4`, `turbo2`. Empty follows `SPECTRA_QDRANT_INT8`. TurboQuant (Qdrant ≥ 1.20 here) keeps originals on disk (`memory: cold`) and the compressed copy in RAM (`pinned`); `turbo4` compresses ×8 versus ×4 for `int8` and `turbo8` |
 | `SPECTRA_QDRANT_OVERSAMPLING` | `2` | Quantized candidate oversampling factor before rescoring with original vectors |
 | `SPECTRA_QDRANT_NATIVE_HYBRID` | `false` | Store sparse lexical vectors and try Qdrant RRF. Existing collections require a rebuild. See the [Qdrant guide](tech/qdrant-pilot.fr.md) |
 | `SPECTRA_VECTOR_STORE` | `qdrant` | Selects the vector engine. The comparison overlay explicitly sets `chroma` for its baseline |

@@ -182,7 +182,27 @@ final class QdrantStore {
     private int rrfK = 60;
     private int lexicalCandidates;
     private boolean nativeHybrid;
-    private boolean int8;
+    /**
+     * Quantification des nouvelles collections. INT8 et TurboQuant (Qdrant ≥ 1.18, `memory` ≥ 1.19) :
+     * vecteurs d'origine sur disque, copie compressée en RAM, rescoring sur les originaux.
+     */
+    enum Quantization {
+        NONE(null), INT8(null), TURBO8("bits8"), TURBO4("bits4"), TURBO2("bits2");
+
+        private final String bits;
+
+        Quantization(String bits) {
+            this.bits = bits;
+        }
+
+        static Quantization parse(String value, boolean legacyInt8) {
+            String v = value == null ? "" : value.strip().toUpperCase(java.util.Locale.ROOT);
+            if (v.isEmpty()) return legacyInt8 ? INT8 : NONE;
+            return valueOf(v);
+        }
+    }
+
+    private Quantization quantization = Quantization.NONE;
     private double oversampling = 2.0;
     private int hnswM;
     private int hnswEfConstruct = 200;
@@ -190,13 +210,31 @@ final class QdrantStore {
     @org.springframework.beans.factory.annotation.Autowired
     void configureStorage(@Value("${spectra.qdrant.native-hybrid:false}") boolean nativeHybrid,
                           @Value("${spectra.qdrant.int8:false}") boolean int8,
+                          @Value("${spectra.qdrant.quantization:}") String quantization,
                           @Value("${spectra.qdrant.oversampling:2}") double oversampling) {
         if (!Double.isFinite(oversampling) || oversampling < 1 || oversampling > 10) {
             throw new IllegalArgumentException("Qdrant oversampling must be between 1 and 10");
         }
         this.nativeHybrid = nativeHybrid;
-        this.int8 = int8;
+        this.quantization = Quantization.parse(quantization, int8);
         this.oversampling = oversampling;
+    }
+
+    /** Champs {@code vectors} et {@code quantization_config} d'une nouvelle collection dense. */
+    Map<String, Object> quantizationConfig(Map<String, Object> vectors) {
+        switch (quantization) {
+            case NONE -> {
+                return null;
+            }
+            case INT8 -> {
+                vectors.put("on_disk", true);
+                return Map.of("scalar", Map.of("type", "int8", "always_ram", true));
+            }
+            default -> {
+                vectors.put("memory", "cold");
+                return Map.of("turbo", Map.of("bits", quantization.bits, "memory", "pinned"));
+            }
+        }
     }
 
     /** Graphe HNSW des nouvelles collections ; {@code m = 0} laisse la valeur par défaut de Qdrant (16). */
@@ -266,7 +304,9 @@ final class QdrantStore {
         if (where != null) body.put("filter", filter(where));
         var params = new HashMap<>(searchParams);
         if (Boolean.TRUE.equals(params.get("exact"))) params.put("quantization", Map.of("ignore", true));
-        else if (int8) params.put("quantization", Map.of("rescore", true, "oversampling", oversampling));
+        else if (quantization != Quantization.NONE) {
+            params.put("quantization", Map.of("rescore", true, "oversampling", oversampling));
+        }
         if (!params.isEmpty()) body.put("params", params);
         return body;
     }
@@ -464,13 +504,11 @@ final class QdrantStore {
         if (size > 0) {
             vectors.put("size", size);
             vectors.put("distance", "Cosine");
-            if (int8) vectors.put("on_disk", true);
         }
+        Map<String, Object> quantized = size > 0 ? quantizationConfig(vectors) : null;
         var body = new LinkedHashMap<String, Object>(
                 Map.of("vectors", vectors, "metadata", stamp, "hnsw_config", hnswConfig()));
-        if (size > 0 && int8) {
-            body.put("quantization_config", Map.of("scalar", Map.of("type", "int8", "always_ram", true)));
-        }
+        if (quantized != null) body.put("quantization_config", quantized);
         if (size > 0 && nativeHybrid) body.put("sparse_vectors", Map.of(LEXICAL, Map.of("modifier", "idf")));
         call("PUT", path, body);
         if (size != 0) {
