@@ -43,6 +43,9 @@ function truncateMiddle(path: string, maxLen = 72): string {
   return `${path.slice(0, keepStart)}…${fileName}`;
 }
 
+/** Échecs réseau consécutifs tolérés avant d'abandonner le suivi d'une tâche d'export ou en masse. */
+const JOB_POLL_MAX_FAILURES = 5;
+
 const Cleanup: FC = () => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -301,20 +304,31 @@ const Cleanup: FC = () => {
   // Poll background export job
   useEffect(() => {
     if (!exportJob || (exportJob.status !== 'PENDING' && exportJob.status !== 'RUNNING')) return;
+    let failures = 0;
     const iv = setInterval(async () => {
       try {
         const res = await cleaningApi.getExportJob(exportJob.jobId);
+        failures = 0;
         setExportJob(res.data);
         if (res.data.status === 'COMPLETED') {
           setExportedOnce(true);
           window.location.assign(cleaningApi.downloadExportJobUrl(res.data.jobId));
+        } else if (res.data.status === 'FAILED') {
+          toast.error(t('cleanup.exportFailed', { error: res.data.error ?? '' }));
         }
       } catch {
-        clearInterval(iv);
+        // Une erreur réseau passagère ne doit pas figer l'écran sur « en cours » : on réessaie,
+        // et on prévient seulement après plusieurs échecs consécutifs.
+        failures += 1;
+        if (failures >= JOB_POLL_MAX_FAILURES) {
+          clearInterval(iv);
+          setExportJob(null);
+          toast.error(t('cleanup.jobStatusLost'));
+        }
       }
     }, 1500);
     return () => clearInterval(iv);
-  }, [exportJob]);
+  }, [exportJob, t]);
 
   const refreshAfterCorrection = () => {
     queryClient.invalidateQueries({ queryKey: ['cleaning-scan', scanIdParam] });
@@ -386,6 +400,9 @@ const Cleanup: FC = () => {
             void cleaningApi.undo(scanIdParam, token).then(u => {
               refreshAfterCorrection();
               toast.success(t('cleanup.undoSuccess', { size: formatBytes(u.data.reclaimableBytes, i18n.language) }));
+            }).catch(err => {
+              // Jeton expiré (redémarrage du serveur, plus de 20 corrections depuis) ou analyse supprimée.
+              toast.error(t('cleanup.undoFailed', { error: apiErrorMessage(err) }));
             });
           },
         },
@@ -398,9 +415,11 @@ const Cleanup: FC = () => {
   // Poll async bulk job (> 1,000 items)
   useEffect(() => {
     if (!bulkJob || (bulkJob.status !== 'PENDING' && bulkJob.status !== 'RUNNING')) return;
+    let failures = 0;
     const iv = setInterval(async () => {
       try {
         const res = await cleaningApi.getBulkJob(bulkJob.jobId);
+        failures = 0;
         setBulkJob(res.data);
         if (res.data.status === 'COMPLETED') {
           refreshAfterCorrection();
@@ -412,10 +431,15 @@ const Cleanup: FC = () => {
             undoToken: res.data.undoToken,
           });
         } else if (res.data.status === 'FAILED') {
-          toast.error(res.data.error ?? 'Bulk action failed');
+          toast.error(t('cleanup.bulkFailed', { error: res.data.error ?? '' }));
         }
       } catch {
-        clearInterval(iv);
+        failures += 1;
+        if (failures >= JOB_POLL_MAX_FAILURES) {
+          clearInterval(iv);
+          setBulkJob(null);
+          toast.error(t('cleanup.jobStatusLost'));
+        }
       }
     }, 1000);
     return () => clearInterval(iv);
@@ -789,8 +813,8 @@ const Cleanup: FC = () => {
                       </button>
                       {rank >= 0 && (
                         <>
-                          <button type="button" aria-label="Up" onClick={() => movePreferred(f.path, -1)} className="px-1">↑</button>
-                          <button type="button" aria-label="Down" onClick={() => movePreferred(f.path, 1)} className="px-1">↓</button>
+                          <button type="button" aria-label={t('cleanup.moveUp')} onClick={() => movePreferred(f.path, -1)} className="px-1">↑</button>
+                          <button type="button" aria-label={t('cleanup.moveDown')} onClick={() => movePreferred(f.path, 1)} className="px-1">↓</button>
                         </>
                       )}
                     </div>
@@ -1005,7 +1029,12 @@ const Cleanup: FC = () => {
                           })
                         : currentScan.phase === 'INVENTORY'
                           ? t('cleanup.phase.INVENTORY', { count: currentScan.filesSeen })
-                          : t(`cleanup.phase.${currentScan.phase ?? 'PLANNING'}`)}
+                          : (currentScan.phase === 'VERSIONS' || currentScan.phase === 'PLANNING') && currentScan.phaseTotal
+                            ? t('cleanup.phaseWithPercent', {
+                                label: t(`cleanup.phase.${currentScan.phase}`),
+                                percent: Math.min(100, Math.round((currentScan.phaseDone / currentScan.phaseTotal) * 100)),
+                              })
+                            : t(`cleanup.phase.${currentScan.phase ?? 'PLANNING'}`)}
                   </p>
                 </div>
                 <Button variant="outline" onClick={() => setConfirmCancel(true)}>
@@ -1013,7 +1042,7 @@ const Cleanup: FC = () => {
                 </Button>
               </div>
               <div className="w-full h-2 bg-outline-variant/20 overflow-hidden">
-                {(currentScan.phase === 'HASHING' || currentScan.phase === 'TEXT') && currentScan.phaseTotal && currentScan.phaseTotal > 0 ? (
+                {currentScan.phase !== 'INVENTORY' && currentScan.phaseTotal && currentScan.phaseTotal > 0 ? (
                   <div
                     className="h-full bg-primary transition-all duration-500"
                     style={{ width: `${Math.min(100, (currentScan.phaseDone / currentScan.phaseTotal) * 100)}%` }}
@@ -2404,6 +2433,12 @@ const Cleanup: FC = () => {
             {exportJob && (exportJob.status === 'PENDING' || exportJob.status === 'RUNNING') && (
               <p className="text-xs text-primary">
                 {t('cleanup.exportPreparing', { done: exportJob.processedRows, total: exportJob.totalRows })}
+              </p>
+            )}
+
+            {exportJob?.status === 'FAILED' && (
+              <p role="alert" className="text-xs text-error">
+                {t('cleanup.exportFailed', { error: exportJob.error ?? '' })}
               </p>
             )}
 

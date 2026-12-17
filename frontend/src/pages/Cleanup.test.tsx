@@ -18,6 +18,8 @@ const mockExecuteBulk = vi.fn();
 const mockUndo = vi.fn();
 const mockCompareFiles = vi.fn();
 const mockRequestLlmAssist = vi.fn();
+const mockStartExportJob = vi.fn();
+const mockGetExportJob = vi.fn();
 
 vi.mock('../services/cleaningApi', () => ({
   cleaningApi: {
@@ -38,6 +40,9 @@ vi.mock('../services/cleaningApi', () => ({
     undo: (...args: unknown[]) => mockUndo(...args),
     compareFiles: (...args: unknown[]) => mockCompareFiles(...args),
     requestLlmAssist: (...args: unknown[]) => mockRequestLlmAssist(...args),
+    startExportJob: (...args: unknown[]) => mockStartExportJob(...args),
+    getExportJob: (...args: unknown[]) => mockGetExportJob(...args),
+    downloadExportJobUrl: (id: string) => `/api/ged/cleaning/export-jobs/${id}/download`,
   },
 }));
 
@@ -545,5 +550,83 @@ describe('Cleanup page (Lot 2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Comparer le texte|Compare text/i }));
     expect(await screen.findByText(/Comparaison de texte \(non stockée\)|Text comparison \(not stored\)/i)).toBeInTheDocument();
     expect(await screen.findByText(/Forfait 6200 EUR/i)).toBeInTheDocument();
+  });
+  it('shows a failed background export instead of staying on "preparing"', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true,
+        activeScanId: null,
+        roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-big', label: 'Gros volume', status: 'COMPLETED', phase: null,
+        filesSeen: 12000, filesFailed: 0, bytesSeen: 12_000_000, phaseDone: 0, phaseTotal: 0,
+        algorithmVersion: '1.0.0', error: null,
+        createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
+        folders: [],
+        summary: {
+          totalFiles: 12000, totalBytes: 12_000_000, hashedFiles: 12000, exactGroups: 6000,
+          exactCopiesRemovable: 6000, reclaimableBytes: 6_000_000, acrossFolderGroups: 0, hardLinkFiles: 0,
+          issueCounts: {}, folders: [], folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [],
+          incompleteFolders: [], maxFilesReached: false, durationMs: 1000, algorithmVersion: '1.0.0',
+        },
+      },
+    });
+    mockListGroups.mockResolvedValue({ data: { items: [], nextCursor: null, previousCursor: null, total: 0 } });
+    const job = { jobId: 'job-1', scanId: 'scan-big', format: 'xlsx', scope: 'removable', processedRows: 0, totalRows: 6000, fileName: 'plan.xlsx' };
+    mockStartExportJob.mockResolvedValue({ data: { ...job, status: 'RUNNING', error: null } });
+    mockGetExportJob.mockResolvedValue({ data: { ...job, status: 'FAILED', error: 'disque plein' } });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-big&view=exact']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Exporter le plan|Export plan/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Télécharger$|^Download$/ }));
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 4000 });
+    expect(alert.textContent).toContain('disque plein');
+    expect(mockGetExportJob).toHaveBeenCalledWith('job-1');
+  });
+
+  it('shows planning progress instead of an endless pulse', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true,
+        activeScanId: 'scan-run',
+        roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-run', label: 'En cours', status: 'RUNNING', phase: 'PLANNING',
+        filesSeen: 1000, filesFailed: 0, bytesSeen: 1_000_000, phaseDone: 250, phaseTotal: 1000,
+        algorithmVersion: '1.0.0', error: null,
+        createdAt: '2026-12-16T10:00:00Z', completedAt: null,
+        folders: [], summary: null,
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-run']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/(Préparation du plan : 25 %|Preparing plan: 25%)/)).toBeInTheDocument();
   });
 });

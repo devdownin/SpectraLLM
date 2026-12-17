@@ -41,6 +41,7 @@ class CleaningLot4CorrectionsTest {
     @Autowired private CleaningScanFolderRepository folderRepo;
     @Autowired private CleaningFileRepository fileRepo;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private CleaningController cleaningController;
 
     @BeforeEach
     void resetDb() {
@@ -83,9 +84,22 @@ class CleaningLot4CorrectionsTest {
         assertThat(keepAllRes.reclaimableBytes()).isEqualTo(initialReclaimable - g1.reclaimableBytes());
         assertThat(keepAllRes.undoToken()).isNotBlank();
 
+        // L'annulation est conservée en base : elle survit à un redémarrage du serveur.
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_undo WHERE token = ? AND scan_id = ?", Long.class,
+                keepAllRes.undoToken(), scanId)).isEqualTo(1L);
+
         // 2. Undo restores exact initial reclaimable bytes
         var undoRes = correctionService.undo(scanId, keepAllRes.undoToken());
         assertThat(undoRes.reclaimableBytes()).isEqualTo(initialReclaimable);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_undo WHERE token = ?", Long.class, keepAllRes.undoToken())).isZero();
+        assertThatThrownBy(() -> correctionService.undo(scanId, keepAllRes.undoToken()))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+
+        // Un format d'export inconnu est une erreur de la requête (400), pas du serveur (500).
+        assertThat(cleaningController.startExportJob(scanId, "pdf", "removable", ";").getStatusCode().value())
+                .isEqualTo(400);
 
         // 3. SET_REFERENCE manually to copy in FolderB for group 1
         var copyInB = g1.sampleCopies().get(0);

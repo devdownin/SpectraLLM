@@ -189,6 +189,7 @@
                 <a href="#pipeline">Ingestion</a>
                 <a href="#retrieval">Recherche</a>
                 <a href="#specialization">Fine-tuning</a>
+                <a href="#cleanup">Désherber</a>
                 <a href="#architecture">Architecture</a>
                 <a href="#ecosystem">Écosystème</a>
             </div>
@@ -313,9 +314,31 @@
             <figure class="media glass"><img src="assets/training.png" width="1600" height="1280" loading="lazy" alt="Suivi de l’entraînement du modèle"><figcaption>Suivi du fine-tuning</figcaption></figure>
         </section>
 
+        <section id="cleanup" class="section">
+            <div class="section-heading">
+                <p class="eyebrow">05 / Désherber</p>
+                <h2>Faites le tri avant d'indexer</h2>
+                <p>Un module facultatif, en lecture seule, repère les doublons et les anciennes versions dans vos partages et bibliothèques SharePoint Online. Il ne supprime rien : il prépare un plan que vous validez et exportez.</p>
+            </div>
+            <div class="grid three">
+                    <article class="glass">
+                        <h3><span class="index" aria-hidden="true">01</span>Copies et quasi-copies</h3>
+                        <p>Copies exactes par empreinte (<strong>SHA-256</strong>, QuickXorHash SharePoint), même contenu Office, même texte dans un autre format et quasi-copies (<strong>MinHash LSH</strong>), avec alerte quand des montants ou des dates diffèrent.</p>
+                    </article>
+                    <article class="glass">
+                        <h3><span class="index" aria-hidden="true">02</span>Anciennes versions</h3>
+                        <p>Regroupement en familles de versions (nommage, dates, mentions de remplacement, similarité du texte) et proposition d'archivage des versions dépassées, jamais de la version en vigueur.</p>
+                    </article>
+                    <article class="glass">
+                        <h3><span class="index" aria-hidden="true">03</span>Revue sûre et réversible</h3>
+                        <p>Garde-fous (étiquettes de rétention M365, dossiers OneDrive synchronisés, liens physiques), décisions reprises d'une analyse à l'autre, annulation conservée même après un redémarrage, exports CSV, XLSX et <code>archive.xlsx</code>.</p>
+                    </article>
+            </div>
+        </section>
+
         <section id="architecture" class="section">
             <div class="section-heading">
-                <p class="eyebrow">05 / Architecture</p>
+                <p class="eyebrow">06 / Architecture</p>
                 <h2>Les composants de SpectraLLM</h2>
             </div>
             <ul class="stack">
@@ -380,7 +403,7 @@
 
         <section id="ecosystem" class="section">
             <div class="section-heading">
-                <p class="eyebrow">06 / Écosystème</p>
+                <p class="eyebrow">07 / Écosystème</p>
                 <h2>Trois projets reliés par MCP</h2>
                 <p>Chaque projet fonctionne de façon autonome. Ils peuvent aussi être lancés ensemble à partir des images Docker publiées.</p>
             </div>

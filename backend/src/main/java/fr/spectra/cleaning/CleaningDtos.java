@@ -157,6 +157,19 @@ public final class CleaningDtos {
                     validatedFiles, sharePointVersionedFiles, sharePointOldVersionsBytes, sharePointVersionAlerts);
         }
 
+        /** Copie avec le nombre de fichiers validés recalculé ; tous les autres compteurs sont conservés. */
+        public ScanSummary withValidatedFiles(long validatedFiles) {
+            return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, decisionsCarriedOver, decisionsNeedingReview,
+                    validatedFiles, sharePointVersionedFiles, sharePointOldVersionsBytes, sharePointVersionAlerts);
+        }
+
         /** Copie avec familles en attente et synthèse d'archivage recalculées ; tous les autres compteurs sont conservés. */
         public ScanSummary withArchive(long versionFamiliesPending, long archiveCount, long archiveBytes) {
             return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,

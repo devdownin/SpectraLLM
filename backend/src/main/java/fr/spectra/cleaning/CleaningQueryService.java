@@ -83,7 +83,9 @@ public class CleaningQueryService {
         }
         if (q != null && !q.isBlank()) {
             String like = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
-            where.append(" AND (f.file_name_lower LIKE ? ESCAPE '\\' OR f.relative_path_lower LIKE ? ESCAPE '\\') ");
+            // Recherche sur tous les membres du groupe : le nom d'une copie retrouve son groupe.
+            where.append(" AND EXISTS (SELECT 1 FROM cleaning_files m WHERE m.scan_id = f.scan_id AND m.sha256 = f.sha256"
+                    + " AND (m.file_name_lower LIKE ? ESCAPE '\\' OR m.relative_path_lower LIKE ? ESCAPE '\\')) ");
             params.add(like);
             params.add(like);
         }
@@ -127,8 +129,14 @@ public class CleaningQueryService {
         querySql.append(" LIMIT ?");
         pageParams.add(safeLimit + 1);
 
+        // Le curseur « name » reprend file_name_lower tel qu'en base, et non un nom recalculé depuis le chemin.
+        Map<Long, String> nameLowerById = new HashMap<>();
         List<CleaningDtos.FileItem> refRows = jdbcTemplate.query(
-                querySql.toString(), (rs, i) -> mapFileRow(rs, folderById), pageParams.toArray());
+                querySql.toString(), (rs, i) -> {
+                    CleaningDtos.FileItem item = mapFileRow(rs, folderById);
+                    nameLowerById.put(item.id(), rs.getString("file_name_lower"));
+                    return item;
+                }, pageParams.toArray());
 
         boolean hasMore = refRows.size() > safeLimit;
         List<CleaningDtos.FileItem> pageRefs = hasMore ? refRows.subList(0, safeLimit) : refRows;
@@ -162,7 +170,7 @@ public class CleaningQueryService {
         if (hasMore && !pageRefs.isEmpty()) {
             CleaningDtos.FileItem last = pageRefs.get(pageRefs.size() - 1);
             nextCursor = switch (effectiveSort) {
-                case "name" -> encodeCursor(0L, last.relativePath().substring(last.relativePath().lastIndexOf('/') + 1).toLowerCase(Locale.ROOT), last.id());
+                case "name" -> encodeCursor(0L, Objects.requireNonNullElse(nameLowerById.get(last.id()), ""), last.id());
                 case "count" -> encodeCursor(last.groupSize(), "", last.id());
                 default -> encodeCursor(last.reclaimableBytes(), "", last.id());
             };
@@ -271,8 +279,13 @@ public class CleaningQueryService {
         sql.append(" LIMIT ?");
         pageParams.add(safeLimit + 1);
 
+        Map<Long, String> nameLowerById = new HashMap<>();
         List<CleaningDtos.FileItem> rows = jdbcTemplate.query(
-                sql.toString(), (rs, i) -> mapFileRow(rs, folderById), pageParams.toArray());
+                sql.toString(), (rs, i) -> {
+                    CleaningDtos.FileItem item = mapFileRow(rs, folderById);
+                    nameLowerById.put(item.id(), rs.getString("file_name_lower"));
+                    return item;
+                }, pageParams.toArray());
         boolean hasMore = rows.size() > safeLimit;
         List<CleaningDtos.FileItem> page = hasMore ? rows.subList(0, safeLimit) : rows;
         String nextCursor = null;
@@ -280,7 +293,7 @@ public class CleaningQueryService {
             CleaningDtos.FileItem last = page.get(page.size() - 1);
             nextCursor = switch (effectiveSort) {
                 case "size" -> encodeCursor(last.sizeBytes(), "", last.id());
-                case "name" -> encodeCursor(0L, last.relativePath().substring(last.relativePath().lastIndexOf('/') + 1).toLowerCase(Locale.ROOT), last.id());
+                case "name" -> encodeCursor(0L, Objects.requireNonNullElse(nameLowerById.get(last.id()), ""), last.id());
                 default -> encodeCursor(0L, "", last.id());
             };
         }
