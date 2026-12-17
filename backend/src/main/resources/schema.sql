@@ -344,6 +344,7 @@ CREATE TABLE IF NOT EXISTS cleaning_files (
     etag              VARCHAR(255),
     retention_label   VARCHAR(255),
     native_version_count INTEGER,
+    native_versions_bytes BIGINT,
     decision_status   VARCHAR(32),
     decision_actor    VARCHAR(128)
 );
@@ -359,6 +360,7 @@ ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS web_url VARCHAR(2048);
 ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS etag VARCHAR(255);
 ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS retention_label VARCHAR(255);
 ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS native_version_count INTEGER;
+ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS native_versions_bytes BIGINT;
 ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS decision_status VARCHAR(32);
 ALTER TABLE cleaning_files ADD COLUMN IF NOT EXISTS decision_actor VARCHAR(128);
 

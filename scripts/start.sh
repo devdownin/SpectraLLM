@@ -135,6 +135,14 @@ if [[ -n "$TRAINER" || "${SPECTRA_FINE_TUNING_RUNNER:-$ENV_RUNNER}" == "http" ]]
     echo "    Première fois : l'image embarque torch, comptez plusieurs Go et un long build."
 fi
 
+# 2 ter. Stockage Qdrant : Qdrant refuse les sauts de version mineure (1.16 → 1.20 d'un
+# coup laisserait des migrations de stockage non appliquées). Si data/qdrant a été écrit
+# plus d'une mineure en dessous de la version demandée, on s'arrête avant de démarrer.
+if ! bash "$SCRIPT_DIR/qdrant-upgrade.sh" --check; then
+    echo "  Démarrage interrompu : aucune donnée n'a été modifiée." >&2
+    exit 1
+fi
+
 # 3. Se procurer les images : les tirer (--hub) ou les construire.
 if [[ -n "$HUB" ]]; then
     echo ""

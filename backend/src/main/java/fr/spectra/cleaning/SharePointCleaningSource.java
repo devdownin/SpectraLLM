@@ -462,21 +462,71 @@ public class SharePointCleaningSource implements CleaningSource {
         }
     }
 
-    /** Lit le nombre de versions natives SharePoint (appelé uniquement pour les membres d'une famille — §4.16.5). */
-    public Integer fetchNativeVersionCount(String connectionId, String driveId, String itemId) {
+    /**
+     * Versions natives SharePoint d'un fichier (§4.16.5) : nombre total (version courante incluse)
+     * et volume cumulé des versions antérieures. Les pages {@code @odata.nextLink} sont suivies,
+     * uniquement si elles restent sur l'hôte Microsoft Graph configuré (jeton jamais envoyé ailleurs).
+     */
+    public record NativeVersions(int count, long olderVersionsBytes) {}
+
+    /** Nombre maximal de pages {@code /versions} lues pour un même fichier (garde-fou). */
+    static final int MAX_VERSION_PAGES = 50;
+
+    /** Lit les versions natives SharePoint (appelé uniquement pour les membres d'une famille — §4.16.5). Null si illisible. */
+    public NativeVersions fetchNativeVersions(String connectionId, String driveId, String itemId) {
         try {
             CleaningProperties.SharePointConnectionConfig conn = findConnection(connectionId).orElse(null);
             if (conn == null) return null;
             String token = acquireAccessToken(conn, false);
-            HttpResponse<String> resp = sendGraphGet(token,
-                    "/drives/" + urlEncode(driveId) + "/items/" + urlEncode(itemId) + "/versions?$select=id", null);
-            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                JsonNode arr = mapper.readTree(resp.body()).path("value");
-                if (arr.isArray()) return arr.size();
+            String next = "/drives/" + urlEncode(driveId) + "/items/" + urlEncode(itemId)
+                    + "/versions?$select=id,size,lastModifiedDateTime";
+            int count = 0;
+            long totalBytes = 0L;
+            long currentSize = -1L;
+            String currentModified = null;
+            for (int page = 0; next != null && page < MAX_VERSION_PAGES; page++) {
+                HttpResponse<String> resp = sendGraphGet(token, next, null);
+                if (resp.statusCode() < 200 || resp.statusCode() >= 300) return null;
+                JsonNode root = mapper.readTree(resp.body());
+                JsonNode arr = root.path("value");
+                if (!arr.isArray()) return null;
+                for (JsonNode v : arr) {
+                    count++;
+                    long size = Math.max(0L, v.path("size").asLong(0L));
+                    totalBytes += size;
+                    // Version courante = la plus récente (ISO-8601 UTC : l'ordre lexicographique suit l'ordre chronologique).
+                    String mod = v.path("lastModifiedDateTime").asText("");
+                    if (currentSize < 0 || mod.compareTo(currentModified) > 0) {
+                        currentSize = size;
+                        currentModified = mod;
+                    }
+                }
+                String link = root.path("@odata.nextLink").asText(null);
+                next = (link != null && !link.isBlank() && isTrustedGraphUrl(link)) ? link : null;
             }
-            return null;
+            long older = count > 1 ? Math.max(0L, totalBytes - Math.max(0L, currentSize)) : 0L;
+            return new NativeVersions(count, older);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** Lit le nombre de versions natives SharePoint (version courante incluse). */
+    public Integer fetchNativeVersionCount(String connectionId, String driveId, String itemId) {
+        NativeVersions v = fetchNativeVersions(connectionId, driveId, itemId);
+        return v != null ? v.count() : null;
+    }
+
+    /** Vrai si l'URL absolue pointe vers le même schéma/hôte/port que l'URL Graph configurée. */
+    private boolean isTrustedGraphUrl(String url) {
+        try {
+            URI target = URI.create(url);
+            URI base = URI.create(properties.getSharepoint().getGraphBaseUrl());
+            return target.getScheme() != null && target.getScheme().equalsIgnoreCase(base.getScheme())
+                    && target.getHost() != null && target.getHost().equalsIgnoreCase(base.getHost())
+                    && target.getPort() == base.getPort();
+        } catch (Exception e) {
+            return false;
         }
     }
 
