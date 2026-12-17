@@ -118,6 +118,13 @@ public class GedService {
 
     // ── R2 — Cycle de vie ────────────────────────────────────────────────────
 
+    private RagQueryCache ragQueryCache;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRagQueryCache(RagQueryCache ragQueryCache) {
+        this.ragQueryCache = ragQueryCache;
+    }
+
     @Transactional
     public IngestedFileEntity transitionLifecycle(String sha256,
                                                    IngestedFileEntity.Lifecycle target,
@@ -136,6 +143,9 @@ public class GedService {
 
         if (target == IngestedFileEntity.Lifecycle.ARCHIVED) {
             writeManifest(doc); // R3
+        }
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(doc.getCollectionName());
         }
         return doc;
     }
@@ -254,6 +264,9 @@ public class GedService {
         // Invalide le cache : les stats afficheraient sinon l'ancienne répartition
         // pendant tout un TTL après une classification par lot.
         topCategoriesCachedAt = 0L;
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(doc.getCollectionName());
+        }
 
         audit(sha256, AuditLogEntity.Action.CLASSIFIED, actor,
               Map.of("categories", String.join(",", categories),

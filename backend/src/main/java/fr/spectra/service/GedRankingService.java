@@ -54,6 +54,12 @@ public class GedRankingService {
     private double approvedWeight = 0.10;
     private double freshnessWeight = 0.10;
     private double halfLifeDays = 365;
+    private RagQueryCache ragQueryCache;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRagQueryCache(RagQueryCache ragQueryCache) {
+        this.ragQueryCache = ragQueryCache;
+    }
 
     public GedRankingService(IngestedFileRepository documents, GedService ged,
                              CleaningVersionFamilyRepository families, CleaningVersionMemberRepository members,
@@ -117,6 +123,7 @@ public class GedRankingService {
         if (!details.isEmpty()) {
             documents.save(doc);
             ged.audit(sha256, AuditLogEntity.Action.RANKING_CHANGED, actor, details);
+            if (ragQueryCache != null) ragQueryCache.invalidateCollection(doc.getCollectionName());
         }
         return doc;
     }
@@ -172,6 +179,9 @@ public class GedRankingService {
                 documents.save(doc);
             }
             (isCurrent ? current : previous).add(sha);
+        }
+        if (ragQueryCache != null && (!current.isEmpty() || !previous.isEmpty())) {
+            ragQueryCache.invalidateAll();
         }
         return new FamilyApplication(label, current, previous, notInGed, unordered);
     }

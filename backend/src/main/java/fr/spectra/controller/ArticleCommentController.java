@@ -1,9 +1,11 @@
 package fr.spectra.controller;
 
+import fr.spectra.config.ApiRateLimiter;
 import fr.spectra.persistence.ArticleCommentEntity;
 import fr.spectra.service.ArticleCommentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,6 +26,12 @@ public class ArticleCommentController {
 
     private final ArticleCommentService commentService;
     private final Path dpoExportPath;
+    private ApiRateLimiter rateLimiter;
+
+    @Autowired(required = false)
+    void setRateLimiter(ApiRateLimiter rateLimiter) {
+        this.rateLimiter = rateLimiter;
+    }
 
     public ArticleCommentController(ArticleCommentService commentService,
                                     @Value("${spectra.dataset.dir:./data/dataset}") String datasetDir) {
@@ -52,6 +60,9 @@ public class ArticleCommentController {
         try {
             ArticleCommentEntity saved;
             if (body.generate()) {
+                if (rateLimiter != null) {
+                    rateLimiter.acquire(ApiRateLimiter.Bucket.AI_COMMENTS);
+                }
                 saved = commentService.generateAiComment(sha256, body.content(), actor);
             } else {
                 saved = commentService.addHumanComment(sha256, body.content(), actor);
@@ -131,7 +142,7 @@ public class ArticleCommentController {
         return m;
     }
 
-    record CommentRequest(
+    public record CommentRequest(
             /** Texte du commentaire humain, ou focus pour la génération IA. */
             String content,
             /** Si true, génère un commentaire IA via RAG au lieu d'enregistrer content tel quel. */

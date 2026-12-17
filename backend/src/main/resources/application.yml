@@ -71,6 +71,22 @@ spectra:
     rate-limit:
       calls-per-minute: ${SPECTRA_MCP_RATE_LIMIT_PER_MINUTE:60}
       burst: ${SPECTRA_MCP_RATE_LIMIT_BURST:10}
+  # Limitation de débit REST par seau à jetons sur les points d'entrée coûteux (/api/query*,
+  # /api/dataset/*/generate, /api/ingest*, commentaires IA). 0 appel/min désactive un seau.
+  rate-limit:
+    enabled: ${SPECTRA_RATE_LIMIT_ENABLED:true}
+    query:
+      calls-per-minute: ${SPECTRA_RATE_LIMIT_QUERY_PER_MINUTE:60}
+      burst: ${SPECTRA_RATE_LIMIT_QUERY_BURST:15}
+    dataset:
+      calls-per-minute: ${SPECTRA_RATE_LIMIT_DATASET_PER_MINUTE:10}
+      burst: ${SPECTRA_RATE_LIMIT_DATASET_BURST:3}
+    ingest:
+      calls-per-minute: ${SPECTRA_RATE_LIMIT_INGEST_PER_MINUTE:30}
+      burst: ${SPECTRA_RATE_LIMIT_INGEST_BURST:10}
+    ai-comments:
+      calls-per-minute: ${SPECTRA_RATE_LIMIT_AI_COMMENTS_PER_MINUTE:20}
+      burst: ${SPECTRA_RATE_LIMIT_AI_COMMENTS_BURST:5}
   llm:
     base-url: ${SPECTRA_LLM_BASE_URL:http://llm-chat:8081}
     model: ${SPECTRA_LLM_MODEL:qwen2.5-7b-instruct}
@@ -282,6 +298,15 @@ spectra:
     # pour un modèle affiné AVANT ce réglage (il a appris cette forme). Le dataset de
     # fine-tuning suit ce réglage, pour que le modèle s'entraîne sur ce qu'on lui sert.
     context-placement: ${SPECTRA_RAG_CONTEXT_PLACEMENT:user}
+    # Cache borné (LRU + TTL) des embeddings de requête et des résultats de récupération RAG.
+    # Invalidé automatiquement par génération de collection à chaque ingestion, suppression ou
+    # changement GED (cycle de vie, classification, classement).
+    cache:
+      enabled: ${SPECTRA_RAG_CACHE_ENABLED:true}
+      embedding-max-entries: ${SPECTRA_RAG_CACHE_EMBEDDING_MAX:1000}
+      embedding-ttl-seconds: ${SPECTRA_RAG_CACHE_EMBEDDING_TTL_SECONDS:1800}
+      retrieval-max-entries: ${SPECTRA_RAG_CACHE_RETRIEVAL_MAX:500}
+      retrieval-ttl-seconds: ${SPECTRA_RAG_CACHE_RETRIEVAL_TTL_SECONDS:300}
     # En-têtes contextuels : « Document : … / Section : … » préfixés au texte EMBEDDÉ de chaque
     # chunk (pas au texte stocké ni cité). Un chunk « la valeur est 512 » ne nomme pas son
     # sujet ; son titre et sa section, si. Effet sur les chunks indexés ou ré-indexés ensuite.

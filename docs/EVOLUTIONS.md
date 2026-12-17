@@ -53,10 +53,10 @@ la moitié `tune`, confirmation sur `holdout`).
 - **Spring Security + OIDC/JWT** : comptes, rôles, principal authentifié. L'acteur des actions GED
   et de l'audit est dérivé du principal, jamais d'un paramètre de requête.
 - **Séparation des privilèges** : lecture, ingestion, fine-tuning et administration distinctes.
-- **Limitation de débit** sur les points d'entrée coûteux (`/query`, génération de dataset et de DPO,
-  commentaires IA, ingestion), comme c'est déjà le cas pour MCP.
 - **ACL par document** : préalable à toute promesse de filtrage par droits, dans le RAG comme dans
   MCP. Les sources synchronisées n'importent pas encore d'ACL.
+
+> La limitation de débit sur les points d'entrée REST coûteux (`/api/query*`, génération de dataset/DPO, ingestion, commentaires IA) a été livrée — voir le [CHANGELOG](../CHANGELOG.md).
 
 ### Qualité du RAG
 
@@ -65,8 +65,8 @@ la moitié `tune`, confirmation sur `holdout`).
 - **Règles métier dans le classement** : modéliser dans la GED la version en vigueur, la validité et
   l'autorité d'un document, les reporter dans le payload Qdrant, puis les exploiter par Formula
   Queries calibrées.
-- **Cache de requêtes** : embeddings de requête et résultats de récupération, invalidés à la
-  ré-ingestion.
+
+> Le cache de requêtes RAG (embeddings de requête et résultats de récupération, invalidés automatiquement à la ré-ingestion et aux mutations GED) a été livré — voir le [CHANGELOG](../CHANGELOG.md).
 
 ### Ingestion
 
