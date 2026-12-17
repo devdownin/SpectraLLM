@@ -76,7 +76,9 @@ class UrlFetcherServiceTest {
         SpectraProperties props = mock(SpectraProperties.class);
         when(props.ingestion()).thenReturn(ingestion);
 
-        fetcher = new UrlFetcherService(builder, props);
+        // Résolveur fixe : les tests ne dépendent pas du DNS (environnements hors ligne).
+        fetcher = new UrlFetcherService(builder, props, host -> new java.net.InetAddress[] {
+                java.net.InetAddress.getByAddress(host, new byte[] {93, (byte) 184, (byte) 215, 14})});
     }
 
     // ── Dérivation du nom de fichier ──────────────────────────────────────────

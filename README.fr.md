@@ -27,7 +27,16 @@ Le savoir de votre organisation vit dans des PDF, des documents Word, des wikis 
 
 La plupart des outils vous donnent le RAG *ou* le fine-tuning, et vous laissent l'intégration. Spectra fait tout le parcours — automatiquement, sur votre matériel :
 
-<img src="docs/assets/spectraflux.png" alt="Architecture et Workflow Spectra" width="100%">
+```mermaid
+flowchart LR
+  A["📄 Documents<br/>PDF · DOCX · HTML · wikis<br/>local · S3 · web · SharePoint"] --> B["Ingestion<br/>parsing · chunks · embeddings"]
+  B --> C[("Qdrant + BM25<br/>GED")]
+  C --> D["RAG cité<br/>hybride · reranker"]
+  C --> E["Dataset<br/>Q&R · DPO"]
+  E --> F["Fine-tuning<br/>QLoRA / DPO"]
+  F --> G["Modèle GGUF<br/>llama.cpp · air-gap"]
+  G --> D
+```
 
 Un seul `docker compose up`. Une interface web pour tout le parcours. Vos données ne quittent jamais votre machine.
 

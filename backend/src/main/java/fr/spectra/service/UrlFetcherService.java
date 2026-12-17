@@ -3,6 +3,7 @@ package fr.spectra.service;
 import fr.spectra.config.SpectraProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -41,8 +42,23 @@ public class UrlFetcherService {
      */
     private final WebClient fetchWebClient;
     private final String browserlessUrl;
+    /** Résolution DNS du pré-contrôle SSRF ; remplaçable en test pour ne pas dépendre du réseau. */
+    private final HostResolver hostResolver;
 
+    /** Résout un nom d'hôte en adresses IP (par défaut {@link InetAddress#getAllByName}). */
+    @FunctionalInterface
+    interface HostResolver {
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
+    @Autowired
     public UrlFetcherService(WebClient.Builder webClientBuilder, SpectraProperties properties) {
+        this(webClientBuilder, properties, InetAddress::getAllByName);
+    }
+
+    UrlFetcherService(WebClient.Builder webClientBuilder, SpectraProperties properties,
+                      HostResolver hostResolver) {
+        this.hostResolver = hostResolver;
         this.webClient = webClientBuilder
                 .codecs(c -> c.defaultCodecs().maxInMemorySize(50 * 1024 * 1024)) // 50 MB
                 .build();
@@ -214,7 +230,7 @@ public class UrlFetcherService {
             throw new IllegalArgumentException("Hôte URL manquant : " + url);
         }
         try {
-            for (InetAddress addr : InetAddress.getAllByName(host)) {
+            for (InetAddress addr : hostResolver.resolve(host)) {
                 if (isForbiddenAddress(addr)) {
                     throw new IllegalArgumentException(
                             "Accès à une adresse interne/privée interdit (SSRF) : " + host + " → " + addr.getHostAddress());
