@@ -114,8 +114,75 @@ public final class CleaningDtos {
             String algorithmVersion,
             long decisionsCarriedOver,
             long decisionsNeedingReview,
-            long validatedFiles
+            long validatedFiles,
+            long sharePointVersionedFiles,
+            long sharePointOldVersionsBytes,
+            long sharePointVersionAlerts
     ) {
+        public ScanSummary(long totalFiles, long totalBytes, long hashedFiles, long exactGroups,
+                           long exactCopiesRemovable, long reclaimableBytes, long reclaimableBytesLocal,
+                           long reclaimableBytesSharePoint, long acrossFolderGroups, long hardLinkFiles,
+                           long textComparedFiles, long sameTextGroups, long sameOfficeContentGroups,
+                           long nearCopyGroups, long differentValuesAlerts, long reviewCount,
+                           long versionFamiliesTotal, long versionFamiliesEstablished, long versionFamiliesProbable,
+                           long versionFamiliesUnknown, long versionFamiliesPending, long archiveCount,
+                           long archiveBytes, long oldVersionsInGed, long sharePointSkippedShortcuts,
+                           long sharePointSkippedOneNote, long sharePointBytesDownloaded,
+                           Map<String, Long> issueCounts, List<FolderSummary> folders,
+                           List<FolderOverlap> folderOverlaps, List<DuplicateMountWarning> duplicateMountWarnings,
+                           List<String> absorbedFolders, List<String> incompleteFolders, boolean maxFilesReached,
+                           long durationMs, String algorithmVersion,
+                           long decisionsCarriedOver, long decisionsNeedingReview, long validatedFiles) {
+            this(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, decisionsCarriedOver, decisionsNeedingReview,
+                    validatedFiles, 0L, 0L, 0L);
+        }
+
+        /** Copie avec copies retirables / volume récupérable recalculés ; tous les autres compteurs sont conservés. */
+        public ScanSummary withRemovable(long exactCopiesRemovable, long reclaimableBytes) {
+            return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, decisionsCarriedOver, decisionsNeedingReview,
+                    validatedFiles, sharePointVersionedFiles, sharePointOldVersionsBytes, sharePointVersionAlerts);
+        }
+
+        /** Copie avec le nombre de fichiers validés recalculé ; tous les autres compteurs sont conservés. */
+        public ScanSummary withValidatedFiles(long validatedFiles) {
+            return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, decisionsCarriedOver, decisionsNeedingReview,
+                    validatedFiles, sharePointVersionedFiles, sharePointOldVersionsBytes, sharePointVersionAlerts);
+        }
+
+        /** Copie avec familles en attente et synthèse d'archivage recalculées ; tous les autres compteurs sont conservés. */
+        public ScanSummary withArchive(long versionFamiliesPending, long archiveCount, long archiveBytes) {
+            return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
+                    reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
+                    textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,
+                    reviewCount, versionFamiliesTotal, versionFamiliesEstablished, versionFamiliesProbable,
+                    versionFamiliesUnknown, versionFamiliesPending, archiveCount, archiveBytes, oldVersionsInGed,
+                    sharePointSkippedShortcuts, sharePointSkippedOneNote, sharePointBytesDownloaded,
+                    issueCounts, folders, folderOverlaps, duplicateMountWarnings, absorbedFolders, incompleteFolders,
+                    maxFilesReached, durationMs, algorithmVersion, decisionsCarriedOver, decisionsNeedingReview,
+                    validatedFiles, sharePointVersionedFiles, sharePointOldVersionsBytes, sharePointVersionAlerts);
+        }
+
         public ScanSummary(long totalFiles, long totalBytes, long hashedFiles, long exactGroups,
                            long exactCopiesRemovable, long reclaimableBytes, long reclaimableBytesLocal,
                            long reclaimableBytesSharePoint, long acrossFolderGroups, long hardLinkFiles,
@@ -165,8 +232,22 @@ public final class CleaningDtos {
             String retentionLabel,
             Integer nativeVersionCount,
             String decisionStatus,
-            String decisionActor
+            String decisionActor,
+            Long nativeVersionsBytes,
+            boolean nativeVersionAlert
     ) {
+        public FileItem(long id, long folderId, String folderLabel, String sourceType, String relativePath,
+                        String displayPath, long sizeBytes, Instant modifiedAt, String extension, String sha256,
+                        String issue, String suggestion, String reason, Long referenceFileId, String choiceSource,
+                        boolean gedKnown, String gedLifecycle, int groupSize, long reclaimableBytes,
+                        String externalId, String webUrl, String retentionLabel, Integer nativeVersionCount,
+                        String decisionStatus, String decisionActor) {
+            this(id, folderId, folderLabel, sourceType, relativePath, displayPath, sizeBytes, modifiedAt,
+                    extension, sha256, issue, suggestion, reason, referenceFileId, choiceSource,
+                    gedKnown, gedLifecycle, groupSize, reclaimableBytes, externalId, webUrl, retentionLabel,
+                    nativeVersionCount, decisionStatus, decisionActor, null, false);
+        }
+
         public FileItem(long id, long folderId, String folderLabel, String sourceType, String relativePath,
                         String displayPath, long sizeBytes, Instant modifiedAt, String extension, String sha256,
                         String issue, String suggestion, String reason, Long referenceFileId, String choiceSource,

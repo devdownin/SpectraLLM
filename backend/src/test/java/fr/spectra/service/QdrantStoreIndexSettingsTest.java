@@ -32,4 +32,15 @@ class QdrantStoreIndexSettingsTest {
         assertThatThrownBy(() -> store.configureIndex(65, 200)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> store.configureIndex(16, 3)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void comparaisonDeVersionPourLaRechercheDeSousChaine() {
+        assertThat(QdrantStore.atLeast("1.20.3", 1, 20)).isTrue();
+        assertThat(QdrantStore.atLeast("1.21.0-rc1", 1, 20)).isTrue();
+        assertThat(QdrantStore.atLeast("2.0.0", 1, 20)).isTrue();
+        assertThat(QdrantStore.atLeast("1.19.2", 1, 20)).isFalse();
+        assertThat(QdrantStore.atLeast("1.16.3", 1, 20)).isFalse();
+        assertThat(QdrantStore.atLeast("", 1, 20)).isFalse();
+        assertThat(QdrantStore.atLeast("null", 1, 20)).isFalse();
+    }
 }

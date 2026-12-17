@@ -237,6 +237,16 @@ public class CleaningArchiveExportService {
                     String.format(Locale.FRANCE, "%.2f Mo (%d octets)", totalBytes / (1024.0 * 1024.0), totalBytes), headerStyle);
             addInfoRow(readme, r++, "Familles d'anciennes versions encore en attente d'avis", String.valueOf(pendingVal), headerStyle);
             addInfoRow(readme, r++, "Fichiers modifiés ou introuvables au contrôle avant export", String.valueOf(modifiedOrMissingCount), headerStyle);
+            CleaningDtos.ScanSummary sum = queryService.parseSummary(scan);
+            if (sum != null && sum.sharePointVersionedFiles() > 0) {
+                addInfoRow(readme, r++, "Anciennes versions natives SharePoint",
+                        String.format(Locale.FRANCE,
+                                "%d fichier(s) des familles analysées conservent des versions antérieures dans SharePoint : %.2f Mo (%d octets). "
+                                        + "Ce volume n'est pas compris dans le volume à archiver ; il se gère dans l'historique des versions SharePoint "
+                                        + "ou par la limite de versions de la bibliothèque. %d fichier(s) dépassent le seuil d'alerte.",
+                                sum.sharePointVersionedFiles(), sum.sharePointOldVersionsBytes() / (1024.0 * 1024.0),
+                                sum.sharePointOldVersionsBytes(), sum.sharePointVersionAlerts()), headerStyle);
+            }
             if (missingDisplayPath) {
                 addInfoRow(readme, r++, "Avertissement chemins",
                         "Certaines racines n'ont pas de display-path configuré : les chemins affichés correspondent aux chemins du serveur.", headerStyle);
