@@ -15,6 +15,12 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Limitation de débit API et cache de requêtes RAG (Vague 3)
+
+- **Limitation de débit sur les endpoints coûteux (`ApiRateLimiter` + `ApiRateLimitFilter`) :** seaux à jetons indépendants pour `POST /api/query*` (`query`, 60/min, rafale 15), `POST /api/dataset/{,dpo/}generate` (`dataset`, 10/min, rafale 3), `POST /api/ingest{,/url}` (`ingest`, 30/min, rafale 10) et la génération de commentaires IA `POST /api/ged/documents/{sha256}/comments` avec `generate=true` (`ai-comments`, 20/min, rafale 5 ; les commentaires humains ne sont pas limités). Retourne HTTP `429 Too Many Requests` (`application/problem+json`) avec en-tête `Retry-After` et compteur Micrometer `spectra.api.rate_limit.rejected`. Exécuté après `ApiKeyFilter` (`@Order(20)` vs `@Order(10)`). Configurable via `SPECTRA_RATE_LIMIT_*` (`0` désactive un seau).
+- **Cache de requêtes RAG (`RagQueryCache`) :** double cache borné LRU + TTL pour les embeddings de requête (`(modèle, texte)`, 1 000 entrées / 30 min par défaut) et les résultats de récupération (`collection`, génération, question, mode hybride/natif, pondération BM25, filtre résolu ; 500 entrées / 5 min). Invalidation automatique et sans course critique (compteur de génération par collection) lors de toute ingestion, suppression, ré-indexation, ou mutation GED (`ChromaDbClient`, `FtsService`, `GedService`, `GedRankingService`). Les résultats dégradés BM25-only ne sont jamais mis en cache. Métriques Micrometer `spectra.rag.cache.requests` et `spectra.rag.cache.invalidations`. Configurable via `SPECTRA_RAG_CACHE_*`.
+- **Hygiène JVM :** arrêt propre `@PreDestroy` du pool `searchExecutor` de `HybridSearchService`.
+
 ### Corrigé & amélioré — Module « Désherber » (Vague 2 — UI/UX, auth & performance)
 
 - **Source SharePoint dans le formulaire de lancement** : bascule « Dossiers du serveur » / « SharePoint », sélecteur de connexion, bouton « Tester la connexion » (`POST /api/ged/cleaning/sharepoint/test-connection`), navigation `site → bibliothèque → dossier` et lancement d'analyse SharePoint sans racine locale requise.

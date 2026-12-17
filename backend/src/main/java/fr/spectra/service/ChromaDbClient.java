@@ -89,6 +89,18 @@ public class ChromaDbClient {
     // P1 — Cache name → (id, estampille embedding) pour éviter un POST ChromaDB à chaque appel
     private final ConcurrentHashMap<String, CollectionRef> collectionCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> collectionNamesById = new ConcurrentHashMap<>();
+    private RagQueryCache ragQueryCache;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRagQueryCache(RagQueryCache ragQueryCache) {
+        this.ragQueryCache = ragQueryCache;
+    }
+
+    private void invalidateCacheForCollectionId(String collectionId) {
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(collectionNameForId(collectionId));
+        }
+    }
 
     private String collectionNameForId(String collectionId) {
         if (collectionId == null) return null;
@@ -500,6 +512,7 @@ public class ChromaDbClient {
         }
         if (qdrant != null) {
             qdrant.update(collectionId, ids, embeddings);
+            if (ragQueryCache != null) ragQueryCache.invalidateAll();
             return;
         }
         Map<String, Object> body = Map.of("ids", ids, "embeddings", embeddings);
@@ -509,6 +522,7 @@ public class ChromaDbClient {
                 .retrieve()
                 .bodyToMono(Void.class)
                 .block(TIMEOUT_ADD);
+        if (ragQueryCache != null) ragQueryCache.invalidateAll();
     }
 
     /**
@@ -547,6 +561,7 @@ public class ChromaDbClient {
         collectionCache.put(collectionName,
                 new CollectionRef(collectionId, embeddingModel, scheme, EmbeddingContract.TEXT_VERSION));
         warnedPromptScheme.remove(collectionName);
+        if (ragQueryCache != null) ragQueryCache.invalidateAll();
         log.info("Collection '{}' ré-estampillée avec le modèle d'embedding '{}'", collectionName, embeddingModel);
     }
 
@@ -590,6 +605,7 @@ public class ChromaDbClient {
                     .bodyToMono(Void.class)
                     .block(TIMEOUT_ADD);  // P3 — timeout étendu pour grands batches
 
+            invalidateCacheForCollectionId(collectionId);
             log.info("Ajouté {} chunks dans la collection {}", chunks.size(), collectionId);
         }
     }
@@ -1123,6 +1139,9 @@ public class ChromaDbClient {
                         .bodyValue(Map.of("ids", ids.subList(start, Math.min(start + BULK_PAGE_SIZE, ids.size()))))
                         .retrieve().bodyToMono(Void.class).block(TIMEOUT_BULK_GET);
             }
+            if (!ids.isEmpty()) {
+                invalidateCacheForCollectionId(collectionId);
+            }
         }
     }
 
@@ -1136,7 +1155,11 @@ public class ChromaDbClient {
     @SuppressWarnings("unchecked")
     public int deleteByMetadata(String collectionId, String field, String value) {
         try (var collectionLease = leaseId(collectionId)) {
-            if (qdrant != null) return qdrant.deleteWhere(collectionId, Map.of(field, value));
+            if (qdrant != null) {
+                int removed = qdrant.deleteWhere(collectionId, Map.of(field, value));
+                if (removed > 0) invalidateCacheForCollectionId(collectionId);
+                return removed;
+            }
             // P2 — filtre where : seuls les IDs concernés sont récupérés
             Map<String, Object> body = Map.of(
                     "where",   Map.of(field, Map.of("$eq", value)),
@@ -1160,6 +1183,7 @@ public class ChromaDbClient {
                     .bodyToMono(Void.class)
                     .block(TIMEOUT_BULK_GET);
 
+            invalidateCacheForCollectionId(collectionId);
             return ids.size();
         }
     }

@@ -194,6 +194,12 @@ public class RagService {
     private final LlmChatClient llmClient;
     private final Optional<RerankerClient> rerankerClient;
     private final Optional<HybridSearchService> hybridSearchService;
+    private RagQueryCache ragQueryCache;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRagQueryCache(RagQueryCache ragQueryCache) {
+        this.ragQueryCache = ragQueryCache;
+    }
     private final Optional<AgenticRagService> agenticRagService;
     private final Optional<ConversationalRagService> conversationalRagService;
     private final Optional<CorrectiveRagService> correctiveRagService;
@@ -1491,13 +1497,41 @@ public class RagService {
     private SingleQueryResult executeSingleQueryAdmitted(String question, String collectionId,
                                                   String collectionName, int retrieveCount, boolean useHybrid,
                                                   RetrievalFilterResolver.ResolvedFilter filter) {
+        RagQueryCache cache = this.ragQueryCache;
+        RagQueryCache.RetrievalKey retrievalKey = null;
+        if (cache != null && cache.isEnabled()) {
+            long gen = cache.currentGeneration(collectionName);
+            float bm25Weight = props.hybridSearch() != null ? props.hybridSearch().effectiveBm25Weight() : 1.0f;
+            retrievalKey = RagQueryCache.retrievalKey(
+                    collectionName, gen, question, retrieveCount, useHybrid,
+                    chromaDbClient.nativeHybridEnabled(), bm25Weight, filter);
+            Optional<SingleQueryResult> cached = cache.getRetrieval(retrievalKey, SingleQueryResult.class);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
+
         List<Float> embedding;
         boolean lexicalFallback = false;
         try {
-            embedding = embeddingService.embed(queryGuard.queryText(question,
-                    EmbeddingContract.orDefault(chromaDbClient.embeddingContract(collectionName))));
-            if (embedding == null || embedding.isEmpty()) {
-                throw new IllegalStateException("Embedding de requête absent");
+            EmbeddingContract contract = EmbeddingContract.orDefault(chromaDbClient.embeddingContract(collectionName));
+            String queryText = queryGuard.queryText(question, contract);
+            String modelKey = contract.model() != null && !contract.model().isBlank()
+                    ? contract.model()
+                    : (props.llm() != null && props.llm().embeddingModel() != null ? props.llm().embeddingModel() : "default");
+            Optional<List<Float>> cachedEmb = (cache != null && cache.isEnabled())
+                    ? cache.getEmbedding(modelKey, queryText)
+                    : Optional.empty();
+            if (cachedEmb.isPresent()) {
+                embedding = cachedEmb.get();
+            } else {
+                embedding = embeddingService.embed(queryText);
+                if (embedding == null || embedding.isEmpty()) {
+                    throw new IllegalStateException("Embedding de requête absent");
+                }
+                if (cache != null && cache.isEnabled()) {
+                    cache.putEmbedding(modelKey, queryText, embedding);
+                }
             }
         } catch (ChromaDbClient.EmbeddingModelMismatchException mismatch) {
             throw mismatch;
@@ -1510,14 +1544,21 @@ public class RagService {
             log.warn("Retrieval dégradé BM25-only : embedding indisponible — {}", failure.getMessage());
         }
 
+        SingleQueryResult result;
         if (useHybrid) {
             List<HybridSearchService.HybridChunk> results = lexicalFallback
                     ? hybridSearchService.get().searchLexical(question, collectionName, retrieveCount, filter)
                     : hybridSearchService.get().search(question, embedding, collectionId, collectionName,
                             retrieveCount, filter);
-            return hybridResult(results);
+            result = hybridResult(results);
+        } else {
+            result = denseResult(FilteredVectorSearch.query(chromaDbClient, collectionId, embedding, retrieveCount, filter));
         }
-        return denseResult(FilteredVectorSearch.query(chromaDbClient, collectionId, embedding, retrieveCount, filter));
+
+        if (!lexicalFallback && retrievalKey != null && cache != null && cache.isEnabled()) {
+            cache.putRetrieval(retrievalKey, result);
+        }
+        return result;
     }
 
     private static SingleQueryResult hybridResult(List<HybridSearchService.HybridChunk> results) {

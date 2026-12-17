@@ -175,6 +175,13 @@ public class FtsService {
         return props.chromadb() != null ? props.chromadb().effectiveCollection() : "spectra_documents";
     }
 
+    private RagQueryCache ragQueryCache;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRagQueryCache(RagQueryCache ragQueryCache) {
+        this.ragQueryCache = ragQueryCache;
+    }
+
     /**
      * Rebuilds the BM25 index for a collection by fetching all chunks from ChromaDB.
      * Runs in the background; does not block startup.
@@ -182,6 +189,7 @@ public class FtsService {
     public void rebuildCollection(String collectionName) {
         try (var lease = acquireCollection(collectionName)) {
             rebuildAvailableCollection(collectionName);
+            if (ragQueryCache != null) ragQueryCache.invalidateCollection(collectionName);
         }
     }
 
@@ -378,6 +386,9 @@ public class FtsService {
 
     private void mutateIndex(String collectionName, java.util.function.Consumer<BM25Index> mutation,
                              boolean create, int weight) {
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(collectionName);
+        }
         try (var lease = acquireCollection(collectionName)) {
             CollectionState state = state(collectionName);
             synchronized (state) {

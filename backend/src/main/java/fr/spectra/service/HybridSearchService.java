@@ -2,6 +2,7 @@ package fr.spectra.service;
 
 import fr.spectra.config.SpectraProperties;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,11 @@ public class HybridSearchService {
                         t.setDaemon(true);
                         return t;
                     });
+
+    @PreDestroy
+    void shutdown() {
+        searchExecutor.shutdownNow();
+    }
 
     private MeterRegistry retrievalMeters;
 

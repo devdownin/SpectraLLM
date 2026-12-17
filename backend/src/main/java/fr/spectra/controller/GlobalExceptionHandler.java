@@ -1,5 +1,6 @@
 package fr.spectra.controller;
 
+import fr.spectra.config.RateLimitExceededException;
 import fr.spectra.service.LlmUnavailableException;
 import fr.spectra.service.extraction.ExtractionException;
 import jakarta.validation.ConstraintViolationException;
@@ -72,6 +73,19 @@ public class GlobalExceptionHandler {
 
     /** Indice de repli envoyé au client sur un 429 s'il n'a pas été précisé sur l'exception. */
     private static final String DEFAULT_RETRY_AFTER_SECONDS = "5";
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleRateLimitExceeded(RateLimitExceededException e) {
+        log.warn("Limite de débit atteinte (bucket={}, retryAfter={}s)", e.bucket(), e.retryAfterSeconds());
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.TOO_MANY_REQUESTS);
+        problem.setTitle("Trop de requêtes");
+        problem.setDetail(e.getMessage());
+        problem.setProperty("bucket", e.bucket());
+        problem.setProperty("retryAfterSeconds", e.retryAfterSeconds());
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()));
+        return new ResponseEntity<>(problem, headers, HttpStatus.TOO_MANY_REQUESTS);
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ProblemDetail> handleResponseStatus(ResponseStatusException e) {
