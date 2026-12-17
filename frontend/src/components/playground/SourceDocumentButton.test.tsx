@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -16,7 +16,8 @@ it('opens the resolved identity and preserves the Playground source as the retur
   vi.mocked(resolveSourceDocument).mockResolvedValue('exact-sha'); show();
   await userEvent.click(screen.getByRole('button', { name: 'Open document' }));
   expect(resolveSourceDocument).toHaveBeenCalledWith('same.pdf', 'domain');
-  expect(screen.getByTestId('location')).toHaveTextContent('/documents?doc=exact-sha');
+  // La navigation suit la résolution asynchrone : l'attendre au lieu de lire l'URL tout de suite.
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/documents?doc=exact-sha'));
   expect(screen.getByTestId('location')).toHaveTextContent('source-1-2'); expect(screen.getByTestId('location')).toHaveTextContent('/playground');
 });
 it.each(['ambiguous', 'missing', 'offline'])('stays in Playground when source resolution is %s', async failure => {
