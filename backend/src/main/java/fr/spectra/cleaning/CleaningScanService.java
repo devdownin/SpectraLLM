@@ -804,19 +804,14 @@ public class CleaningScanService {
                 for (Future<?> f : futures) {
                     try { f.get(); } catch (ExecutionException ignored) {}
                     catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+                    // Écrit au fil de l'eau : la mémoire reste bornée et un arrêt brutal ne perd qu'un lot.
+                    if (hashUpdates.size() >= INSERT_BATCH_SIZE) flushHashUpdates(hashUpdates);
                 }
             } finally {
                 pool.shutdownNow();
             }
 
-            if (!hashUpdates.isEmpty()) {
-                List<Object[]> batch = new ArrayList<>(hashUpdates);
-                for (int i = 0; i < batch.size(); i += INSERT_BATCH_SIZE) {
-                    List<Object[]> sub = batch.subList(i, Math.min(batch.size(), i + INSERT_BATCH_SIZE));
-                    txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                            "UPDATE cleaning_files SET sha256 = ?, quick_xor_hash = COALESCE(?, quick_xor_hash), office_content_hash = ? WHERE id = ?", sub));
-                }
-            }
+            flushHashUpdates(hashUpdates);
             if (!issueUpdates.isEmpty()) {
                 List<Object[]> batch = new ArrayList<>(issueUpdates);
                 txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
@@ -916,6 +911,24 @@ public class CleaningScanService {
 
         updatePhaseDone(scanId, bytesDone.get());
         return new HashingStats(hashedTotal.get(), spBytesDownloaded.get());
+    }
+
+    private void flushHashUpdates(ConcurrentLinkedQueue<Object[]> queue) {
+        List<Object[]> batch = new ArrayList<>(INSERT_BATCH_SIZE);
+        Object[] next;
+        while ((next = queue.poll()) != null) {
+            batch.add(next);
+            if (batch.size() >= INSERT_BATCH_SIZE) {
+                writeHashBatch(batch);
+                batch = new ArrayList<>(INSERT_BATCH_SIZE);
+            }
+        }
+        if (!batch.isEmpty()) writeHashBatch(batch);
+    }
+
+    private void writeHashBatch(List<Object[]> batch) {
+        txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
+                "UPDATE cleaning_files SET sha256 = ?, quick_xor_hash = COALESCE(?, quick_xor_hash), office_content_hash = ? WHERE id = ?", batch));
     }
 
     private CleaningDtos.ScanSummary runPlanningPhase(
@@ -1109,8 +1122,7 @@ public class CleaningScanService {
         // L3-5: Detect SAME_OFFICE_CONTENT relations (different binary sha256, identical office_content_hash -> REVIEW, NEVER REMOVE_CANDIDATE)
         long sameOfficeContentGroups = detectSameOfficeContent(scanId, folderById);
 
-        // Read-only GED link marking (ingested_files + source_documents)
-        markGedLinksReadOnly(scanId);
+        // Liens GED déjà marqués avant la phase VERSIONS : les empreintes n'ont pas changé depuis.
 
         // Build issue counts & totals
         Map<String, Long> issueCounts = new LinkedHashMap<>();

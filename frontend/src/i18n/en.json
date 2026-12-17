@@ -1763,6 +1763,12 @@
     "p2LlmAssistCache": "From cache",
     "p2LlmAssistRejected": "Model response rejected by server validation ({{reason}}).",
     "p2ExportScopeValidated": "Validated plan (human decisions only)",
-    "p2ActorDisclaimer": "Without user authentication, the actor is indicative only. The validated plan assists review; it is not a binding approval."
+    "p2ActorDisclaimer": "Without user authentication, the actor is indicative only. The validated plan assists review; it is not a binding approval.",
+    "exportFailed": "Export preparation failed: {{error}}",
+    "undoFailed": "This change could not be undone: {{error}}",
+    "bulkFailed": "Bulk action failed: {{error}}",
+    "jobStatusLost": "Tracking stopped: the server is not responding. Reload the page to see the task status.",
+    "moveUp": "Move up",
+    "moveDown": "Move down"
   }
 }

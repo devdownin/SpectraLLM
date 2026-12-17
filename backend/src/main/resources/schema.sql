@@ -419,6 +419,8 @@ CREATE INDEX IF NOT EXISTS idx_cleaning_vf_scan        ON cleaning_version_famil
 CREATE INDEX IF NOT EXISTS idx_cleaning_vm_family      ON cleaning_version_members(family_id, version_rank ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_cleaning_vm_scan_file   ON cleaning_version_members(scan_id, file_id);
 CREATE INDEX IF NOT EXISTS idx_cleaning_files_scan_ext ON cleaning_files(scan_id, external_id);
+-- Réutilisation des empreintes SharePoint d'une analyse à l'autre (recherche par external_id seul).
+CREATE INDEX IF NOT EXISTS idx_cleaning_files_external ON cleaning_files(external_id);
 CREATE INDEX IF NOT EXISTS idx_cleaning_files_scan_office ON cleaning_files(scan_id, office_content_hash);
 
 -- Module Désherber (P2 — §6) : décisions humaines conservées d'un scan à l'autre (7e table).

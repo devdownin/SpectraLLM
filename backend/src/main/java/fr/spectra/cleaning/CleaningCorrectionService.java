@@ -429,7 +429,8 @@ public class CleaningCorrectionService {
             if (criteria.q() != null && !criteria.q().isBlank()) {
                 String like = "%" + criteria.q().trim().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-                sql.append(" AND (f.file_name_lower LIKE ? ESCAPE '\\' OR f.relative_path_lower LIKE ? ESCAPE '\\') ");
+                sql.append(" AND EXISTS (SELECT 1 FROM cleaning_files m WHERE m.scan_id = f.scan_id AND m.sha256 = f.sha256"
+                        + " AND (m.file_name_lower LIKE ? ESCAPE '\\' OR m.relative_path_lower LIKE ? ESCAPE '\\')) ");
                 params.add(like);
                 params.add(like);
             }

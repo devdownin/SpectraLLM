@@ -135,6 +135,10 @@ class CleaningP2HumanReviewTest {
                 queryService.listExactGroups(scan1.getId(), null, null, "reclaimable", null, null, 20);
         assertThat(exactGroups1.items()).hasSize(1);
         String dupSha = exactGroups1.items().get(0).sha256();
+        // La recherche porte sur tous les membres : le nom de la copie retrouve le groupe.
+        assertThat(exactGroups1.items().get(0).referenceFile().relativePath()).doesNotContain("copie");
+        assertThat(queryService.listExactGroups(scan1.getId(), null, null, "reclaimable", "contrat_copie", null, 20).items())
+                .extracting(CleaningDtos.ExactGroupItem::sha256).containsExactly(dupSha);
         correctionService.patchGroup(scan1.getId(), dupSha, new CleaningDtos.GroupPatchRequest("KEEP_ALL", null), "alice");
 
         // User confirms the v1/v2 version family -> persists VERSION_OF + KEEP

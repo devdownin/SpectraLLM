@@ -1763,6 +1763,12 @@
     "p2LlmAssistCache": "Depuis le cache",
     "p2LlmAssistRejected": "Réponse du modèle rejetée par la validation serveur ({{reason}}).",
     "p2ExportScopeValidated": "Plan validé (décisions humaines uniquement)",
-    "p2ActorDisclaimer": "Sans authentification par utilisateur, l'acteur est indicatif. Le plan validé aide au travail ; il ne constitue pas une approbation probante."
+    "p2ActorDisclaimer": "Sans authentification par utilisateur, l'acteur est indicatif. Le plan validé aide au travail ; il ne constitue pas une approbation probante.",
+    "exportFailed": "La préparation de l'export a échoué : {{error}}",
+    "undoFailed": "Impossible d'annuler cette correction : {{error}}",
+    "bulkFailed": "L'action en masse a échoué : {{error}}",
+    "jobStatusLost": "Suivi interrompu : le serveur ne répond plus. Rechargez la page pour voir l'état de la tâche.",
+    "moveUp": "Monter",
+    "moveDown": "Descendre"
   }
 }

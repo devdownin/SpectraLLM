@@ -80,7 +80,9 @@ public class CleaningQueryService {
         }
         if (q != null && !q.isBlank()) {
             String like = "%" + escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
-            where.append(" AND (f.file_name_lower LIKE ? ESCAPE '\\' OR f.relative_path_lower LIKE ? ESCAPE '\\') ");
+            // Recherche sur tous les membres du groupe : le nom d'une copie retrouve son groupe.
+            where.append(" AND EXISTS (SELECT 1 FROM cleaning_files m WHERE m.scan_id = f.scan_id AND m.sha256 = f.sha256"
+                    + " AND (m.file_name_lower LIKE ? ESCAPE '\\' OR m.relative_path_lower LIKE ? ESCAPE '\\')) ");
             params.add(like);
             params.add(like);
         }

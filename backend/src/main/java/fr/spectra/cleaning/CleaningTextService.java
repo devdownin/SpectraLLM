@@ -229,6 +229,10 @@ public class CleaningTextService {
                 t.setDaemon(true);
                 return t;
             });
+            // Une extraction expirée continue de tourner si l'analyseur ignore l'interruption : on borne le
+            // nombre d'extractions vivantes (en cours + abandonnées) à 2 × threads pour ne pas accumuler
+            // des threads qui consomment du CPU sans fin sur un lot de fichiers pathologiques.
+            Semaphore liveExtractions = new Semaphore(threads * 2);
             ExecutorService timeoutRunner = Executors.newCachedThreadPool(r -> {
                 Thread t = new Thread(r, "cleaning-text-task");
                 t.setDaemon(true);
@@ -240,7 +244,7 @@ public class CleaningTextService {
                     futures.add(workerPool.submit(() -> {
                         if (cancelled.get()) return;
                         CandidateRow rep = uniqueGroups.get(idx).get(0);
-                        ExtractionOutcome res = extractWithTimeout(rep, folderById.get(rep.folderId()), minWords, timeoutSec, timeoutRunner);
+                        ExtractionOutcome res = extractWithTimeout(rep, folderById.get(rep.folderId()), minWords, timeoutSec, timeoutRunner, liveExtractions);
                         outcomes.put(idx, res);
                         long d = doneCount.incrementAndGet();
                         if (d % 25 == 0 || d == totalWork) {
@@ -462,8 +466,32 @@ public class CleaningTextService {
     }
 
     private ExtractionOutcome extractWithTimeout(CandidateRow row, CleaningScanFolderEntity folder,
-                                                 int minWords, int timeoutSec, ExecutorService runner) {
-        Future<ExtractionOutcome> future = runner.submit(() -> extractSingle(row, folder, minWords));
+                                                 int minWords, int timeoutSec, ExecutorService runner,
+                                                 Semaphore liveExtractions) {
+        try {
+            // Toutes les places sont prises par des extractions bloquées : le fichier est classé sans texte
+            // plutôt que d'ouvrir un thread de plus.
+            if (!liveExtractions.tryAcquire(timeoutSec, TimeUnit.SECONDS)) {
+                log.debug("Extraction texte ignorée (extractions bloquées en cours) pour le fichier id={}", row.id());
+                return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+        }
+        Future<ExtractionOutcome> future;
+        try {
+            future = runner.submit(() -> {
+                try {
+                    return extractSingle(row, folder, minWords);
+                } finally {
+                    liveExtractions.release();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            liveExtractions.release();
+            return new ExtractionOutcome(null, null, null, null, null, CleaningModels.FileIssue.NO_TEXT.name());
+        }
         try {
             return future.get(timeoutSec, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
