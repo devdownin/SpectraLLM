@@ -25,6 +25,7 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 - Trois signaux par document de la GED : version en vigueur, date d'effet, statut (`DRAFT`, `APPROVED`). Saisie par `PUT /api/ged/documents/{sha256}/ranking`, ou report d'une famille de versions Désherber **confirmée** (`POST /api/ged/cleaning/scans/{scanId}/version-families/{familyId}/apply-to-ged`) : le membre « actuel » devient version en vigueur, les anciens non. Chaque changement est audité (`RANKING_CHANGED`).
 - `SPECTRA_RANKING_ENABLED=true` applique un bonus de rang `(1 + bonus) / (60 + rang)` après la fusion ou le reranker (poids `SPECTRA_RANKING_*_WEIGHT`, demi-vie `SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS`). Désactivé par défaut ; une ancienne version reste trouvable quand elle est seule à répondre.
+- Interface : section « Classement dans la recherche » dans la fiche document de la GED, et bouton « Appliquer à la GED » sur les familles de versions confirmées dans Désherber.
 
 ### Modifié — cache KV du chat compressé en `q8_0` par défaut
 

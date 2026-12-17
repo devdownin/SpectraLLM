@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '../lib/apiError';
+import type { RankingSignals } from '../types/api';
 
 const api = axios.create({
   baseURL: '/api',
@@ -70,6 +71,8 @@ export const gedApi = {
   removeTags: (sha256: string, tags: string[], actor = 'ui') =>
     api.delete(`/ged/documents/${sha256}/tags?actor=${actor}`, { data: tags }),
   getAuditTrail: (sha256: string) => api.get(`/ged/documents/${sha256}/audit`),
+  updateRanking: (sha256: string, signals: RankingSignals, actor = 'ui') =>
+    api.put(`/ged/documents/${sha256}/ranking?actor=${actor}`, signals),
   listDeletions: (params?: { q?: string; page?: number; size?: number }) =>
     api.get('/ged/audit/deletions', { params }),
   getStats: () => api.get('/ged/stats'),

@@ -353,6 +353,21 @@ const Cleanup: FC = () => {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
+  const applyFamilyToGedMutation = useMutation({
+    mutationFn: (familyId: number) => cleaningApi.applyFamilyToGed(scanIdParam!, familyId).then((r) => r.data),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['ged-documents'] });
+      queryClient.invalidateQueries({ queryKey: ['ged-document'] });
+      toast.success(t('cleanup.versionsAppliedToGed', {
+        current: res.current.length,
+        previous: res.previous.length,
+      }), res.notInGed.length > 0
+        ? { description: t('cleanup.versionsNotInGed', { count: res.notInGed.length }) }
+        : undefined);
+    },
+    onError: (err) => toast.error(apiErrorMessage(err)),
+  });
+
   const batchConfirmVersionsMutation = useMutation({
     mutationFn: () => cleaningApi.confirmEstablishedFamilies(scanIdParam!),
     onSuccess: (res) => {
@@ -1884,6 +1899,17 @@ const Cleanup: FC = () => {
                                 onClick={() => patchFamilyMutation.mutate({ familyId: fam.id, action: 'CONFIRM' })}
                               >
                                 {t('cleanup.versionsConfirm')}
+                              </Button>
+                            )}
+                            {fam.userStatus === 'CONFIRMED' && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={applyFamilyToGedMutation.isPending}
+                                title={t('cleanup.versionsApplyToGedHint')}
+                                onClick={() => applyFamilyToGedMutation.mutate(fam.id)}
+                              >
+                                {t('cleanup.versionsApplyToGed')}
                               </Button>
                             )}
                             {fam.userStatus !== 'REJECTED' && (

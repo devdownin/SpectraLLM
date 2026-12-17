@@ -103,6 +103,10 @@ export const cleaningApi = {
     familyId: number,
     payload: { action: 'CONFIRM' | 'REJECT' | 'SET_CURRENT' | 'REORDER' | 'REMOVE_MEMBER'; currentFileId?: number; orderedFileIds?: number[]; fileId?: number },
   ) => api.patch<CleaningVersionFamily>(`/ged/cleaning/scans/${scanId}/version-families/${familyId}`, payload),
+  applyFamilyToGed: (scanId: string, familyId: number) =>
+    api.post<{ family: string; current: string[]; previous: string[]; notInGed: string[]; unordered: string[] }>(
+      `/ged/cleaning/scans/${scanId}/version-families/${familyId}/apply-to-ged?actor=ui`,
+    ),
   confirmEstablishedFamilies: (scanId: string) =>
     api.post<{ confirmedFamilies: number; archivedFiles: number; archiveCount: number; archiveBytes: number }>(
       `/ged/cleaning/scans/${scanId}/version-families/confirm`,

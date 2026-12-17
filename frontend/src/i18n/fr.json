@@ -1030,7 +1030,23 @@
     "selectingAll": "Chargement de tous les résultats filtrés…",
     "filteredLoaded": "Le compteur porte sur les résultats chargés ; la sélection globale charge tous les lots.",
     "clearSelection": "Effacer la sélection",
-    "selectionFailed": "Impossible de charger tous les résultats. Votre sélection est conservée."
+    "selectionFailed": "Impossible de charger tous les résultats. Votre sélection est conservée.",
+    "ranking": {
+      "title": "Classement dans la recherche",
+      "help": "Ces signaux font remonter le document dans les réponses quand le bonus GED est activé (SPECTRA_RANKING_ENABLED).",
+      "currentVersion": "Version en vigueur",
+      "fromCleaning": "Reporté depuis Désherber",
+      "effectiveDate": "Date d'effet",
+      "approval": "Statut",
+      "unset": "Non renseigné",
+      "yes": "Oui",
+      "no": "Non (ancienne version)",
+      "draft": "Brouillon",
+      "approved": "Approuvé",
+      "save": "Enregistrer",
+      "saved": "Signaux de classement enregistrés",
+      "failed": "Échec de l'enregistrement"
+    }
   },
   "batchEval": {
     "kicker": "Comparer des modèles",
@@ -1774,6 +1790,11 @@
     "bulkFailed": "L'action en masse a échoué : {{error}}",
     "jobStatusLost": "Suivi interrompu : le serveur ne répond plus. Rechargez la page pour voir l'état de la tâche.",
     "moveUp": "Monter",
-    "moveDown": "Descendre"
+    "moveDown": "Descendre",
+    "versionsApplyToGed": "Appliquer à la GED",
+    "versionsApplyToGedHint": "Marque la version actuelle comme « en vigueur » dans la GED et les autres comme anciennes",
+    "versionsAppliedToGed": "GED mise à jour : {{current}} version(s) en vigueur, {{previous}} ancienne(s)",
+    "versionsNotInGed_one": "{{count}} fichier absent de la GED, non modifié",
+    "versionsNotInGed_other": "{{count}} fichiers absents de la GED, non modifiés"
   }
 }

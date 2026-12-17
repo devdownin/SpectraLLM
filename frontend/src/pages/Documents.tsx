@@ -23,6 +23,7 @@ import type {
   ClassificationConfig, ClassificationTask, AuditEntry, DeletionAuditPage,
 } from '../types/api';
 import { apiErrorMessage } from '../lib/apiError';
+import { RankingSignalsEditor } from '../components/RankingSignalsEditor';
 import {
   filterDocuments, sortDocuments, groupDocuments,
   availableFormats as listAvailableFormats,
@@ -1283,6 +1284,8 @@ const Documents: FC = () => {
                   ))}
                 </div>
               </div>
+
+              <RankingSignalsEditor doc={sheet} />
 
               {/* Classification automatique (R8) */}
               {classificationConfig?.enabled && (

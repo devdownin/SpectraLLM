@@ -1030,7 +1030,23 @@
     "selectingAll": "Loading all filtered results…",
     "filteredLoaded": "Count covers loaded results; global selection loads every batch.",
     "clearSelection": "Clear selection",
-    "selectionFailed": "Could not load all results. Your selection was kept."
+    "selectionFailed": "Could not load all results. Your selection was kept.",
+    "ranking": {
+      "title": "Search ranking",
+      "help": "These signals lift the document in answers when the GED boost is enabled (SPECTRA_RANKING_ENABLED).",
+      "currentVersion": "Current version",
+      "fromCleaning": "Set from Désherber",
+      "effectiveDate": "Effective date",
+      "approval": "Status",
+      "unset": "Not set",
+      "yes": "Yes",
+      "no": "No (older version)",
+      "draft": "Draft",
+      "approved": "Approved",
+      "save": "Save",
+      "saved": "Ranking signals saved",
+      "failed": "Save failed"
+    }
   },
   "batchEval": {
     "kicker": "Compare models",
@@ -1774,6 +1790,11 @@
     "bulkFailed": "Bulk action failed: {{error}}",
     "jobStatusLost": "Tracking stopped: the server is not responding. Reload the page to see the task status.",
     "moveUp": "Move up",
-    "moveDown": "Move down"
+    "moveDown": "Move down",
+    "versionsApplyToGed": "Apply to GED",
+    "versionsApplyToGedHint": "Marks the current version as in force in the GED and the others as older",
+    "versionsAppliedToGed": "GED updated: {{current}} current version(s), {{previous}} older",
+    "versionsNotInGed_one": "{{count}} file not in the GED, unchanged",
+    "versionsNotInGed_other": "{{count}} files not in the GED, unchanged"
   }
 }
