@@ -463,3 +463,32 @@ CREATE TABLE IF NOT EXISTS cleaning_undo (
     payload    CLOB                     NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_cleaning_undo_scan ON cleaning_undo(scan_id, created_at DESC);
+
+-- Lignage versionné des modèles GGUF produits par fine-tuning (Vague 4)
+CREATE TABLE IF NOT EXISTS model_lineage (
+    id                      VARCHAR(64)              PRIMARY KEY,
+    model_name              VARCHAR(255)             NOT NULL,
+    version                 INTEGER                  NOT NULL,
+    job_id                  VARCHAR(64),
+    base_model              VARCHAR(255),
+    base_hf_repo            VARCHAR(255),
+    gguf_path               VARCHAR(1024),
+    gguf_sha256             VARCHAR(64),
+    gguf_size_bytes         BIGINT,
+    quantization            VARCHAR(32),
+    dataset_path            VARCHAR(1024),
+    dataset_sha256          VARCHAR(64),
+    dataset_size            INTEGER                  NOT NULL DEFAULT 0,
+    corpus_document_count   INTEGER                  NOT NULL DEFAULT 0,
+    corpus_documents_json   TEXT,
+    hyperparameters_json    TEXT,
+    training_loss           DOUBLE PRECISION,
+    eval_loss               DOUBLE PRECISION,
+    evaluation_id           VARCHAR(64),
+    evaluation_score        DOUBLE PRECISION,
+    evaluation_scores_json  TEXT,
+    created_at              TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_lineage_name_ver ON model_lineage(model_name, version);
+CREATE INDEX IF NOT EXISTS idx_model_lineage_job      ON model_lineage(job_id);

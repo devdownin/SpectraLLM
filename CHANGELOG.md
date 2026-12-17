@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Lignage des modèles et quantification GGUF Q4/Q5/Q8 (Vague 4)
+
+- **Choix de la quantification à l'export GGUF (`GgufQuantization`) :** sélection `Q4_K_M`, `Q5_K_M` ou `Q8_0` (défaut historique conservé) dans `FineTuningRequest`, `ExportSpec`, `ProcessTrainingRunner`, `HttpTrainingRunner`, `scripts/export_gguf.py` (conversion FP16 + `llama-quantize` pour Q4/Q5) et `services/trainer/app.py`. Nouvel endpoint `GET /api/fine-tuning/quantizations` exposant le comparatif taille/qualité, et sélecteur comparatif intégré dans l'écran *Fine-tuning*.
+- **Lignage versionné des modèles (`ModelLineageEntity` + `ModelLineageService`) :** chaque GGUF exporté est versionné automatiquement (`v1`, `v2`…) avec son corpus actif (nombre et références de documents), l'empreinte SHA-256 du dataset et du GGUF, la taille disque, les hyperparamètres, la quantification et les scores d'évaluation (rattachés automatiquement en fin d'évaluation par `EvaluationService`), plus un manifeste compagnon `<model>.gguf.lineage.json`. Nouveaux endpoints `GET /api/fine-tuning/lineage` et `GET /api/fine-tuning/models/{name}/lineage`, et vue *Lignage des modèles GGUF* dans l'interface.
+
 ### Ajouté — Limitation de débit API et cache de requêtes RAG (Vague 3)
 
 - **Limitation de débit sur les endpoints coûteux (`ApiRateLimiter` + `ApiRateLimitFilter`) :** seaux à jetons indépendants pour `POST /api/query*` (`query`, 60/min, rafale 15), `POST /api/dataset/{,dpo/}generate` (`dataset`, 10/min, rafale 3), `POST /api/ingest{,/url}` (`ingest`, 30/min, rafale 10) et la génération de commentaires IA `POST /api/ged/documents/{sha256}/comments` avec `generate=true` (`ai-comments`, 20/min, rafale 5 ; les commentaires humains ne sont pas limités). Retourne HTTP `429 Too Many Requests` (`application/problem+json`) avec en-tête `Retry-After` et compteur Micrometer `spectra.api.rate_limit.rejected`. Exécuté après `ApiKeyFilter` (`@Order(20)` vs `@Order(10)`). Configurable via `SPECTRA_RATE_LIMIT_*` (`0` désactive un seau).

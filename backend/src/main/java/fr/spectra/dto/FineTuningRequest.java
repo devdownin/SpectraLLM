@@ -99,8 +99,23 @@ public record FineTuningRequest(
          * llm-chat. Évaluer sans lui aurait interrogé le modèle <i>actif</i> tout en attribuant
          * le score au nouveau — un chiffre faux, et présenté comme vrai.
          */
-        Boolean autoEvaluate
+        Boolean autoEvaluate,
+
+        /**
+         * Niveau de quantification à l'export GGUF ({@code Q4_K_M}, {@code Q5_K_M}, {@code Q8_0}).
+         * Défaut : {@code Q8_0}.
+         */
+        String ggufQuantization
 ) {
+    /** Constructeur de compatibilité sans {@code ggufQuantization} (défaut {@code Q8_0}). */
+    public FineTuningRequest(String modelName, String baseModel, Integer loraRank, Integer loraAlpha,
+                             Integer epochs, Double learningRate, Double minConfidence,
+                             Boolean packingEnabled, Boolean dpoEnabled, Boolean orpoEnabled,
+                             Boolean exportGguf, Double valSplit, Boolean autoEvaluate) {
+        this(modelName, baseModel, loraRank, loraAlpha, epochs, learningRate, minConfidence,
+                packingEnabled, dpoEnabled, orpoEnabled, exportGguf, valSplit, autoEvaluate, null);
+    }
+
     public FineTuningRequest {
         if (loraRank == null) loraRank = 64;
         // Dérivé du rang (et non constant) pour garder alpha/r = 2 quel que soit loraRank.
@@ -117,5 +132,6 @@ public record FineTuningRequest(
         if (autoEvaluate == null) autoEvaluate = false;
         // DPO et ORPO sont mutuellement exclusifs : ORPO a priorité.
         if (orpoEnabled && dpoEnabled) dpoEnabled = false;
+        ggufQuantization = GgufQuantization.fromStringOrDefault(ggufQuantization).name();
     }
 }

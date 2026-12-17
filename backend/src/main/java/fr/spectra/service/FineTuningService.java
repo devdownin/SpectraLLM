@@ -65,6 +65,12 @@ public class FineTuningService {
     private final BaseModelCatalog baseModelCatalog;
     private final GedService gedService;
     private final fr.spectra.persistence.IngestedFileRepository ingestedFileRepository;
+    private ModelLineageService modelLineageService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setModelLineageService(ModelLineageService modelLineageService) {
+        this.modelLineageService = modelLineageService;
+    }
     /** Alias (ou repo HF) utilisé quand la requête ne précise pas de modèle de base. */
     private final String defaultBaseModel;
     private final Path workDir;
@@ -237,7 +243,8 @@ public class FineTuningService {
                     request.orpoEnabled(),
                     request.exportGguf(),
                     request.valSplit(),
-                    request.autoEvaluate()
+                    request.autoEvaluate(),
+                    request.ggufQuantization()
             );
 
             FineTuningJob job = FineTuningJob.pending(jobId, resolved);
@@ -807,8 +814,9 @@ public class FineTuningService {
         Path mergedDir = jobDir.resolve("merged");
         // Même résolution que l'entraînement (manifeste unique) : l'adaptateur LoRA n'est
         // fusionnable QUE sur le modèle de base exact qui l'a entraîné.
+        String quantization = fr.spectra.dto.GgufQuantization.fromStringOrDefault(request.ggufQuantization()).name();
         ExportSpec spec = new ExportSpec(jobId, adapterPath, mergedDir, request.modelName(),
-                baseModelCatalog.resolveHfRepo(request.baseModel()));
+                baseModelCatalog.resolveHfRepo(request.baseModel()), quantization);
 
         int exitCode = trainingRunner.exportGguf(spec, line -> onProcessLine(jobId, "export", line),
                 () -> cancelledJobs.contains(jobId));
@@ -837,14 +845,32 @@ public class FineTuningService {
                 request.modelName(),
                 registeredPath,
                 AssistantPersona.SYSTEM_PROMPT,
-                Map.of("jobId", jobId, "baseModel", String.valueOf(request.baseModel())),
+                Map.of("jobId", jobId, "baseModel", String.valueOf(request.baseModel()), "quantization", quantization),
                 "fine-tuning",
                 new ModelRegistryService.ModelOrigin(
                         spec.baseHfRepo(),
-                        "q8_0", // quantisation appliquée par export_gguf.py (convert --outtype q8_0)
+                        quantization,
                         baseModelCatalog.find(request.baseModel())
                                 .map(BaseModelCatalog.BaseModel::contextLength)
                                 .orElse(null)));
+
+        if (modelLineageService != null) {
+            try {
+                Path datasetCandidate = Files.isRegularFile(jobDir.resolve("dataset.jsonl"))
+                        ? jobDir.resolve("dataset.jsonl")
+                        : (Files.isRegularFile(jobDir.resolve("dpo_dataset.jsonl")) ? jobDir.resolve("dpo_dataset.jsonl") : null);
+                List<fr.spectra.persistence.IngestedFileEntity> corpusDocs = ingestedFileRepository.findAll().stream()
+                        .filter(d -> d.getLifecycle() != fr.spectra.persistence.IngestedFileEntity.Lifecycle.ARCHIVED)
+                        .toList();
+                FineTuningJob currentJob = getJob(jobId);
+                if (currentJob != null) {
+                    modelLineageService.recordExportedModel(
+                            currentJob, spec.baseHfRepo(), target, quantization, datasetCandidate, corpusDocs);
+                }
+            } catch (Exception e) {
+                log.warn("Job {}: lignage non enregistré ({})", jobId, e.getMessage());
+            }
+        }
 
         log.info("Job {}: modèle '{}' converti et enregistré → {}", jobId, request.modelName(), registeredPath);
         publishAndRecord(jobId, "INFO", "Job " + jobId + " : modèle '" + request.modelName()

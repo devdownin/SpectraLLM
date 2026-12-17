@@ -76,9 +76,7 @@ la moitié `tune`, confirmation sur `holdout`).
 
 ### Fine-tuning et modèles
 
-- **Lignage des modèles** : versionner chaque GGUF produit avec son corpus, son dataset, ses
-  hyperparamètres et ses scores d'évaluation.
-- **Choix de la quantification** à l'export GGUF (Q4, Q5, Q8), avec un comparatif taille/qualité.
+> Le lignage versionné des modèles GGUF (corpus, dataset, hyperparamètres, quantification, empreinte et scores d'évaluation) ainsi que le choix de la quantification à l'export GGUF (`Q4_K_M`, `Q5_K_M`, `Q8_0`) avec comparatif taille/qualité ont été livrés — voir le [CHANGELOG](../CHANGELOG.md).
 
 ### Schéma de base
 

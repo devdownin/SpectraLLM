@@ -79,6 +79,12 @@ public class EvaluationService {
     /** Sérialise les écritures des fichiers JSON de rapports (sinon écritures concurrentes = fichier corrompu). */
     private final Object persistLock = new Object();
     private Path reportsFile;
+    private ModelLineageService modelLineageService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setModelLineageService(ModelLineageService modelLineageService) {
+        this.modelLineageService = modelLineageService;
+    }
     private Path abReportsFile;
 
     /**
@@ -927,6 +933,13 @@ public class EvaluationService {
                 r.testSetSize(), finalScores.size(), finalAvg,
                 finalByCat, finalByDocCat, finalScores, latency, tps, null, r.startedAt(), Instant.now(), r.judgeModel()
         ));
+        if (modelLineageService != null) {
+            EvaluationReport finished = reports.get(evalId);
+            if (finished != null) {
+                modelLineageService.attachEvaluationResult(
+                        finished.jobId(), finished.modelName(), evalId, finalAvg, finalByCat);
+            }
+        }
     }
 
     /**

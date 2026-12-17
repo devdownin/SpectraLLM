@@ -20,11 +20,27 @@ parser.add_argument("--output",     default="data/fine-tuning/merged")
 parser.add_argument("--base-model", default="phi3")
 parser.add_argument("--model-name", default="spectra-autoroute",
                     help="Nom du modèle à enregistrer dans Spectra")
-# q8_0 : format servi. f16 / bf16 : référence non quantifiée, pour vérifier que la quantification ne
-# change pas le comportement (archives/scripts/finetune_audit.py, contrôle de parité GGUF).
-parser.add_argument("--outtype", choices=("q8_0", "f16", "bf16"), default="q8_0",
-                    help="type des poids GGUF (défaut q8_0, le format servi)")
+# q8_0 : format servi par défaut. f16 / bf16 : référence non quantifiée, pour vérifier que la
+# quantification ne change pas le comportement (contrôle de parité GGUF).
+parser.add_argument("--outtype", choices=("q8_0", "f16", "bf16"), default=None,
+                    help="type brut convert_hf_to_gguf.py (f16/bf16 pour référence non quantifiée)")
+parser.add_argument("--quantization", default="Q8_0",
+                    help="quantification GGUF cible : Q4_K_M, Q5_K_M ou Q8_0 (défaut Q8_0)")
 args = parser.parse_args()
+
+QUANT_ALIASES = {
+    "Q4": "Q4_K_M",
+    "Q4_K_M": "Q4_K_M",
+    "Q5": "Q5_K_M",
+    "Q5_K_M": "Q5_K_M",
+    "Q8": "Q8_0",
+    "Q8_0": "Q8_0",
+}
+norm_quant = QUANT_ALIASES.get((args.quantization or "Q8_0").strip().upper())
+if norm_quant is None:
+    print(f"  ERREUR : quantification non prise en charge '{args.quantization}' (attendu : Q4_K_M, Q5_K_M, Q8_0)")
+    sys.exit(1)
+effective_outtype = args.outtype if args.outtype is not None else ("q8_0" if norm_quant == "Q8_0" else "f16")
 
 # Mapping alias → repo HF chargé depuis le manifeste UNIQUE base_models.json — la même
 # source que train_host.py : l'adaptateur LoRA est entraîné sur un modèle de base précis,
@@ -83,9 +99,18 @@ except Exception as e:
     print(f"    2. Exécutez : python convert_hf_to_gguf.py {args.output} --outtype {args.outtype}")
     sys.exit(1)
 
-# model.gguf reste le nom du format servi ; une référence f16/bf16 s'écrit à côté, sans l'écraser.
-gguf_path = os.path.join(args.output, "model.gguf" if args.outtype == "q8_0" else f"model-{args.outtype}.gguf")
-print(f"  Conversion vers : {gguf_path}")
+# model.gguf reste le nom du format servi ; une référence f16/bf16 explicite s'écrit à côté.
+if args.outtype in ("f16", "bf16"):
+    gguf_path = os.path.join(args.output, f"model-{args.outtype}.gguf")
+    convert_target = gguf_path
+elif norm_quant == "Q8_0":
+    gguf_path = os.path.join(args.output, "model.gguf")
+    convert_target = gguf_path
+else:
+    gguf_path = os.path.join(args.output, "model.gguf")
+    convert_target = os.path.join(args.output, "model-f16.gguf")
+
+print(f"  Conversion vers : {convert_target} (outtype={effective_outtype}, cible={norm_quant})")
 print("  (peut prendre 1-2 minutes...)")
 
 # Sortie NON capturée : elle est héritée, donc diffusée ligne à ligne jusqu'au flux de suivi.
@@ -93,13 +118,32 @@ print("  (peut prendre 1-2 minutes...)")
 # rien, alors que tout le mécanisme de diffusion existe des deux côtés et n'attendait que ça.
 result = subprocess.run(
     [sys.executable, convert_script, args.output,
-     "--outfile", gguf_path, "--outtype", args.outtype],
+     "--outfile", convert_target, "--outtype", effective_outtype],
     text=True
 )
 if result.returncode != 0:
     print(f"  ERREUR conversion GGUF : code {result.returncode} "
           f"(voir la sortie de conversion ci-dessus)")
     sys.exit(1)
+
+if args.outtype is None and norm_quant in ("Q4_K_M", "Q5_K_M"):
+    quantize_bin = os.environ.get("LLAMA_QUANTIZE_BIN") or shutil.which("llama-quantize")
+    if not quantize_bin:
+        print(f"  ERREUR : binaire 'llama-quantize' introuvable pour quantifier en {norm_quant}. "
+              "Installez llama.cpp (ou définissez LLAMA_QUANTIZE_BIN), ou choisissez Q8_0.")
+        sys.exit(1)
+    print(f"  Quantification {norm_quant} via {quantize_bin} → {gguf_path}")
+    q_result = subprocess.run(
+        [quantize_bin, convert_target, gguf_path, norm_quant],
+        text=True
+    )
+    if q_result.returncode != 0:
+        print(f"  ERREUR llama-quantize ({norm_quant}) : code {q_result.returncode}")
+        sys.exit(1)
+    try:
+        os.remove(convert_target)
+    except OSError:
+        pass
 
 print(f"  GGUF généré : {gguf_path}\n")
 
