@@ -111,6 +111,7 @@ Everything has a working default. The variables worth knowing:
 | `LLM_CHAT_MODEL_FILE` | `Qwen2.5-7B-Instruct-Q4_K_M.gguf` | The chat GGUF served from `data/models/`. |
 | `SPECTRA_MCP_ENABLED` | `false` | Serves a read-only MCP server on `/mcp` (port 8080, streamable HTTP): `spectra_search`, `spectra_ask`, `spectra_list_documents`, `spectra_preview_document`, `spectra_read_document`, `spectra_status`. Requires `SPECTRA_API_KEY`. Send it as `X-API-Key` unless scoped MCP keys are configured. |
 | `SPECTRA_MCP_CALLERS_JSON` | *(empty)* | Optional per-caller MCP keys and collection grants. When configured, send the caller key in `X-API-Key`. The separate instance key protects REST. |
+| `SPECTRA_CLEANING_ENABLED` | `false` | Turns on the read-only Cleanup module (`/cleanup`) for the folders allowed in `SPECTRA_SOURCES_LOCAL_ROOTS` and configured SharePoint Online sites. |
 | `JAVA_OPTS` | `-Xms256m -Xmx1024m -XX:+UseZGC` | JVM heap for this container. |
 
 Full list: [Configuration guide](https://github.com/devdownin/SpectraLLM/blob/main/docs/configuration.en.md).
@@ -129,6 +130,7 @@ Full list: [Configuration guide](https://github.com/devdownin/SpectraLLM/blob/ma
 - **🔍 Ask** — Hybrid search (keyword + vector) with reranking and **cited sources**. Six retrieval strategies, picked adaptively per question, up to an agentic ReAct loop for multi-hop reasoning — with a live view of how each answer was built.
 - **🎓 Fine-tune** — Spectra builds a training dataset from your own corpus, then bakes the knowledge into the model's weights (QLoRA/DPO, CPU or GPU). Approved answers feed a continuous-learning loop.
 - **📦 Deploy** — Out comes a single GGUF file, runnable anywhere (llama.cpp, Ollama, LM Studio…), with built-in evaluation and A/B comparison to prove the gain.
+- **🧹 Clean up** *(optional, off by default)* — A read-only analysis of server folders and **SharePoint Online** libraries finds exact copies, near-copies and old versions, honours M365 retention labels and synced OneDrive folders, and exports a reviewable plan (CSV, XLSX, `archive.xlsx`). It never deletes or moves a file. [Cleanup guide](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md).
 
 | | |
 |:---:|:---:|
@@ -159,6 +161,7 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 | [Architecture & Services](https://github.com/devdownin/SpectraLLM/blob/main/docs/architecture.en.md) | Every service in depth |
 | [Configuration](https://github.com/devdownin/SpectraLLM/blob/main/docs/configuration.en.md) | All environment variables, health endpoints, metrics |
 | [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) | Complete walkthrough of the web interface |
+| [Cleanup module](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md) | Read-only duplicate, near-copy and old-version analysis, SharePoint Online included |
 
 <!-- ecosystem:start -->
 ## 🧩 Ecosystem

@@ -46,7 +46,7 @@ spectra:
   cleaning:
     sharepoint:
       enabled: true
-      concurrency: 2
+      concurrency: 2   # appels Microsoft Graph simultanés (lecture des étiquettes de rétention)
       connections:
         - id: m365-prod
           label: SharePoint Direction
@@ -65,12 +65,12 @@ spectra:
 L’interface suit un parcours guidé en 4 étapes :
 
 1. **Choisir les dossiers** : sélectionner un ou plusieurs dossiers locaux autorisés et/ou bibliothèques SharePoint Online (jusqu’à 20 dossiers et 200 000 fichiers par défaut). Un bouton **Tester la connexion** vérifie l’accès Entra ID / Microsoft Graph avant de lancer l’analyse.
-2. **Analyser** : suivre l’avancement en temps réel dans le **Centre de tâches** (SSE). Les fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), les raccourcis SharePoint (`remoteItem`) et les carnets OneNote sont ignorés et comptabilisés.
+2. **Analyser** : suivre l’avancement en temps réel dans le **Centre de tâches** (SSE) et sur la page : nombre de fichiers trouvés pendant l’inventaire, volume comparé pendant le hachage, puis pourcentage pour la comparaison des textes, la recherche des anciennes versions et la préparation du plan. Les fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), les raccourcis SharePoint (`remoteItem`) et les carnets OneNote sont ignorés et comptabilisés.
 3. **Passer en revue** :
    - **Copies exactes** : détectées par empreinte binaire (`SHA-256` local, `QuickXorHash` SharePoint, comparaison croisée local ↔ SharePoint) ainsi que par empreinte de contenu Office (`SAME_OFFICE_CONTENT` pour DOCX/XLSX/PPTX dont seules les métadonnées diffèrent).
    - **Quasi-copies texte** : extraction texte bornée en taille et en temps, normalisation, indexation **MinHash LSH** (`seuil = 0,85` par défaut), distinction entre `SAME_TEXT` (même texte dans un autre format) et `DIFFERENT_VALUES` (formulaires/factures à montants ou dates divergents, protégés).
    - **Anciennes versions** : regroupement en familles (nomenclature de version, dates, références `supersedes`, similarité texte) et classement `VERSION_LATEST` / `VERSION_OLDER`.
-   - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement un lot (`Undo` par `batchId`).
+   - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement une correction ou un lot (bouton **Annuler**, jeton `undoToken`). L’annulation restaure aussi les décisions enregistrées ; les 20 dernières corrections de chaque analyse sont conservées en base et restent annulables après un redémarrage du serveur.
 4. **Exporter** :
    - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes — incluant le **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé (avec rappel que l’acteur reste indicatif sans authentification).
    - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : synthèse des gains par source, onglets détaillés, liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
@@ -90,7 +90,8 @@ L’interface suit un parcours guidé en 4 étapes :
 
 - **Dernier fichier protégé** : il est impossible de marquer tous les fichiers d’un même groupe comme candidats à la suppression.
 - **Dossiers OneDrive / SharePoint synchronisés** : lorsqu’un dossier local synchronisé avec un site SharePoint analysé est détecté, le statut `REMOVE_CANDIDATE` est bloqué pour éviter toute suppression en cascade.
-- **Étiquettes de rétention M365** : un fichier SharePoint portant une étiquette de rétention active ne peut pas être marqué `REMOVE_CANDIDATE`.
+- **Étiquettes de rétention M365** : un fichier SharePoint portant une étiquette de rétention active ne peut pas être marqué `REMOVE_CANDIDATE`. Les étiquettes sont lues en parallèle avant la préparation du plan (au plus `concurrency` appels simultanés) ; une étiquette illisible bloque aussi la suppression, par prudence.
+- **Mêmes garde-fous pour les corrections** : choisir une autre référence, réinitialiser à la règle, préférer un dossier (y compris en lot) ou reprendre une décision d’un scan précédent ne rouvre jamais une suppression bloquée (lien physique, dossier synchronisé, étiquette de rétention) : la copie reste **À vérifier** avec son motif.
 - **Révocation d’accès en cours d’analyse** : un retour `403` Microsoft Graph en cours de scan bascule proprement le dossier concerné en erreur sans perdre les résultats déjà collectés (`PARTIAL`).
 
 ---

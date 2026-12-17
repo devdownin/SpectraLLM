@@ -46,7 +46,7 @@ spectra:
   cleaning:
     sharepoint:
       enabled: true
-      concurrency: 2
+      concurrency: 2   # simultaneous Microsoft Graph calls (retention label reads)
       connections:
         - id: m365-prod
           label: Corporate SharePoint
@@ -65,12 +65,12 @@ spectra:
 The UI guides users through 4 steps:
 
 1. **Select folders**: pick one or more allowed local folders and/or SharePoint Online libraries (up to 20 folders and 200,000 files by default). Use **Test connection** to verify Entra ID / Microsoft Graph access before scanning.
-2. **Scan**: track real-time progress via SSE in the **Task Center**. Temporary files (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), SharePoint shortcuts (`remoteItem`), and OneNote notebooks are skipped and counted.
+2. **Scan**: track real-time progress via SSE in the **Task Center** and on the page: files found during inventory, volume compared during hashing, then a percentage for text comparison, the old-version search and plan preparation. Temporary files (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), SharePoint shortcuts (`remoteItem`), and OneNote notebooks are skipped and counted.
 3. **Review**:
    - **Exact copies**: matched via binary hash (`SHA-256` locally, `QuickXorHash` on SharePoint, cross-source local ↔ SharePoint matching) plus `SAME_OFFICE_CONTENT` for DOCX/XLSX/PPTX files whose XML payload matches after excluding metadata.
    - **Text near-copies**: bounded-size, timeout-guarded text extraction, normalization, **MinHash LSH** indexing (`similarity-threshold=0.85`), separating `SAME_TEXT` (same text in another format) from `DIFFERENT_VALUES` (templates/invoices with differing amounts or dates, protected).
    - **Old versions**: version-family grouping (version naming, dates, `supersedes` mentions, text similarity) and ordered classification (`VERSION_LATEST` / `VERSION_OLDER`).
-   - **Corrections & undo**: set **preferred reference folders**, decide per group (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), run **bulk actions** (asynchronous via SSE above 1,000 groups), and revert any batch atomically (`Undo` by `batchId`).
+   - **Corrections & undo**: set **preferred reference folders**, decide per group (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), run **bulk actions** (asynchronous via SSE above 1,000 groups), and revert any correction or batch atomically (**Undo** button, `undoToken`). Undo also restores saved decisions; the last 20 corrections of each scan are stored in the database and can still be undone after a server restart.
 4. **Export**:
    - **CSV** (with spreadsheet formula-injection neutralization) and **XLSX** group exports — including a distinct **Validated plan** (`scope=validated`, `plan-valide-YYYY-MM-DD.*`) containing only human-validated decisions (with indicative-actor and non-legal disclaimers).
    - **`archive.xlsx`** (streaming `SXSSFWorkbook`): reclaimable volume summary by source, detailed review sheets, clickable **Open** links for SharePoint items, and a **Retention label** column.
@@ -90,7 +90,8 @@ The UI guides users through 4 steps:
 
 - **Last file protection**: it is impossible to mark every file in a group as `REMOVE_CANDIDATE`.
 - **Synced OneDrive / SharePoint folders**: when a local folder is detected as synced with a scanned SharePoint site, `REMOVE_CANDIDATE` is blocked to prevent cascading cloud deletions.
-- **M365 retention labels**: SharePoint files carrying an active retention label cannot be marked `REMOVE_CANDIDATE`.
+- **M365 retention labels**: SharePoint files carrying an active retention label cannot be marked `REMOVE_CANDIDATE`. Labels are read in parallel before the plan is prepared (at most `concurrency` simultaneous calls); an unreadable label also blocks removal, to stay on the safe side.
+- **Same safeguards for corrections**: choosing another reference, resetting to the rule, preferring a folder (bulk included) or carrying over a decision from a previous scan never reopens a blocked removal (hard link, synced folder, retention label): the copy stays **To review** with its reason.
 - **Mid-scan access revocation**: a Microsoft Graph `403` during a scan marks the affected folder in error and completes the scan as `PARTIAL` without losing already collected data.
 
 ---

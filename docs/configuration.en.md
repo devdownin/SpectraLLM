@@ -220,7 +220,7 @@ Disabled by default and strictly **read-only** on source files and GED records. 
 | `SPECTRA_CLEANING_MAX_FILES` | `200000` | Maximum files per scan |
 | `SPECTRA_CLEANING_MAX_EXTRACTION_SIZE_MB` | `50` | Maximum file size (MB) for text extraction |
 | `SPECTRA_CLEANING_EXTRACTION_TIMEOUT_SECONDS` | `60` | Per-file text extraction timeout (seconds) |
-| `SPECTRA_CLEANING_CONCURRENCY` | `2` | Worker concurrency for hashing and text extraction |
+| `SPECTRA_CLEANING_CONCURRENCY` | `2` | Worker concurrency for hashing and text extraction (stuck extractions are capped at twice this value) |
 | `SPECTRA_CLEANING_SIMILARITY_THRESHOLD` | `0.85` | MinHash LSH Jaccard threshold for text near-copies |
 | `SPECTRA_CLEANING_MIN_WORDS` | `50` | Minimum word count to participate in text near-copy detection |
 | `SPECTRA_CLEANING_VERSION_SIMILARITY_THRESHOLD` | `0.50` | Minimum text similarity used when grouping version families |
@@ -242,7 +242,7 @@ spectra:
         display-path: \\fileserver\shared
     sharepoint:
       enabled: true
-      concurrency: 2
+      concurrency: 2   # simultaneous Microsoft Graph calls (retention label reads)
       connections:
         - id: m365-prod
           label: Corporate SharePoint

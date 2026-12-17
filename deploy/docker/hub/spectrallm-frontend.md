@@ -21,7 +21,7 @@
 
 ## What this image is
 
-The guided FR/EN interface for the whole journey — ingestion, playground with cited sources, fine-tuning, evaluation. Static assets built with Vite and served by Nginx on **port 80**, which also reverse-proxies `/api` to the backend.
+The guided FR/EN interface for the whole journey — ingestion, playground with cited sources, fine-tuning, evaluation, and the optional read-only Cleanup page for duplicates and old versions. Static assets built with Vite and served by Nginx on **port 80**, which also reverse-proxies `/api` to the backend.
 
 **This image does not run alone.** It needs `compagnonsdudev/spectrallm` (the backend), a vector store (Qdrant on the current source branch) and two llama.cpp servers. Everything is wired by the project's Compose file:
 
