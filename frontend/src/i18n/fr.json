@@ -1358,27 +1358,32 @@
     "types": {
       "LOCAL_FOLDER": "Dossier local",
       "S3": "S3 / MinIO",
-      "WEB": "Site web"
+      "WEB": "Site web",
+      "SHAREPOINT": "SharePoint Online"
     },
     "descriptions": {
       "LOCAL_FOLDER": "Alimentez votre base de connaissances depuis un dossier monté sur le serveur.",
       "S3": "Connectez un bucket et synchronisez les fichiers de votre stockage objet.",
-      "WEB": "Suivez un site ou un sitemap pour garder ses pages accessibles au RAG."
+      "WEB": "Suivez un site ou un sitemap pour garder ses pages accessibles au RAG.",
+      "SHAREPOINT": "Synchronisez une bibliothèque SharePoint en lecture seule via Microsoft Graph."
     },
     "tags": {
       "LOCAL_FOLDER": "Sur votre serveur",
       "S3": "Stockage objet",
-      "WEB": "Contenus web"
+      "WEB": "Contenus web",
+      "SHAREPOINT": "Microsoft 365"
     },
     "benefits": {
       "LOCAL_FOLDER": "Aucun compte cloud requis",
       "S3": "AWS et stockages compatibles",
-      "WEB": "Actualisation planifiée"
+      "WEB": "Actualisation planifiée",
+      "SHAREPOINT": "Lecture seule Sites.Selected"
     },
     "examples": {
       "LOCAL_FOLDER": "Procédures internes",
       "S3": "Documentation produit",
-      "WEB": "Base de support"
+      "WEB": "Base de support",
+      "SHAREPOINT": "Bibliothèque Qualité & Procédures"
     },
     "steps": {
       "choose": "Choisir",
@@ -1398,6 +1403,10 @@
       "accessKeyEnv": "Variable d’environnement de la clé d’accès",
       "secretKeyEnv": "Variable d’environnement de la clé secrète",
       "sessionTokenEnv": "Variable du jeton de session (facultatif)",
+      "sharepointConnectionId": "Identifiant de connexion SharePoint",
+      "sharepointSiteUrl": "URL du site SharePoint (facultatif)",
+      "sharepointDriveId": "Identifiant de bibliothèque (driveId)",
+      "sharepointFolderItemId": "Identifiant de sous-dossier (facultatif)",
       "intervalMinutes": "Fréquence de synchronisation",
       "extensions": "Extensions de fichiers",
       "excludePatterns": "Chemins exclus",
@@ -1439,6 +1448,7 @@
     "localHint": "Ce dossier se trouve sur le serveur Spectra ou dans son conteneur, pas sur cet appareil. Son répertoire parent doit être autorisé et monté par votre administrateur. Les liens symboliques ne sont pas suivis.",
     "sitemapHint": "Facultatif : découvrez les pages à partir d’un sitemap plutôt qu’en suivant les liens.",
     "endpointHint": "Laissez vide pour AWS S3. Pour MinIO, utilisez le point de connexion autorisé par votre administrateur.",
+    "sharepointHint": "Utilise la connexion Entra ID en lecture seule configurée sur le serveur (Sites.Selected). Laissez l’identifiant de sous-dossier vide pour parcourir toute la bibliothèque.",
     "credentialsTitle": "Les identifiants restent sur le serveur",
     "credentialsHint": "Saisissez les noms de variables d’environnement, jamais les clés ni les mots de passe. Laissez les champs de clés vides pour utiliser les identifiants AWS configurés sur le serveur.",
     "scheduleHint": "Choisissez un lancement manuel ou une fréquence. Une source en pause n’est plus synchronisée automatiquement.",

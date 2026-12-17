@@ -67,9 +67,9 @@ la moitié `tune`, confirmation sur `holdout`).
 
 ### Ingestion
 
-- **Connecteurs** : Confluence, Google Drive, OneDrive et SharePoint pour le RAG (SharePoint n'est
-  aujourd'hui lu que par le module Désherber).
-- **OCR** pour les PDF scannés, en amont de `docparser`.
+- **Connecteurs restants** : Confluence, Google Drive et OneDrive pour le RAG.
+
+> Le **connecteur SharePoint Online pour le RAG** (`SHAREPOINT`, réutilisant le socle Microsoft Graph Entra ID `Sites.Selected` en lecture seule) ainsi que l'**OCR en amont de `docparser`** pour les PDF scannés (`ocrmypdf` / repli `pytesseract`, propagation `ocrApplied`) ont été livrés — voir le [CHANGELOG](../CHANGELOG.md).
 
 ### Fine-tuning et modèles
 

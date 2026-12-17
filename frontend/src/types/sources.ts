@@ -1,8 +1,9 @@
-export type SourceType = 'LOCAL_FOLDER' | 'S3' | 'WEB';
+export type SourceType = 'LOCAL_FOLDER' | 'S3' | 'WEB' | 'SHAREPOINT';
 export type SyncStatus = 'IDLE' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED' | 'INTERRUPTED' | 'CANCELLED';
 export interface SourceConfig {
   rootPath?: string; url?: string; sitemapUrl?: string; bucket?: string; prefix?: string;
   endpoint?: string; region?: string; accessKeyEnv?: string; secretKeyEnv?: string; sessionTokenEnv?: string;
+  sharepointConnectionId?: string; sharepointSiteUrl?: string; sharepointDriveId?: string; sharepointFolderItemId?: string;
   extensions: string[]; excludePatterns: string[]; maxDocuments: number; maxDepth: number; maxFileSizeMb: number;
 }
 export interface SourceRequest {
