@@ -16,14 +16,13 @@ it('opens the resolved identity and preserves the Playground source as the retur
   vi.mocked(resolveSourceDocument).mockResolvedValue('exact-sha'); show();
   await userEvent.click(screen.getByRole('button', { name: 'Open document' }));
   expect(resolveSourceDocument).toHaveBeenCalledWith('same.pdf', 'domain');
-  // La navigation suit la résolution asynchrone : l'attendre au lieu de supposer qu'elle est déjà faite.
+  // La navigation suit la résolution asynchrone : l'attendre au lieu de lire l'URL tout de suite.
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/documents?doc=exact-sha'));
   expect(screen.getByTestId('location')).toHaveTextContent('source-1-2'); expect(screen.getByTestId('location')).toHaveTextContent('/playground');
 });
 it.each(['ambiguous', 'missing', 'offline'])('stays in Playground when source resolution is %s', async failure => {
   vi.mocked(resolveSourceDocument).mockRejectedValue(new Error(failure)); show(); await userEvent.click(screen.getByRole('button', { name: 'Open document' }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-  expect(screen.getByTestId('location')).toHaveTextContent('"path":"/playground"'); expect(await screen.findByRole('button', { name: 'Open document' })).toBeEnabled();
+  expect(screen.getByTestId('location')).toHaveTextContent('"path":"/playground"'); expect(toast.error).toHaveBeenCalledOnce(); expect(screen.getByRole('button', { name: 'Open document' })).toBeEnabled();
 });
 it('opens a synchronized document directly and preserves its return target', async () => {
   render(<MemoryRouter initialEntries={['/playground?session=example']}><SourceDocumentButton fileName="source://source-123/doc-456" focusId="citation-7" /><Location /></MemoryRouter>);

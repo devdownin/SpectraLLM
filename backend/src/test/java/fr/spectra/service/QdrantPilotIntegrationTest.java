@@ -213,7 +213,7 @@ class QdrantPilotIntegrationTest {
         var vectors = List.of(QUERY, List.of(0.9f, 0.1f), List.of(0f, 1f), QUERY);
         facade.addDocuments(name, chunks, vectors);
         var filter = new RetrievalFilterResolver.ResolvedFilter(Set.of("allowed"), Set.of("report.txt"));
-        store.configureStorage(true, true, 2);
+        store.configureStorage(true, true, "", 2);
         assertThat(facade.queryNativeHybrid(name, "tungsten", QUERY, 2, filter)).isEmpty();
         facade.beginReindex(name);
         facade.updateEmbeddings(name, chunks.stream().map(TextChunk::id).toList(), vectors);
@@ -227,6 +227,20 @@ class QdrantPilotIntegrationTest {
         assertThat(json.at("/result/config/quantization_config/scalar/type").asText()).isEqualTo("int8");
         assertThat(json.at("/result/config/params/sparse_vectors/spectra_lexical/modifier").asText()).isEqualTo("idf");
 
+        assertThat(ChromaQueryResult.from(facade.query(name, QUERY, 1, filter.qdrantWhere())).ids())
+                .containsExactly("dense");
+
+        // TurboQuant 4 bits : originaux « cold », copie compressée « pinned », même résultat.
+        store.configureStorage(true, false, "turbo4", 2);
+        facade.beginReindex(name);
+        facade.updateEmbeddings(name, chunks.stream().map(TextChunk::id).toList(), vectors);
+        facade.updateEmbeddingStamp(name, name, "nomic-embed-text");
+        facade.completeReindex(name);
+        var turbo = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(
+                http.get().uri("/collections/spectra_data_" + name)
+                        .retrieve().bodyToMono(Map.class).block(Duration.ofSeconds(5)));
+        assertThat(turbo.at("/result/config/quantization_config/turbo/bits").asText()).isEqualTo("bits4");
+        assertThat(turbo.at("/result/config/params/vectors/memory").asText()).isEqualTo("cold");
         assertThat(ChromaQueryResult.from(facade.query(name, QUERY, 1, filter.qdrantWhere())).ids())
                 .containsExactly("dense");
         var fts = mock(FtsService.class);

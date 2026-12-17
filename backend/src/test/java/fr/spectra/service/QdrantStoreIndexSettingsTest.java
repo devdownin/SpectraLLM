@@ -43,4 +43,26 @@ class QdrantStoreIndexSettingsTest {
         assertThat(QdrantStore.atLeast("", 1, 20)).isFalse();
         assertThat(QdrantStore.atLeast("null", 1, 20)).isFalse();
     }
+
+    @Test
+    void quantificationDesNouvellesCollections() {
+        var vectors = new java.util.LinkedHashMap<String, Object>();
+        store.configureStorage(false, false, "", 2);
+        assertThat(store.quantizationConfig(vectors)).isNull();
+        assertThat(vectors).isEmpty();
+
+        store.configureStorage(false, true, "", 2);
+        assertThat(store.quantizationConfig(vectors))
+                .isEqualTo(Map.of("scalar", Map.of("type", "int8", "always_ram", true)));
+        assertThat(vectors).containsEntry("on_disk", true);
+
+        vectors.clear();
+        store.configureStorage(false, true, "turbo4", 2);
+        assertThat(store.quantizationConfig(vectors))
+                .isEqualTo(Map.of("turbo", Map.of("bits", "bits4", "memory", "pinned")));
+        assertThat(vectors).containsEntry("memory", "cold").doesNotContainKey("on_disk");
+
+        assertThatThrownBy(() -> store.configureStorage(false, false, "bits4", 2))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

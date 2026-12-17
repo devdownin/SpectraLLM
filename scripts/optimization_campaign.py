@@ -78,6 +78,8 @@ def build_steps(cfg: dict, finetune: dict[str, str] | None = None, candidates: i
              stage=1, command=("bash", "scripts/enterprise_rag_baseline.sh"), produces="baseline-answer/report.json",
              needs=("LLM_API_KEY",)),
         # Étape 2 : séries sans redémarrage (la pile doit avoir été démarrée avec stage2/reference.env).
+        # 10 candidats : point de départ recommandé par Qdrant pour un reranker (dossier v1.2, phase 0).
+        variant("top10", ["--multi-query", "off"], top=10),
         variant("top20", ["--multi-query", "off"], top=20),
         variant("top50", ["--multi-query", "off"], top=50),
         variant("multi-query-off", ["--multi-query", "off"]),
@@ -85,12 +87,15 @@ def build_steps(cfg: dict, finetune: dict[str, str] | None = None, candidates: i
         Step("stage2-compare", "Comparaisons appariées ; rapport au format de `suite` (verdicts d'adoption)", stage=2,
              needs_stack=False, produces="stage2/report.json",
              command=("bash", "-c",
+                      f"{py} scripts/enterprise_rag_experiment.py compare {work}/stage2/top10 {work}/stage2/top20 "
+                      f"> {work}/stage2/compare-candidates-10.json && "
                       f"{py} scripts/enterprise_rag_experiment.py compare {work}/stage2/top20 {work}/stage2/top50 "
                       f"> {work}/stage2/compare-candidates.json && "
                       f"{py} scripts/enterprise_rag_experiment.py compare {work}/stage2/multi-query-off "
                       f"{work}/stage2/multi-query-on > {work}/stage2/compare-multiquery.json && "
                       f"{py} -c \"import json,sys; d='{work}/stage2/'; "
                       "json.dump({'candidate_budget': 'à choisir', 'shortlist': [], 'retrieval': {"
+                      "'top10_vs_top20': json.load(open(d+'compare-candidates-10.json')), "
                       "'top20_vs_top50': json.load(open(d+'compare-candidates.json')), "
                       "'multi_query_off_vs_on': json.load(open(d+'compare-multiquery.json'))}}, "
                       "open(d+'report.json', 'w'), indent=2)\" && "
