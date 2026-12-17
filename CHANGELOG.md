@@ -4,9 +4,26 @@ Toutes les modifications notables sont documentées dans ce fichier.
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
+Les sections antérieures à la 0.7.1 portaient une numérotation interne 1.x, sans rapport avec les
+tags. Elles sont renumérotées sur les tags publiés (`v0.5`, `0.7`) ; l'ancien numéro reste indiqué
+entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
+0.3.0 (ex-0.9.0), 0.4.0 à 0.4.9 (ex-1.0.0 à 1.9.0, avant la première release publique),
+0.5.0 (ex-1.10.0, release v0.5), 0.6.0 et 0.6.1 (ex-1.11.0 et 1.12.0, release v0.6),
+0.7.0 (ex-1.13.0, release v0.7).
+
 ---
 
 ## [Non publié]
+
+### Modifié — cache KV du chat compressé en `q8_0` par défaut
+
+- `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
+  `q8_0` par défaut : la mémoire du cache est divisée par deux, même au premier démarrage, avant
+  que l'API ait écrit ses recommandations (auparavant : `f16`).
+- Nouvelles variables `LLM_CACHE_TYPE_K` et `LLM_CACHE_TYPE_V` (priorité : variable, puis
+  recommandation de l'API, puis `q8_0` ; `f16` désactive la compression).
+- Documentation : les variables `LLAMA_CACHE_TYPE_K/V` et `LLAMA_FLASH_ATTN` citées dans la
+  référence technique n'existaient pas ; remplacées par les vraies.
 
 ### Modifié — Qdrant 1.20.3
 
@@ -55,6 +72,30 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 - **Performance :** planification en une seule lecture triée (au lieu d'une requête par groupe), téléchargements SharePoint du hachage et étiquettes de rétention exécutés en parallèle (`spectra.cleaning.sharepoint.concurrency`, 2 par défaut), reprise des décisions et empreintes écrites par lots, extractions de texte bloquées plafonnées, index `cleaning_files(external_id)` ; action en masse sur 10 000 groupes ≈ 3,6 s (H2).
 - **UX :** progression affichée pour les phases « Recherche des anciennes versions » et « Préparation du plan » ; la recherche trouve un groupe par le nom de n'importe laquelle de ses copies ; un export en échec est affiché ; le suivi des exports et actions en masse résiste aux coupures réseau passagères ; un échec d'annulation est signalé ; libellés restants traduits.
 - **Divers :** répartition local / SharePoint calculée après la reprise des décisions (cohérente avec le total) ; « À vérifier » compte aussi les copies bloquées par un garde-fou ; curseur du tri par nom fiabilisé ; un format d'export inconnu répond `400` au lieu de `500`.
+
+## [0.21.0] — 2026-12-09
+
+Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`, `v0.2.0` et
+`v0.20.0` n'ont pas de release). [Notes de version](https://github.com/devdownin/SpectraLLM/releases/tag/v0.21.0) ;
+[comparer v0.12.3…v0.21.0](https://github.com/devdownin/SpectraLLM/compare/v0.12.3...v0.21.0).
+
+### Modifié — Qdrant, base vectorielle par défaut
+
+- `SPECTRA_VECTOR_STORE=qdrant` par défaut ; le stockage vit dans `data/qdrant`.
+  `CHROMADB_MEMORY_LIMIT` et `CHROMADB_IMAGE_TAG` deviennent `QDRANT_MEMORY_LIMIT` et `QDRANT_IMAGE_TAG`.
+- **Ré-indexation nécessaire** en venant de ChromaDB : `data/chroma` n'est pas migré. Relancer
+  l'ingestion, ou garder ChromaDB avec `SPECTRA_VECTOR_STORE=chroma`.
+- Le modèle ONNX du reranker se télécharge depuis Hugging Face à révision épinglée
+  (`SPECTRA_RERANKER_ONNX_URL`, `SPECTRA_RERANKER_ONNX_MODEL_FILE=onnx/model.onnx`).
+- llama.cpp passe à b12110 ; la pression mémoire du préremplissage du chat est réduite.
+
+### Dépendances
+
+- Frontend : `@tanstack/react-query`, `axios` 1.21.1, `react-dom`, `react-hook-form` 7.92.0,
+  `react-router-dom` 7.18.5, `material-symbols` 0.48.3 ; outillage `vite` 8.3.5, `eslint` 10.14.0,
+  `typescript-eslint`, `jsdom` 31, `postcss` 8.5.32, `@tailwindcss/postcss`, `@types/node`,
+  `@testing-library/user-event`.
+- Actions : `actions/checkout` v7, `github/codeql-action` 4.39.1, `ossf/scorecard-action` 2.5.0.
 
 ### Ajouté — benchmark Onyx
 
@@ -116,6 +157,11 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 - Les mises à jour Kafka préparent la nouvelle version avant publication durable ; les échecs de suppression remontent au mécanisme de rejeu.
 - La reconstruction BM25 remplace les entrées périmées et rejoue uniquement les mutations concurrentes ; une suppression pendant la pagination invalide le snapshot.
 - Le voisinage RAG est limité à cinq passages de chaque côté ; les surcharges API hors de `0..5` sont rejetées et les calculs d’indices évitent les dépassements d’entiers.
+
+## [0.12.3] — 2026-10-19
+
+Entrées accumulées depuis la 0.7.0 jusqu'au tag `v0.12.3` (versions 0.7.1 à 0.12.3, non découpées
+par version à l'époque).
 
 ### Corrigé — configuration ignorée depuis 0.12.0
 
@@ -1444,7 +1490,7 @@ Correctifs et améliorations issus d'un audit de la page Playground, avec pour o
 
 ---
 
-## [1.13.0] — 2026-07-18
+## [0.7.0] — 2026-07-18 *(ex-1.13.0)*
 
 ### Qualité & performance — tests d'intégration ChromaDB réel, lot d'embedding ×3
 
@@ -1551,7 +1597,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.12.0] — 2026-06-25
+## [0.6.1] — 2026-06-25 *(ex-1.12.0)*
 
 ### Infrastructure & déploiement
 
@@ -1577,7 +1623,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.11.0] — 2026-06-25
+## [0.6.0] — 2026-06-25 *(ex-1.11.0)*
 
 ### Nouvelles fonctionnalités — Déploiement Cloud (GKE)
 
@@ -1631,7 +1677,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.10.0] — 2026-06-12
+## [0.5.0] — 2026-06-12 *(ex-1.10.0)*
 
 ### Correctifs — Chat / RAG streaming
 
@@ -1665,7 +1711,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.9.0] — 2026-04-22
+## [0.4.9] — 2026-04-22 *(ex-1.9.0)*
 
 ### Correctifs — Bugs, sécurité, fiabilisation
 
@@ -1733,7 +1779,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.8.0] — 2026-04-15
+## [0.4.8] — 2026-04-15 *(ex-1.8.0)*
 
 ### Infra — Séparation chat/embed, ChromaDB v2, healthchecks
 
@@ -1762,7 +1808,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.7.0] — 2026-04-12
+## [0.4.7] — 2026-04-12 *(ex-1.7.0)*
 
 ### Ajouté — Agentic RAG / Boucle ReAct (I4)
 
@@ -1782,7 +1828,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.6.0] — 2026-04-12
+## [0.4.6] — 2026-04-12 *(ex-1.6.0)*
 
 ### Ajouté — Layout-Aware Parsing PDF (I3)
 
@@ -1801,7 +1847,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.5.0] — 2026-04-12
+## [0.4.5] — 2026-04-12 *(ex-1.5.0)*
 
 ### Ajouté — Hybrid Search BM25 + Vecteurs (I2)
 
@@ -1819,7 +1865,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.4.0] — 2026-04-12
+## [0.4.4] — 2026-04-12 *(ex-1.4.0)*
 
 ### Ajouté — Re-ranking Cross-Encoder (I1)
 
@@ -1840,7 +1886,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.3.0] — 2026-04-11
+## [0.4.3] — 2026-04-11 *(ex-1.3.0)*
 
 ### Ajouté — Observabilité, benchmarks et déploiement K8s
 
@@ -1876,7 +1922,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.2.0] — 2026-04-06
+## [0.4.2] — 2026-04-06 *(ex-1.2.0)*
 
 ### Ajouté — Fonctionnalités Axolotl (H1–H4)
 
@@ -1914,7 +1960,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.1.0] — 2026-04-02
+## [0.4.1] — 2026-04-02 *(ex-1.1.0)*
 
 ### Ajouté — Migration llama-cpp
 - Inférence chat et embedding migrées de Ollama vers llama-server (llama-cpp-turboquant)
@@ -1937,7 +1983,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [1.0.0] — 2026-04-01
+## [0.4.0] — 2026-04-01 *(ex-1.0.0)*
 
 ### Ajouté — Audit complet et corrections
 
@@ -1983,7 +2029,7 @@ Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.
 
 ---
 
-## [0.9.0] — 2026-03-25
+## [0.3.0] — 2026-03-25 *(ex-0.9.0)*
 
 ### Ajouté — Fonctionnalités initiales
 - Pipeline complet : ingestion → dataset → fine-tuning → RAG

@@ -63,6 +63,9 @@ services:
       - LLM_CONTEXT=${LLM_CONTEXT:-}
       - LLM_THREADS=${LLM_THREADS:-}
       - LLM_BATCH=${LLM_BATCH:-}
+      # Cache KV : vide = hints de l'API, sinon q8_0 (f16 pour le désactiver).
+      - LLM_CACHE_TYPE_K=${LLM_CACHE_TYPE_K:-}
+      - LLM_CACHE_TYPE_V=${LLM_CACHE_TYPE_V:-}
       - LLM_PARALLEL=${LLM_PARALLEL:-2}
       # Arguments supplémentaires de llama-server. L'overlay CUDA ajoute l'offload GPU
       # avant ces arguments pour conserver les réglages explicites de .env.
