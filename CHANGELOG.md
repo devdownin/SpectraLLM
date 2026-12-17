@@ -35,8 +35,7 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 ## [0.21.0] — 2026-12-09
 
 Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`, `v0.2.0` et
-`v0.20.0` n'ont pas de release). Notes de version :
-[`.github/release-notes/v0.21.0.md`](.github/release-notes/v0.21.0.md) ;
+`v0.20.0` n'ont pas de release). [Notes de version](https://github.com/devdownin/SpectraLLM/releases/tag/v0.21.0) ;
 [comparer v0.12.3…v0.21.0](https://github.com/devdownin/SpectraLLM/compare/v0.12.3...v0.21.0).
 
 ### Modifié — Qdrant, base vectorielle par défaut
