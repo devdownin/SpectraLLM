@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS ingested_files (
     classification_summary TEXT,
     classified_at          TIMESTAMP WITH TIME ZONE,
     classifier_model       VARCHAR(255),
+    current_version  BOOLEAN,
+    version_family   VARCHAR(255),
+    effective_date   DATE,
+    approval_status  VARCHAR(16),
     PRIMARY KEY (sha256)
 );
 
@@ -40,6 +44,12 @@ ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS category_scores        TEXT;
 ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS classification_summary TEXT;
 ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS classified_at          TIMESTAMP WITH TIME ZONE;
 ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS classifier_model       VARCHAR(255);
+
+-- Signaux de classement (version en vigueur, date d'effet, approbation), idempotent sous H2.
+ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS current_version  BOOLEAN;
+ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS version_family   VARCHAR(255);
+ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS effective_date   DATE;
+ALTER TABLE ingested_files ADD COLUMN IF NOT EXISTS approval_status  VARCHAR(16);
 
 CREATE TABLE IF NOT EXISTS ingestion_tasks (
     task_id              VARCHAR(255)             NOT NULL,

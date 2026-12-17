@@ -561,4 +561,30 @@ class RagServiceRetrievalTest {
         assertThat(ctx.contextChunks()).containsExactly("a", "b");
         assertThat(ctx.semanticDedupApplied()).isFalse();
     }
+
+    // ── Phase 2 : bonus de rang GED ──────────────────────────────────────────
+
+    @Test
+    void bonusGedRemonteLaVersionEnVigueurAvantLaCoupe() {
+        java.util.List<HybridSearchService.HybridChunk> hits = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            hits.add(new HybridSearchService.HybridChunk("o" + i, "ancienne-" + i, "v1.pdf", 0.2, 1f, 0.02 - i * 0.001,
+                    Map.of("sourceFile", "v1.pdf", "sha256", "sha-v1")));
+        }
+        hits.add(new HybridSearchService.HybridChunk("n", "en-vigueur", "v2.pdf", 0.3, 1f, 0.01,
+                Map.of("sourceFile", "v2.pdf", "sha256", "sha-v2")));
+        when(hybridSearchService.search(anyString(), anyList(), anyString(), anyString(), anyInt(), any()))
+                .thenReturn(hits);
+        var ranking = org.mockito.Mockito.mock(GedRankingService.class);
+        when(ranking.enabled()).thenReturn(true);
+        when(ranking.order(anyList())).thenReturn(List.of(6, 0, 1, 2, 3, 4, 5));
+        var service = ragService(Optional.of(hybridSearchService), Optional.empty());
+        service.setGedRankingService(ranking);
+
+        var req = new QueryRequest("Quelles normes ?", 3, null, null, null, null, null, true);
+        RagService.RagContext ctx = service.retrieveContext(req);
+
+        assertThat(ctx.contextChunks()).containsExactly("en-vigueur", "ancienne-0", "ancienne-1");
+        assertThat(ctx.chunkMetadatas().get(0)).containsEntry("sha256", "sha-v2");
+    }
 }

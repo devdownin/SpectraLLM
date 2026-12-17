@@ -203,6 +203,17 @@ public class RagService {
     private final Optional<MultiQueryService> multiQueryService;
     private final Optional<CitationVerifier> citationVerifier;
     private final Optional<RetrievalFilterResolver> filterResolver;
+    /** Signaux de classement GED (version en vigueur, approbation, fraîcheur) ; absent dans les tests unitaires. */
+    private GedRankingService gedRanking;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setGedRankingService(GedRankingService gedRanking) {
+        this.gedRanking = gedRanking;
+    }
+
+    private boolean gedRankingEnabled() {
+        return gedRanking != null && gedRanking.enabled();
+    }
     private final ActiveModelProfileService activeModelProfile;
     private final SpectraProperties props;
     private final ObjectMapper objectMapper;
@@ -1054,10 +1065,21 @@ public class RagService {
         List<Float>               bm25Scores;
         boolean rerankApplied = false;
 
+        boolean boostGed = gedRankingEnabled();
         if (useReranker && !allChunks.isEmpty()) {
             try {
+                // Avec le bonus GED, le reranker classe tous les candidats : le bonus s'applique
+                // après lui (sinon il l'écraserait), puis on coupe à maxContextChunks.
                 List<RerankerClient.RankedResult> ranked = applyRerankThreshold(rerankerClient.get()
-                        .rerank(retrievalQuestion, allChunks, request.maxContextChunks()), ov);
+                        .rerank(retrievalQuestion, allChunks,
+                                boostGed ? allChunks.size() : request.maxContextChunks()), ov);
+                if (boostGed) {
+                    final List<Map<String, String>> metas = allMetadatas;
+                    List<RerankerClient.RankedResult> valid = ranked.stream()
+                            .filter(r -> r.index() >= 0 && r.index() < metas.size()).toList();
+                    List<Integer> order = gedRanking.order(valid.stream().map(r -> metas.get(r.index())).toList());
+                    ranked = limit(order.stream().map(valid::get).toList(), request.maxContextChunks());
+                }
                 contextChunks  = new ArrayList<>(ranked.size());
                 chunkMetadatas = new ArrayList<>(ranked.size());
                 chunkDistances = new ArrayList<>(ranked.size());
@@ -1086,6 +1108,13 @@ public class RagService {
                 bm25Scores     = allBm25Scores != null ? limit(allBm25Scores, request.maxContextChunks()) : null;
             }
         } else {
+            if (boostGed && allChunks.size() > 1) {
+                List<Integer> order = gedRanking.order(allMetadatas);
+                allChunks     = filterByIndices(allChunks, order);
+                allMetadatas  = filterByIndices(allMetadatas, order);
+                allDistances  = filterByIndices(allDistances, order);
+                allBm25Scores = allBm25Scores != null ? filterByIndices(allBm25Scores, order) : null;
+            }
             contextChunks  = limit(allChunks, request.maxContextChunks());
             chunkMetadatas = limit(allMetadatas, request.maxContextChunks());
             chunkDistances = limit(allDistances, request.maxContextChunks());

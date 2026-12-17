@@ -102,6 +102,25 @@ public class IngestedFileEntity {
     /** Date du dernier passage en ARCHIVED (base de la purge de rétention) ; null hors archive. */
     private Instant archivedAt;
 
+    /** Statut d'approbation, signal de classement ; null = non renseigné. */
+    public enum ApprovalStatus { DRAFT, APPROVED }
+
+    /**
+     * Version en vigueur de sa famille : TRUE / FALSE, null = non renseigné. Posée par une décision
+     * humaine (famille Désherber confirmée ou saisie GED), jamais déduite de la seule similarité.
+     */
+    private Boolean currentVersion;
+
+    /** Famille de versions d'où vient {@link #currentVersion} (p. ex. « cleaning:scan:famille »). */
+    private String versionFamily;
+
+    /** Date d'effet du document, base du signal de fraîcheur ; null = non renseignée. */
+    private java.time.LocalDate effectiveDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private ApprovalStatus approvalStatus;
+
     protected IngestedFileEntity() {}
 
     public IngestedFileEntity(String sha256, String fileName, String format,
@@ -158,6 +177,14 @@ public class IngestedFileEntity {
     public void setLifecycle(Lifecycle lifecycle) { this.lifecycle = lifecycle; }
     public void setIngestedAt(Instant ingestedAt)  { this.ingestedAt = ingestedAt; }
     public void setArchivedAt(Instant archivedAt)  { this.archivedAt = archivedAt; }
+    public Boolean getCurrentVersion()                 { return currentVersion; }
+    public void setCurrentVersion(Boolean currentVersion) { this.currentVersion = currentVersion; }
+    public String getVersionFamily()                   { return versionFamily; }
+    public void setVersionFamily(String versionFamily) { this.versionFamily = versionFamily; }
+    public java.time.LocalDate getEffectiveDate()      { return effectiveDate; }
+    public void setEffectiveDate(java.time.LocalDate effectiveDate) { this.effectiveDate = effectiveDate; }
+    public ApprovalStatus getApprovalStatus()          { return approvalStatus; }
+    public void setApprovalStatus(ApprovalStatus approvalStatus) { this.approvalStatus = approvalStatus; }
     public void setVersion(int version)           { this.version = version; }
     public void setTags(List<String> tags)        { this.tags = tags != null ? tags : new ArrayList<>(); }
     public void setQualityScore(Double score)     { this.qualityScore = score; }

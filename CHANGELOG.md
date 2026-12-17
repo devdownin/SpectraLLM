@@ -21,6 +21,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 - `SPECTRA_QDRANT_RRF_WEIGHTS` (`dense,lexical`, par exemple `2,1`) pondère la fusion RRF de l'hybride natif. Vide : poids égaux.
 - Banc : plafond de classement `ceiling@k` (les mêmes candidats parfaitement ordonnés) dans les rapports, série du reranker à 10 candidats, overlays `index-turbo4.env` et `native-rrf-dense2.env`.
 
+### Ajouté — GED : classement par version en vigueur, approbation et fraîcheur
+
+- Trois signaux par document de la GED : version en vigueur, date d'effet, statut (`DRAFT`, `APPROVED`). Saisie par `PUT /api/ged/documents/{sha256}/ranking`, ou report d'une famille de versions Désherber **confirmée** (`POST /api/ged/cleaning/scans/{scanId}/version-families/{familyId}/apply-to-ged`) : le membre « actuel » devient version en vigueur, les anciens non. Chaque changement est audité (`RANKING_CHANGED`).
+- `SPECTRA_RANKING_ENABLED=true` applique un bonus de rang `(1 + bonus) / (60 + rang)` après la fusion ou le reranker (poids `SPECTRA_RANKING_*_WEIGHT`, demi-vie `SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS`). Désactivé par défaut ; une ancienne version reste trouvable quand elle est seule à répondre.
+
 ### Modifié — cache KV du chat compressé en `q8_0` par défaut
 
 - `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
