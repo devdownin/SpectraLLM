@@ -135,6 +135,15 @@ public class IngestionTaskExecutor {
                         Map<String, IngestionTask> tasks, String collectionName,
                         Map<Path, String> tempFileToHash, IngestionCallback onIngested,
                         Path tempDir) {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("ingestion", taskId)) {
+            executeWithMdc(taskId, fileNames, tempFiles, tasks, collectionName, tempFileToHash, onIngested, tempDir);
+        }
+    }
+
+    private void executeWithMdc(String taskId, List<String> fileNames, List<Path> tempFiles,
+                                Map<String, IngestionTask> tasks, String collectionName,
+                                Map<Path, String> tempFileToHash, IngestionCallback onIngested,
+                                Path tempDir) {
         try {
             concurrencySemaphore.acquire();
         } catch (InterruptedException e) {

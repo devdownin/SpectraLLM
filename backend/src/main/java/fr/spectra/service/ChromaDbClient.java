@@ -780,6 +780,47 @@ public class ChromaDbClient {
         return readRows(collectionId, body, TIMEOUT_BULK_GET);
     }
 
+    /**
+     * Récupère une page de documents <b>visibles</b> (hors documents archivés et révisions
+     * obsolètes) pour le traitement paginé/streamé (ex. génération de dataset bornée en mémoire).
+     *
+     * <p>La clé {@code rawCount} indique le nombre de lignes brutes renvoyées par le store avant
+     * filtrage de visibilité : l'appelant doit tester {@code rawCount < limit} (et non
+     * {@code visibleIds.size() < limit}) pour savoir s'il a atteint la fin de la collection.</p>
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getVisibleDocumentsPaged(String collectionId, int limit, int offset) {
+        try (var collectionLease = leaseId(collectionId)) {
+            Map<String, Object> raw = getDocumentsPaged(collectionId, limit, offset);
+            int rawCount = (raw != null && raw.get("ids") instanceof List<?> l) ? l.size() : 0;
+            Map<String, Object> visible = visibleRows(raw, false, collectionNameForId(collectionId));
+            Map<String, Object> out = visible != null ? new java.util.LinkedHashMap<>(visible) : new java.util.LinkedHashMap<>();
+            out.put("rawCount", rawCount);
+            return out;
+        }
+    }
+
+    /**
+     * Récupère uniquement les identifiants et métadonnées d'une page de documents <b>visibles</b>
+     * (sans texte de chunk), pour compter ou échantillonner de façon stratifiée à mémoire bornée.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getVisibleDocumentMetadatasPaged(String collectionId, int limit, int offset) {
+        try (var collectionLease = leaseId(collectionId)) {
+            Map<String, Object> body = Map.of(
+                    "limit",   limit,
+                    "offset",  offset,
+                    "include", List.of("metadatas")
+            );
+            Map<String, Object> raw = readRows(collectionId, body, TIMEOUT_BULK_GET);
+            int rawCount = (raw != null && raw.get("ids") instanceof List<?> l) ? l.size() : 0;
+            Map<String, Object> visible = visibleRows(raw, false, collectionNameForId(collectionId));
+            Map<String, Object> out = visible != null ? new java.util.LinkedHashMap<>(visible) : new java.util.LinkedHashMap<>();
+            out.put("rawCount", rawCount);
+            return out;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> readRows(String collectionId, Map<String, Object> body, Duration timeout) {
         if (qdrant != null) return qdrant.get(collectionId, body);

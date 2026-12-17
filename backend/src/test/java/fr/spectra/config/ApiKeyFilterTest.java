@@ -3,10 +3,12 @@ package fr.spectra.config;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -151,5 +153,95 @@ class ApiKeyFilterTest {
 
         // shouldNotFilter court-circuite le filtre : la requête passe sans clé.
         verify(chain).doFilter(req, res);
+    }
+
+    @Test
+    void prodProfile_withoutKey_failsClosedAtStartup() {
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+
+        assertThatThrownBy(() -> new ApiKeyFilter("", prodEnv, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SPECTRA_API_KEY");
+    }
+
+    @Test
+    void optionsPreflight_isExemptEvenWithKeyConfigured() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("OPTIONS", "/api/query");
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        filter.doFilter(req, res, chain);
+
+        verify(chain).doFilter(req, res);
+    }
+
+    @Test
+    void actuatorMetricsAndPrometheus_requireKey_whileHealthProbesStayPublic() throws Exception {
+        for (String publicProbe : new String[]{"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"}) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", publicProbe);
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            verify(chain).doFilter(req, res);
+        }
+
+        for (String protectedEndpoint : new String[]{"/actuator/prometheus", "/actuator/metrics", "/actuator/info"}) {
+            MockHttpServletRequest anon = new MockHttpServletRequest("GET", protectedEndpoint);
+            FilterChain anonChain = mock(FilterChain.class);
+            MockHttpServletResponse anonRes = new MockHttpServletResponse();
+            filter.doFilter(anon, anonRes, anonChain);
+            verify(anonChain, never()).doFilter(anon, anonRes);
+            assertThat(anonRes.getStatus()).isEqualTo(401);
+
+            MockHttpServletRequest authed = new MockHttpServletRequest("GET", protectedEndpoint);
+            authed.addHeader("X-API-Key", KEY);
+            FilterChain authedChain = mock(FilterChain.class);
+            MockHttpServletResponse authedRes = new MockHttpServletResponse();
+            filter.doFilter(authed, authedRes, authedChain);
+            verify(authedChain).doFilter(authed, authedRes);
+        }
+    }
+
+    @Test
+    void sseHttpOnlySessionAndShortToken_authenticateWithoutExposingApiKey() throws Exception {
+        SseAuthService sseAuth = new SseAuthService(60, 900);
+        ApiKeyFilter sseFilter = new ApiKeyFilter(KEY, new MockEnvironment(), sseAuth);
+
+        // 1. Cookie HttpOnly SPECTRA_SSE_SESSION accepté sur /api/sse/tasks
+        SseAuthService.IssuedToken session = sseAuth.issueSessionCookie();
+        MockHttpServletRequest cookieReq = new MockHttpServletRequest("GET", "/api/sse/tasks");
+        cookieReq.setCookies(new Cookie(SseAuthService.SESSION_COOKIE_NAME, session.token()));
+        FilterChain cookieChain = mock(FilterChain.class);
+        MockHttpServletResponse cookieRes = new MockHttpServletResponse();
+        sseFilter.doFilter(cookieReq, cookieRes, cookieChain);
+        verify(cookieChain).doFilter(cookieReq, cookieRes);
+
+        // 2. Jeton court ?sseToken= accepté sur /api/sse/tasks mais refusé sur un endpoint REST non SSE
+        SseAuthService.IssuedToken shortToken = sseAuth.issueShortToken();
+        MockHttpServletRequest sseReq = new MockHttpServletRequest("GET", "/api/sse/tasks");
+        sseReq.setParameter(SseAuthService.SHORT_TOKEN_PARAM, shortToken.token());
+        FilterChain sseChain = mock(FilterChain.class);
+        MockHttpServletResponse sseRes = new MockHttpServletResponse();
+        sseFilter.doFilter(sseReq, sseRes, sseChain);
+        verify(sseChain).doFilter(sseReq, sseRes);
+
+        MockHttpServletRequest nonSseReq = new MockHttpServletRequest("GET", "/api/ged/documents");
+        nonSseReq.setParameter(SseAuthService.SHORT_TOKEN_PARAM, shortToken.token());
+        FilterChain nonSseChain = mock(FilterChain.class);
+        MockHttpServletResponse nonSseRes = new MockHttpServletResponse();
+        sseFilter.doFilter(nonSseReq, nonSseRes, nonSseChain);
+        verify(nonSseChain, never()).doFilter(nonSseReq, nonSseRes);
+        assertThat(nonSseRes.getStatus()).isEqualTo(401);
+
+        // 3. Révocation de session -> 401
+        sseAuth.revokeSession(session.token());
+        MockHttpServletRequest revokedReq = new MockHttpServletRequest("GET", "/api/sse/tasks");
+        revokedReq.setCookies(new Cookie(SseAuthService.SESSION_COOKIE_NAME, session.token()));
+        FilterChain revokedChain = mock(FilterChain.class);
+        MockHttpServletResponse revokedRes = new MockHttpServletResponse();
+        sseFilter.doFilter(revokedReq, revokedRes, revokedChain);
+        verify(revokedChain, never()).doFilter(revokedReq, revokedRes);
+        assertThat(revokedRes.getStatus()).isEqualTo(401);
     }
 }

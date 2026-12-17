@@ -26,28 +26,7 @@ local**. La trajectoire vise trois choses :
 
 ## Court terme
 
-### Sécurité et accès
-
-Le modèle actuel est binaire (une clé partagée, ou rien), désactivé par défaut, sans identité par
-utilisateur.
-
-- **Refus en production sans clé** : ne pas démarrer en profil `prod` sans `SPECTRA_API_KEY`, ou au
-  minimum un avertissement très visible à chaque démarrage.
-- **Authentification compatible SSE** : jeton court ou cookie de session `HttpOnly`, pour que les
-  flux temps réel (tâches, journaux d'entraînement, charge système) fonctionnent clé activée.
-- **Exempter `OPTIONS` du filtre de clé API**, pour le préflight CORS.
-- **Actuator restreint** : ne plus exposer `show-details: always`, `metrics` et `prometheus` sans
-  authentification.
-
-### Observabilité
-
-- **Identifiant de corrélation dans les journaux** (`MDC`) au début de chaque tâche asynchrone, pour
-  distinguer les ingestions concurrentes.
-
-### Fiabilité
-
-- **Génération de dataset bornée en mémoire** : traiter le corpus par pages au lieu de le charger
-  entièrement.
+> Les points sécurité/exploitation initiaux (refus en profil `prod` sans `SPECTRA_API_KEY`, exemption `OPTIONS`, restriction d'Actuator, session SSE `HttpOnly` + jeton court, identifiant de corrélation `MDC` sur les tâches asynchrones, et génération de dataset paginée à mémoire bornée) ont été livrés — voir le [CHANGELOG](../CHANGELOG.md).
 
 ### Recherche : mesurer avant de changer
 

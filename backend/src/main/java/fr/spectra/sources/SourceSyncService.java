@@ -205,7 +205,7 @@ public class SourceSyncService {
     }
 
     private void execute(SourceInstance source, SourceRun run, AtomicBoolean cancelled) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("source-sync", run.id)) {
             if (!run.discoveryFinished) {
                 jobs.clearSource(source.id);
                 try {

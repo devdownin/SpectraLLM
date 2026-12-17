@@ -15,6 +15,14 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté / Modifié — Sécurité, observabilité et fiabilité (Vague 1)
+
+- **Refus en production sans clé (`SPECTRA_API_KEY`) :** le démarrage échoue (`IllegalStateException`) si le profil Spring `prod` est actif sans `SPECTRA_API_KEY` ; hors `prod`, un bandeau `WARN` explicite est journalisé.
+- **Préflight CORS et Actuator restreint :** les requêtes `OPTIONS` sont exemptées de `ApiKeyFilter`. Seules les sondes `/actuator/health/**` restent publiques ; `/actuator/metrics`, `/actuator/prometheus` et `/actuator/info` exigent désormais la clé API quand l'authentification est activée, et `management.endpoint.health.show-details` passe à `when-authorized` par défaut (`SPECTRA_ACTUATOR_HEALTH_SHOW_DETAILS`).
+- **Session SSE `HttpOnly` et jeton court :** nouveaux endpoints `POST /api/auth/sse-session` et `DELETE /api/auth/sse-session` émettant un cookie `HttpOnly` `SPECTRA_SSE_SESSION` (`SPECTRA_SSE_SESSION_TTL_SECONDS=900`) et un jeton court `?sseToken=` (`SPECTRA_SSE_TOKEN_TTL_SECONDS=60`) accepté uniquement sur les flux SSE ; `useSse` et `api.ts` activent `withCredentials: true` (CORS `allowCredentials(true)`).
+- **Corrélation `MDC` sur les tâches asynchrones :** `TaskMdc` pose `taskKind` et `taskId` dans les journaux (avec restauration garantie en `finally`) pour l'ingestion, la génération de dataset SFT/DPO, le fine-tuning, la synchronisation de connecteurs et le module Désherber.
+- **Génération de dataset bornée en mémoire :** `DatasetGeneratorService` lit désormais le corpus page par page (`ChromaDbClient.getVisibleDocumentMetadatasPaged` puis `getVisibleDocumentsPaged`, pages de 500 chunks, fenêtre de 64 distracteurs, écriture streamée dans `sft_pairs.jsonl.tmp` puis remplacement atomique) sans charger tout le corpus en RAM.
+
 ## [0.22.0] — 2026-12-17
 
 Module « Désherber » complet (copies exactes, quasi-copies, familles de versions, SharePoint Online),

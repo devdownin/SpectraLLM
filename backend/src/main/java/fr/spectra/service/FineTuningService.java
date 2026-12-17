@@ -329,7 +329,7 @@ public class FineTuningService {
 
     @Async
     protected void runAsync(String jobId, FineTuningRequest request) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("training", jobId)) {
             // ── Étape 1 : Export du dataset filtré ──
             publishAndRecord(jobId, "INFO", "Job " + jobId + " : export du dataset…");
             updateJob(jobId, j -> j.withStatus(Status.EXPORTING_DATASET, "Export du dataset..."));

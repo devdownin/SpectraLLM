@@ -7,7 +7,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -47,23 +50,55 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     private static final String COOKIE = "X-API-Key";
 
     private final String expectedKey;
+    private final SseAuthService sseAuthService;
 
-    public ApiKeyFilter(@Value("${SPECTRA_API_KEY:}") String apiKey) {
-        this.expectedKey = apiKey.isBlank() ? null : apiKey;
-        if (expectedKey == null) {
-            log.warn("SPECTRA_API_KEY non configurée — authentification API désactivée (mode développement)");
+    /** Constructeur de commodité (tests unitaires sans Environment ni SseAuthService). */
+    public ApiKeyFilter(String apiKey) {
+        this(apiKey, null, null);
+    }
+
+    @Autowired
+    public ApiKeyFilter(@Value("${SPECTRA_API_KEY:}") String apiKey,
+                        @Autowired(required = false) Environment environment,
+                        @Autowired(required = false) SseAuthService sseAuthService) {
+        this.expectedKey = (apiKey == null || apiKey.isBlank()) ? null : apiKey;
+        this.sseAuthService = sseAuthService;
+        if (this.expectedKey == null) {
+            if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+                throw new IllegalStateException(
+                        "SPECTRA_API_KEY est obligatoire lorsque le profil Spring 'prod' est actif. "
+                                + "Définissez SPECTRA_API_KEY avant de démarrer en production.");
+            }
+            log.warn("========================================================================");
+            log.warn("ATTENTION SÉCURITÉ : SPECTRA_API_KEY non configurée — API ouverte sans authentification (mode développement uniquement).");
+            log.warn("Définissez SPECTRA_API_KEY avant toute exposition réseau (obligatoire en profil 'prod').");
+            log.warn("========================================================================");
         } else {
-            log.info("Authentification API activée (X-API-Key)");
+            log.info("Authentification API activée (X-API-Key, cookie HttpOnly SSE, jeton court SSE)");
         }
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        // Exempter les préflights CORS OPTIONS
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
         String path = request.getRequestURI();
         return fr.spectra.mcp.McpRequiresApiKeyFilter.hasAuthenticatedScopedCaller(request)
-                || path.startsWith("/actuator")
+                || isPublicActuatorHealthProbe(path)
                 || path.startsWith("/swagger-ui")
                 || path.startsWith("/api-docs");
+    }
+
+    /** Seules les sondes de santé (/actuator/health, liveness, readiness) restent publiques. */
+    private static boolean isPublicActuatorHealthProbe(String path) {
+        return "/actuator/health".equals(path) || path.startsWith("/actuator/health/");
+    }
+
+    /** Endpoints SSE autorisés à accepter un jeton court ?sseToken= à usage limité dans le temps. */
+    private static boolean isSseEndpoint(String path) {
+        return path.startsWith("/api/sse/") || "/api/models/hub/install/progress".equals(path);
     }
 
     @Override
@@ -74,16 +109,51 @@ public class ApiKeyFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        String provided = resolveProvidedKey(request);
-        if (!constantTimeEquals(expectedKey, provided)) {
-            log.warn("Requête rejetée — clé API invalide ou absente (URI={})", request.getRequestURI());
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"error\":\"Clé API invalide ou manquante — "
-                    + "header X-API-Key (ou paramètre apiKey / cookie X-API-Key pour EventSource)\"}");
+        if (isAuthenticated(request)) {
+            chain.doFilter(request, response);
             return;
         }
-        chain.doFilter(request, response);
+        log.warn("Requête rejetée — clé API invalide ou absente (URI={})", request.getRequestURI());
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"error\":\"Clé API invalide ou manquante — "
+                + "header X-API-Key (ou session HttpOnly SPECTRA_SSE_SESSION / sseToken pour EventSource)\"}");
+    }
+
+    private boolean isAuthenticated(HttpServletRequest request) {
+        // 1. Header X-API-Key (canal principal REST)
+        String header = request.getHeader(HEADER);
+        if (header != null && !header.isBlank() && constantTimeEquals(expectedKey, header)) {
+            return true;
+        }
+        // 2. Cookie HttpOnly SPECTRA_SSE_SESSION (recommandé pour SSE / navigateur)
+        if (sseAuthService != null) {
+            String sessionCookie = readCookie(request, SseAuthService.SESSION_COOKIE_NAME);
+            if (sessionCookie != null && sseAuthService.isValidSession(sessionCookie)) {
+                return true;
+            }
+            // 3. Jeton court ?sseToken= strictement limité aux endpoints SSE
+            if (isSseEndpoint(request.getRequestURI())) {
+                String shortToken = request.getParameter(SseAuthService.SHORT_TOKEN_PARAM);
+                if (shortToken != null && sseAuthService.isValidShortToken(shortToken)) {
+                    return true;
+                }
+            }
+        }
+        // 4. Repli hérité (?apiKey= ou cookie X-API-Key) pour rétrocompatibilité
+        String provided = resolveProvidedKey(request);
+        return constantTimeEquals(expectedKey, provided);
+    }
+
+    private static String readCookie(HttpServletRequest request, String name) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) {
+            if (name.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 
     /**

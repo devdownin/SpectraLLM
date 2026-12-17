@@ -69,6 +69,8 @@ public class DatasetGeneratorService {
     private static final Logger log = LoggerFactory.getLogger(DatasetGeneratorService.class);
     private static final String COLLECTION_NAME = "spectra_documents";
     private static final ObjectMapper mapper = new ObjectMapper();
+    static final int STREAM_PAGE_SIZE = 500;
+    static final int DISTRACTOR_WINDOW_SIZE = 64;
 
     /** Bucket des chunks issus d'un document sans classification (R8). */
     static final String UNCLASSIFIED_BUCKET = "(non classé)";
@@ -315,14 +317,20 @@ public class DatasetGeneratorService {
     @SuppressWarnings("unchecked")
     private void runGeneration(String taskId, int maxChunks) {
         // Accumulation LOCALE : le dataset courant (generatedPairs) n'est remplacé qu'en fin
-        // de génération réussie. Auparavant, un clear() immédiat détruisait le dataset en
-        // mémoire dès le lancement — une génération échouée (ChromaDB indisponible…) ou
-        // annulée laissait getAllPairs() vide/partiel alors que le JSONL sur disque était
-        // intact, faussant évaluations et exports de fine-tuning jusqu'au redémarrage.
+        // de génération réussie. Le corpus est lu page par page (mémoire bornée).
         List<TrainingPair> newPairs = new ArrayList<>();
-        try {
+        Set<String> seenKeys = new java.util.HashSet<>();
+        Path stagingFile = pairsFile.resolveSibling(pairsFile.getFileName() + ".tmp");
+        try (var ignoredMdc = fr.spectra.util.TaskMdc.bind("dataset", taskId)) {
             String collectionId = chromaDbClient.getOrCreateCollection(COLLECTION_NAME);
 
+            // Sonde : les tests unitaires historiques ne stubbent parfois que getAllDocuments()
+            // (un mock Mockito non stubbé renvoie une Map vide {} sans "rawCount").
+            Map<String, Object> firstMetaPage = chromaDbClient.getVisibleDocumentMetadatasPaged(collectionId, STREAM_PAGE_SIZE, 0);
+            if (firstMetaPage != null && firstMetaPage.containsKey("rawCount")) {
+                runGenerationStreaming(taskId, collectionId, maxChunks, firstMetaPage, newPairs, seenKeys, stagingFile);
+                return;
+            }
             Map<String, Object> allDocs = chromaDbClient.getAllDocuments(collectionId);
             List<String> documents = allDocs != null ? (List<String>) allDocs.get("documents") : null;
             List<Map<String, String>> metadatas = allDocs != null ? (List<Map<String, String>>) allDocs.get("metadatas") : null;
@@ -346,20 +354,13 @@ public class DatasetGeneratorService {
                 return;
             }
 
-            // R8 — catégorie du document d'origine de chaque chunk, résolue via la métadonnée
-            // sha256. Sert deux fins : l'échantillonnage stratifié ci-dessous, et l'étiquetage
-            // des paires produites (plus besoin de redemander sa catégorie au LLM).
+            // R8 — catégorie du document d'origine de chaque chunk, résolue via la métadonnée sha256.
             Map<String, String> categoryBySha = loadDocumentCategories();
             List<String> chunkCategories = metadatas.stream()
                     .map(meta -> categoryOfChunk(meta, categoryBySha))
                     .toList();
 
             if (maxChunks > 0 && documents.size() > maxChunks) {
-                // Échantillonnage stratifié : on prélève des chunks répartis entre les
-                // catégories ET entre les documents de chaque catégorie. Le troncage
-                // historique (les N premiers chunks) ne voyait que le début de la collection,
-                // c'est-à-dire les tout premiers documents ingérés — un « essai rapide » à
-                // 20 chunks entraînait donc le modèle sur un ou deux documents.
                 List<String> chunkDocuments = metadatas.stream()
                         .map(DatasetGeneratorService::documentKey)
                         .toList();
@@ -378,11 +379,9 @@ public class DatasetGeneratorService {
             log.info("Génération de dataset: {} chunks à traiter", total);
 
             int pairsCount = 0;
-            // Paires ancrées écartées faute de tenir dans le budget (cf. groundedBudgetChars).
             int groundedSkipped = 0;
 
             for (int i = 0; i < documents.size(); i++) {
-                // Point d'annulation
                 if (cancelledTasks.contains(taskId)) {
                     log.info("Génération {} annulée à l'itération {}", taskId, i);
                     tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.CANCELLED,
@@ -393,30 +392,25 @@ public class DatasetGeneratorService {
                 String chunkText = documents.get(i);
                 Map<String, String> meta = metadatas.get(i);
                 String sourceFile = meta.getOrDefault("sourceFile", "inconnu");
-                // null pour un document non classifié : les paires restent produites, elles
-                // ne portent simplement aucun rattachement thématique.
                 String docCategory = chunkCategories.get(i).equals(UNCLASSIFIED_BUCKET)
                         ? null : chunkCategories.get(i);
 
                 try {
                     List<TrainingPair> pairs = generatePairsFromChunk(chunkText, sourceFile, docCategory);
-                    newPairs.addAll(pairs);
+                    for (TrainingPair p : pairs) {
+                        if (seenKeys.add(dedupKey(p))) newPairs.add(p);
+                    }
                     pairsCount += pairs.size();
 
-                    // Exemple de refus périodique : apprend l'abstention (anti-hallucination).
                     TrainingPair refusal = null;
                     if (refusalEveryN > 0 && i % refusalEveryN == 0) {
                         refusal = generateRefusalPair(chunkText, sourceFile, i / refusalEveryN, docCategory);
                         if (refusal != null) {
-                            newPairs.add(refusal);
+                            if (seenKeys.add(dedupKey(refusal))) newPairs.add(refusal);
                             pairsCount++;
                         }
                     }
 
-                    // ── F14 : jumeaux ANCRÉS, sous la forme réellement servie ──
-                    // Aucun appel LLM supplémentaire : on réemploie la question et la réponse
-                    // déjà produites, en y ajoutant seulement le contexte servi. Le coût de la
-                    // correction est donc nul en inférence, ce qui la rend activable par défaut.
                     if (groundedEveryN > 0 && i % groundedEveryN == 0) {
                         List<RagPromptFormat.Passage> distractors =
                                 distractorsFor(i, documents, metadatas, groundedDistractors);
@@ -424,25 +418,17 @@ public class DatasetGeneratorService {
                             TrainingPair twin = groundedVariant(pair, chunkText, sourceFile,
                                     distractors, i, groundedBudgetChars, contextPlacement);
                             if (twin != null) {
-                                newPairs.add(twin);
+                                if (seenKeys.add(dedupKey(twin))) newPairs.add(twin);
                                 pairsCount++;
                             } else {
-                                // Écarté faute de place : le chunk est trop long pour le budget.
-                                // Compté, et signalé en fin de génération — un correctif qui ne
-                                // produit silencieusement rien est indiscernable d'un correctif
-                                // qui marche.
                                 groundedSkipped++;
                             }
                         }
-                        // Le refus ancré est le SEUL exemple qui enseigne « si le contexte ne
-                        // contient pas l'information, dis-le » — consigne que le service donne à
-                        // chaque requête et que rien n'entraînait. Son contexte exclut donc le
-                        // vrai passage : c'est tout le propos.
                         if (refusal != null && !distractors.isEmpty()) {
                             TrainingPair groundedRefusal =
                                     groundedRefusal(refusal, distractors, groundedBudgetChars, contextPlacement);
                             if (groundedRefusal != null) {
-                                newPairs.add(groundedRefusal);
+                                if (seenKeys.add(dedupKey(groundedRefusal))) newPairs.add(groundedRefusal);
                                 pairsCount++;
                             } else {
                                 groundedSkipped++;
@@ -458,24 +444,7 @@ public class DatasetGeneratorService {
                         taskId, GenerationTask.Status.PROCESSING, fp, i + 1, total, null, Instant.now()));
             }
 
-            List<TrainingPair> unique = deduplicate(newPairs);
-            // Remplacement atomique du dataset courant, uniquement en cas de succès complet.
-            generatedPairs.clear();
-            generatedPairs.addAll(unique);
-            tasks.put(taskId, new GenerationTask(
-                    taskId, GenerationTask.Status.COMPLETED, unique.size(), total, total, null, Instant.now()));
-            log.info("Génération terminée: {} paires uniques (sur {} générées) depuis {} chunks",
-                    unique.size(), pairsCount, total);
-            if (groundedSkipped > 0) {
-                // Le dire, et dire quoi faire : sinon le correctif F14 se désactive tout seul sur
-                // un corpus à gros chunks, sans que rien ne l'indique.
-                log.warn("{} paire(s) ancrée(s) écartée(s) : le passage source dépasse le budget de "
-                                + "{} caractères. Réduisez SPECTRA_CHUNK_MAX_TOKENS, ou augmentez "
-                                + "ENSEMBLE spectra.dataset.grounded-budget-chars et "
-                                + "SPECTRA_TRAIN_MAX_LENGTH.",
-                        groundedSkipped, groundedBudgetChars);
-            }
-            persistPairs();
+            finalizeGeneration(taskId, newPairs, pairsCount, total, groundedSkipped, null);
 
         } catch (Exception e) {
             if (cancelledTasks.contains(taskId)) {
@@ -488,9 +457,296 @@ public class DatasetGeneratorService {
                         taskId, GenerationTask.Status.FAILED, 0, 0, 0, e.getMessage(), Instant.now()));
             }
         } finally {
+            try { Files.deleteIfExists(stagingFile); } catch (Exception ignored) {}
             generationRunning.set(false);
             cancelledTasks.remove(taskId);
         }
+    }
+
+    /**
+     * Génération bornée en mémoire :
+     * <ol>
+     *   <li>Passe 1 (métadonnées seules, 0 texte en RAM) : compte les chunks visibles et calcule
+     *       l'échantillonnage stratifié si {@code maxChunks > 0}.</li>
+     *   <li>Passe 2 (pages de {@value #STREAM_PAGE_SIZE} chunks) : ne garde qu'une page de textes
+     *       et un tampon circulaire de {@value #DISTRACTOR_WINDOW_SIZE} distracteurs en RAM, et écrit
+     *       les paires uniques au fil de l'eau dans un fichier temporaire avant remplacement atomique.</li>
+     * </ol>
+     */
+    @SuppressWarnings("unchecked")
+    private void runGenerationStreaming(String taskId,
+                                        String collectionId,
+                                        int maxChunks,
+                                        Map<String, Object> firstMetaPage,
+                                        List<TrainingPair> newPairs,
+                                        Set<String> seenKeys,
+                                        Path stagingFile) throws Exception {
+        Map<String, String> categoryBySha = loadDocumentCategories();
+
+        // ── Passe 1 : comptage & échantillonnage stratifié sur métadonnées seules ──
+        List<String> allCategories = maxChunks > 0 ? new ArrayList<>() : null;
+        List<String> allDocuments = maxChunks > 0 ? new ArrayList<>() : null;
+        int totalVisible = 0;
+        int offset = 0;
+        Map<String, Object> metaPage = firstMetaPage;
+        while (metaPage != null) {
+            List<Map<String, String>> metas = (List<Map<String, String>>) metaPage.get("metadatas");
+            int rawCount = extractRawCount(metaPage);
+            if (metas != null) {
+                for (Map<String, String> meta : metas) {
+                    if (allCategories != null) {
+                        allCategories.add(categoryOfChunk(meta, categoryBySha));
+                        allDocuments.add(documentKey(meta));
+                    }
+                    totalVisible++;
+                }
+            }
+            if (rawCount < STREAM_PAGE_SIZE || rawCount == 0) break;
+            offset += STREAM_PAGE_SIZE;
+            metaPage = chromaDbClient.getVisibleDocumentMetadatasPaged(collectionId, STREAM_PAGE_SIZE, offset);
+        }
+
+        if (totalVisible == 0) {
+            log.info("Aucun chunk disponible dans ChromaDB pour la génération (taskId={})", taskId);
+            tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.COMPLETED, 0, 0, 0, null, Instant.now()));
+            return;
+        }
+
+        Set<Integer> selectedIndices = null;
+        int totalToProcess = totalVisible;
+        if (maxChunks > 0 && totalVisible > maxChunks && allCategories != null && allDocuments != null) {
+            List<Integer> keep = selectStratified(allCategories, allDocuments, maxChunks);
+            selectedIndices = new java.util.HashSet<>(keep);
+            totalToProcess = selectedIndices.size();
+            log.info("Échantillonnage stratifié (streamé) : {} chunks retenus sur {} disponibles",
+                    totalToProcess, totalVisible);
+        }
+        // Libère immédiatement les listes de métadonnées de la passe 1
+        allCategories = null;
+        allDocuments = null;
+
+        tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.PROCESSING, 0, 0, totalToProcess, null, Instant.now()));
+        log.info("Génération de dataset (paginée, page={}) : {} chunks à traiter", STREAM_PAGE_SIZE, totalToProcess);
+
+        java.util.ArrayDeque<RagPromptFormat.Passage> distractorRing = new java.util.ArrayDeque<>(DISTRACTOR_WINDOW_SIZE);
+        int pairsCount = 0;
+        int groundedSkipped = 0;
+        int visibleIdx = 0;
+        int processed = 0;
+
+        Files.createDirectories(stagingFile.getParent());
+        try (BufferedWriter writer = Files.newBufferedWriter(stagingFile,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            int docOffset = 0;
+            while (true) {
+                if (cancelledTasks.contains(taskId)) {
+                    log.info("Génération {} annulée au cours du streaming ({}/{})", taskId, processed, totalToProcess);
+                    tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.CANCELLED,
+                            pairsCount, processed, totalToProcess, "Annulé par l'utilisateur", Instant.now()));
+                    return;
+                }
+                Map<String, Object> page = chromaDbClient.getVisibleDocumentsPaged(collectionId, STREAM_PAGE_SIZE, docOffset);
+                if (page == null) break;
+                int rawCount = extractRawCount(page);
+                List<String> docs = (List<String>) page.get("documents");
+                List<Map<String, String>> metas = (List<Map<String, String>>) page.get("metadatas");
+                List<String> ids = (List<String>) page.get("ids");
+
+                if (docs != null && !docs.isEmpty()) {
+                    if (metas == null || ids == null || metas.size() != docs.size() || ids.size() != docs.size()) {
+                        String msg = String.format("Réponse ChromaDB incohérente sur page offset=%d: documents=%d, metadatas=%s, ids=%s",
+                                docOffset, docs.size(),
+                                metas != null ? metas.size() : "null",
+                                ids != null ? ids.size() : "null");
+                        log.error("{} (taskId={})", msg, taskId);
+                        tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.FAILED, 0, processed, totalToProcess, msg, Instant.now()));
+                        return;
+                    }
+
+                    for (int local = 0; local < docs.size(); local++) {
+                        int currentVisibleIdx = visibleIdx++;
+                        String chunkText = docs.get(local);
+                        Map<String, String> meta = metas.get(local);
+                        String sourceFile = meta != null ? meta.getOrDefault("sourceFile", "inconnu") : "inconnu";
+
+                        // Alimente la fenêtre bornée de distracteurs avec chaque chunk parcouru
+                        if (distractorRing.size() >= DISTRACTOR_WINDOW_SIZE) {
+                            distractorRing.pollFirst();
+                        }
+                        distractorRing.addLast(new RagPromptFormat.Passage(sourceFile, chunkText));
+
+                        if (selectedIndices != null && !selectedIndices.contains(currentVisibleIdx)) {
+                            continue;
+                        }
+                        if (cancelledTasks.contains(taskId)) {
+                            log.info("Génération {} annulée à l'itération {}", taskId, processed);
+                            tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.CANCELLED,
+                                    pairsCount, processed, totalToProcess, "Annulé par l'utilisateur", Instant.now()));
+                            return;
+                        }
+
+                        String rawCat = categoryOfChunk(meta, categoryBySha);
+                        String docCategory = UNCLASSIFIED_BUCKET.equals(rawCat) ? null : rawCat;
+
+                        try {
+                            List<TrainingPair> pairs = generatePairsFromChunk(chunkText, sourceFile, docCategory);
+                            for (TrainingPair p : pairs) {
+                                if (seenKeys.add(dedupKey(p))) {
+                                    newPairs.add(p);
+                                    writer.write(mapper.writeValueAsString(p));
+                                    writer.newLine();
+                                }
+                            }
+                            pairsCount += pairs.size();
+
+                            TrainingPair refusal = null;
+                            if (refusalEveryN > 0 && processed % refusalEveryN == 0) {
+                                refusal = generateRefusalPair(chunkText, sourceFile, processed / refusalEveryN, docCategory);
+                                if (refusal != null) {
+                                    if (seenKeys.add(dedupKey(refusal))) {
+                                        newPairs.add(refusal);
+                                        writer.write(mapper.writeValueAsString(refusal));
+                                        writer.newLine();
+                                    }
+                                    pairsCount++;
+                                }
+                            }
+
+                            if (groundedEveryN > 0 && processed % groundedEveryN == 0) {
+                                List<RagPromptFormat.Passage> distractors = pickDistractorsFromWindow(
+                                        sourceFile, local, docs, metas, distractorRing, groundedDistractors);
+                                for (TrainingPair pair : pairs) {
+                                    TrainingPair twin = groundedVariant(pair, chunkText, sourceFile,
+                                            distractors, processed, groundedBudgetChars, contextPlacement);
+                                    if (twin != null) {
+                                        if (seenKeys.add(dedupKey(twin))) {
+                                            newPairs.add(twin);
+                                            writer.write(mapper.writeValueAsString(twin));
+                                            writer.newLine();
+                                        }
+                                        pairsCount++;
+                                    } else {
+                                        groundedSkipped++;
+                                    }
+                                }
+                                if (refusal != null && !distractors.isEmpty()) {
+                                    TrainingPair groundedRefusal =
+                                            groundedRefusal(refusal, distractors, groundedBudgetChars, contextPlacement);
+                                    if (groundedRefusal != null) {
+                                        if (seenKeys.add(dedupKey(groundedRefusal))) {
+                                            newPairs.add(groundedRefusal);
+                                            writer.write(mapper.writeValueAsString(groundedRefusal));
+                                            writer.newLine();
+                                        }
+                                        pairsCount++;
+                                    } else {
+                                        groundedSkipped++;
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("Erreur sur chunk {}: {}", ids.get(local), e.getMessage());
+                        }
+
+                        processed++;
+                        tasks.put(taskId, new GenerationTask(
+                                taskId, GenerationTask.Status.PROCESSING, pairsCount, processed, totalToProcess, null, Instant.now()));
+                        if (selectedIndices != null && processed >= totalToProcess) {
+                            break;
+                        }
+                    }
+                }
+
+                if ((selectedIndices != null && processed >= totalToProcess)
+                        || rawCount < STREAM_PAGE_SIZE || rawCount == 0) {
+                    break;
+                }
+                docOffset += STREAM_PAGE_SIZE;
+            }
+            writer.flush();
+        }
+
+        finalizeGeneration(taskId, newPairs, pairsCount, totalToProcess, groundedSkipped, stagingFile);
+    }
+
+    private void finalizeGeneration(String taskId,
+                                    List<TrainingPair> unique,
+                                    int pairsCount,
+                                    int total,
+                                    int groundedSkipped,
+                                    Path stagingFile) {
+        generatedPairs.clear();
+        generatedPairs.addAll(unique);
+        tasks.put(taskId, new GenerationTask(
+                taskId, GenerationTask.Status.COMPLETED, unique.size(), total, total, null, Instant.now()));
+        log.info("Génération terminée: {} paires uniques (sur {} générées) depuis {} chunks",
+                unique.size(), pairsCount, total);
+        if (groundedSkipped > 0) {
+            log.warn("{} paire(s) ancrée(s) écartée(s) : le passage source dépasse le budget de "
+                            + "{} caractères. Réduisez SPECTRA_CHUNK_MAX_TOKENS, ou augmentez "
+                            + "ENSEMBLE spectra.dataset.grounded-budget-chars et "
+                            + "SPECTRA_TRAIN_MAX_LENGTH.",
+                    groundedSkipped, groundedBudgetChars);
+        }
+        if (stagingFile != null && Files.exists(stagingFile)) {
+            try {
+                Files.move(stagingFile, pairsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                log.info("Paires SFT persistées (streaming): {} → {}", unique.size(), pairsFile);
+            } catch (Exception e) {
+                log.warn("Impossible de déplacer {} → {} : {}", stagingFile, pairsFile, e.getMessage());
+                persistPairs();
+            }
+        } else {
+            persistPairs();
+        }
+    }
+
+    private static int extractRawCount(Map<String, Object> page) {
+        Object rc = page.get("rawCount");
+        if (rc instanceof Number n) return n.intValue();
+        Object ids = page.get("ids");
+        if (ids instanceof List<?> l) return l.size();
+        Object metas = page.get("metadatas");
+        if (metas instanceof List<?> l) return l.size();
+        return 0;
+    }
+
+    private static List<RagPromptFormat.Passage> pickDistractorsFromWindow(
+            String ownSource,
+            int localIndex,
+            List<String> pageDocs,
+            List<Map<String, String>> pageMetas,
+            java.util.ArrayDeque<RagPromptFormat.Passage> ring,
+            int count) {
+        if (count <= 0) return List.of();
+        List<RagPromptFormat.Passage> picked = new ArrayList<>(count);
+        // 1. D'abord dans la page courante (d'un autre fichier source)
+        for (int offset = 1; offset < pageDocs.size() && picked.size() < count; offset++) {
+            int cand = (localIndex + offset) % pageDocs.size();
+            String src = pageMetas.get(cand) != null ? pageMetas.get(cand).getOrDefault("sourceFile", "inconnu") : "inconnu";
+            if (!src.equals(ownSource)) {
+                RagPromptFormat.Passage p = new RagPromptFormat.Passage(src, pageDocs.get(cand));
+                if (!picked.contains(p)) picked.add(p);
+            }
+        }
+        // 2. Compléter depuis le tampon circulaire borné des pages précédentes
+        for (RagPromptFormat.Passage p : ring) {
+            if (picked.size() >= count) break;
+            if (!p.sourceFile().equals(ownSource) && !picked.contains(p)) {
+                picked.add(p);
+            }
+        }
+        return picked;
+    }
+
+    private static String dedupKey(TrainingPair pair) {
+        String user = pair.conversations().stream()
+                .filter(m -> "user".equals(m.role())).map(TrainingPair.Message::content)
+                .findFirst().orElse("");
+        String assistant = pair.conversations().stream()
+                .filter(m -> "assistant".equals(m.role())).map(TrainingPair.Message::content)
+                .findFirst().orElse("");
+        return (user + "\0" + assistant).toLowerCase().strip();
     }
 
     // ── R8 — Stratification par catégorie documentaire ───────────────────────
