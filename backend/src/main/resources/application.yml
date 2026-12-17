@@ -339,6 +339,17 @@ spectra:
     citation-check: ${SPECTRA_RAG_CITATION_CHECK:true}
     citation-min-score: ${SPECTRA_RAG_CITATION_MIN_SCORE:0.2}
     citation-strict: ${SPECTRA_RAG_CITATION_STRICT:false}
+  ranking:
+    # Signaux métier GED (version en vigueur, approbation, fraîcheur).
+    # Quand qdrant-formula-enabled=true, le bonus est évalué nativement par Qdrant Formula Queries
+    # sur le payload synchronisé (ged_current_version, ged_approval_status, ged_effective_epoch)
+    # et le post-classement Java de RagService est court-circuité pour éviter un double bonus.
+    enabled: ${SPECTRA_RANKING_ENABLED:false}
+    qdrant-formula-enabled: ${SPECTRA_RANKING_QDRANT_FORMULA_ENABLED:false}
+    current-weight: ${SPECTRA_RANKING_CURRENT_WEIGHT:0.25}
+    approved-weight: ${SPECTRA_RANKING_APPROVED_WEIGHT:0.10}
+    freshness-weight: ${SPECTRA_RANKING_FRESHNESS_WEIGHT:0.10}
+    freshness-half-life-days: ${SPECTRA_RANKING_FRESHNESS_HALF_LIFE_DAYS:365}
   long-context-rag:
     enabled: ${SPECTRA_LONG_CONTEXT_RAG_ENABLED:false}
     max-collection-chunks: ${SPECTRA_LONG_CONTEXT_MAX_CHUNKS:100}

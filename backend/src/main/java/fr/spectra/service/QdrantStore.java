@@ -209,6 +209,113 @@ final class QdrantStore {
     private int hnswM;
     private int hnswEfConstruct = 200;
 
+    private boolean formulaEnabled;
+    private double currentWeight = 0.25;
+    private double approvedWeight = 0.10;
+    private double freshnessWeight = 0.10;
+    private double halfLifeDays = 365.0;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void configureRankingFormula(@Value("${spectra.ranking.qdrant-formula-enabled:false}") boolean formulaEnabled,
+                                 @Value("${spectra.ranking.current-weight:0.25}") double currentWeight,
+                                 @Value("${spectra.ranking.approved-weight:0.10}") double approvedWeight,
+                                 @Value("${spectra.ranking.freshness-weight:0.10}") double freshnessWeight,
+                                 @Value("${spectra.ranking.freshness-half-life-days:365}") double halfLifeDays) {
+        for (double w : new double[]{currentWeight, approvedWeight, freshnessWeight}) {
+            if (!Double.isFinite(w) || w < 0 || w > 5) {
+                throw new IllegalArgumentException("spectra.ranking weights must be between 0 and 5");
+            }
+        }
+        if (!Double.isFinite(halfLifeDays) || halfLifeDays <= 0) {
+            throw new IllegalArgumentException("spectra.ranking.freshness-half-life-days must be positive");
+        }
+        this.formulaEnabled = formulaEnabled;
+        this.currentWeight = currentWeight;
+        this.approvedWeight = approvedWeight;
+        this.freshnessWeight = freshnessWeight;
+        this.halfLifeDays = halfLifeDays;
+    }
+
+    boolean formulaRankingEnabled() {
+        return formulaEnabled;
+    }
+
+    /**
+     * Synchronise les signaux métier GED dans le payload Qdrant des chunks d'un document.
+     * Échoue en douceur (log WARN) pour ne jamais bloquer une transaction GED si Qdrant est hors ligne.
+     */
+    void setDocumentRankingPayload(String name, String sha256, Boolean currentVersion,
+                                   String approvalStatus, Long effectiveDateEpoch) {
+        if (name == null || name.isBlank() || sha256 == null || sha256.isBlank()) return;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ged_current_version", Boolean.TRUE.equals(currentVersion));
+        payload.put("ged_approval_status",
+                approvalStatus == null || approvalStatus.isBlank() ? "NONE" : approvalStatus);
+        payload.put("ged_effective_epoch", effectiveDateEpoch != null ? effectiveDateEpoch : 0L);
+        Map<String, Object> shaFilter = Map.of(
+                "must", List.of(Map.of("key", "metadata.sha256", "match", Map.of("value", sha256))));
+        try {
+            call("POST", path(name) + "/points/payload?wait=true",
+                    Map.of("payload", payload, "filter", shaFilter));
+        } catch (Exception e) {
+            log.warn("Impossible de synchroniser le payload de classement Qdrant pour {} dans {}: {}",
+                    sha256, name, e.getMessage());
+        }
+    }
+
+    /**
+     * Enveloppe une requête Qdrant (dense ou hybride) dans une Formula Query calibrée exploitant
+     * les signaux GED portés par le payload ({@code ged_current_version}, {@code ged_approval_status},
+     * {@code ged_effective_epoch}).
+     */
+    static Map<String, Object> buildRankingFormulaQuery(Map<String, Object> prefetch, int limit,
+                                                        Map<String, Object> nativeFilter,
+                                                        double currentWeight, double approvedWeight,
+                                                        double freshnessWeight, double halfLifeDays,
+                                                        long nowEpochSeconds) {
+        var prefetchCopy = new LinkedHashMap<>(prefetch);
+        prefetchCopy.remove("with_payload");
+        prefetchCopy.put("limit", Math.max(limit * 2, limit));
+
+        var sumTerms = new ArrayList<Object>();
+        sumTerms.add(1.0);
+        if (currentWeight > 0) {
+            sumTerms.add(Map.of("mult", List.of(
+                    currentWeight,
+                    Map.of("key", "ged_current_version", "match", Map.of("value", true)))));
+        }
+        if (approvedWeight > 0) {
+            sumTerms.add(Map.of("mult", List.of(
+                    approvedWeight,
+                    Map.of("key", "ged_approval_status", "match", Map.of("value", "APPROVED")))));
+        }
+        if (freshnessWeight > 0) {
+            var decay = new LinkedHashMap<String, Object>();
+            decay.put("x", "ged_effective_epoch");
+            decay.put("target", nowEpochSeconds);
+            decay.put("scale", halfLifeDays * 86400.0);
+            decay.put("midpoint", 0.5);
+            sumTerms.add(Map.of("mult", List.of(freshnessWeight, Map.of("exp_decay", decay))));
+        }
+
+        var defaults = new LinkedHashMap<String, Object>();
+        defaults.put("ged_current_version", false);
+        defaults.put("ged_approval_status", "NONE");
+        defaults.put("ged_effective_epoch", 0L);
+
+        var query = new LinkedHashMap<String, Object>();
+        query.put("formula", Map.of("mult", List.of("$score", Map.of("sum", sumTerms))));
+        query.put("defaults", defaults);
+
+        var outer = new LinkedHashMap<String, Object>();
+        outer.put("prefetch", prefetchCopy);
+        outer.put("query", query);
+        outer.put("limit", limit);
+        outer.put("with_payload", true);
+        if (nativeFilter != null) outer.put("filter", nativeFilter);
+        return outer;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     void configureStorage(@Value("${spectra.qdrant.native-hybrid:false}") boolean nativeHybrid,
                           @Value("${spectra.qdrant.int8:false}") boolean int8,
@@ -342,6 +449,11 @@ final class QdrantStore {
 
     Map<String, Object> query(String name, List<Float> embedding, int limit, Map<String, Object> where) {
         var body = queryRequest(embedding, limit, where);
+        if (formulaEnabled) {
+            body = buildRankingFormulaQuery(body, limit, where != null ? filter(where) : null,
+                    currentWeight, approvedWeight, freshnessWeight, halfLifeDays,
+                    java.time.Instant.now().getEpochSecond());
+        }
         List<Map<String, Object>> points;
         try {
             if (groupSize > 0 && limit > groupSize) {
@@ -408,6 +520,11 @@ final class QdrantStore {
         body.put("limit", limit);
         body.put("with_payload", true);
         if (where != null) body.put("filter", filter(where));
+        if (formulaEnabled) {
+            body = buildRankingFormulaQuery(body, limit, where != null ? filter(where) : null,
+                    currentWeight, approvedWeight, freshnessWeight, halfLifeDays,
+                    java.time.Instant.now().getEpochSecond());
+        }
         var points = rows(object(call("POST", path(name) + "/points/query", body)).get("points"));
         var result = columns(points, List.of("documents", "metadatas"));
         // Preserve one score contract for all native benchmark strategies.

@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Qualité du RAG : Formula Queries Qdrant et harnais RAGAS CI (Vague 5)
+
+- **Synchronisation des signaux GED dans le payload Qdrant et Formula Queries calibrées :** `GedRankingService` synchronise désormais les signaux métier (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) vers le payload Qdrant des chunks du document via `ChromaDbClient.syncRankingPayload` → `QdrantStore.setDocumentRankingPayload` (sans jamais faire échouer une transaction GED si Qdrant est indisponible). Lorsque `spectra.ranking.qdrant-formula-enabled=true` (`SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`), `QdrantStore.query` et `queryHybrid` enveloppent la recherche dans une Formula Query Qdrant calibrée (`$score * (1 + bonus_version + bonus_approbation + exp_decay(fraîcheur))`) et `RagService` court-circuite automatiquement son post-classement Java pour éviter tout double bonus.
+- **Harnais d'évaluation CI de type RAGAS (`scripts/ragas_ci_eval.py`) :** script autonome en bibliothèque standard Python mesurant `faithfulness` (ancrage lexical par phrase + validation stricte des bornes de citations `[n]`), `context_relevance` et `context_recall` en mode `--mode offline` (jeu JSONL pré-enregistré) ou `--mode live` (`POST /api/query`), avec seuils minimaux, comparaison à une baseline (`--baseline` / `--max-regression`), résumé Markdown et code de sortie CI (`0`/`1`). Livré avec jeu de référence (`scripts/tests/fixtures/ragas_golden.jsonl`) et suite pytest (`scripts/tests/test_ragas_ci_eval.py`).
+
 ### Ajouté — Lignage des modèles et quantification GGUF Q4/Q5/Q8 (Vague 4)
 
 - **Choix de la quantification à l'export GGUF (`GgufQuantization`) :** sélection `Q4_K_M`, `Q5_K_M` ou `Q8_0` (défaut historique conservé) dans `FineTuningRequest`, `ExportSpec`, `ProcessTrainingRunner`, `HttpTrainingRunner`, `scripts/export_gguf.py` (conversion FP16 + `llama-quantize` pour Q4/Q5) et `services/trainer/app.py`. Nouvel endpoint `GET /api/fine-tuning/quantizations` exposant le comparatif taille/qualité, et sélecteur comparatif intégré dans l'écran *Fine-tuning*.
