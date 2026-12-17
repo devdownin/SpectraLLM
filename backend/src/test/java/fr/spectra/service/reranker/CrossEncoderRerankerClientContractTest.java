@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Contrat observable du client de reranking, capturé <b>avant</b> son remplacement par une
- * implémentation exécutée dans la JVM (lot 2 de {@code docs/process/audit-python-java.fr.md}).
+ * implémentation exécutée dans la JVM (lot 2 de {@code archives/docs/process/audit-python-java.fr.md}).
  *
  * <p>Le reranker n'avait aucun test : ni la forme de la requête envoyée au service, ni le
  * traitement des réponses anormales n'étaient verrouillés. Or c'est précisément ce contrat que la

@@ -6,7 +6,7 @@ The following is a set of guidelines for contributing to Spectra.
 
 ## Local development
 
-For the full install (models, Docker profiles, GPU), see **[Getting Started](docs/getting-started.en.md)**. To build and test the code the way CI does, you need:
+For the full install (models, Docker profiles, GPU), see **[Architecture](docs/ARCHITECTURE.md)** and [`.env.example`](.env.example). To build and test the code the way CI does, you need:
 
 - **JDK 25** (Temurin recommended — build target, CI and Docker images are all on Java 25; `.sdkmanrc` pins `25-tem`, use `sdk env` if you have SDKMAN!)
 - **Node.js 22** (frontend)
@@ -86,22 +86,19 @@ Enhancements are also tracked as GitHub issues. Please use the [Feature Request 
 - Use Tailwind CSS for styling.
 
 ### Documentation
-- **Naming**: docs under `docs/` use kebab-case with a language suffix — `some-guide.en.md`
-  (English) or `some-guide.fr.md` (French). The suffix reflects the **content** language.
-  Root files keep their conventional names (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`…).
-- **Where facts live**: [architecture.en.md](docs/architecture.en.md) is the overview,
-  [technical-doc.fr.md](docs/tech/technical-doc.fr.md) is the implementation reference
-  (defaults, limits, formats — single source of truth), and
-  [rag-pipeline.fr.md](docs/tech/rag-pipeline.fr.md) explains the design rationale. Don't
-  duplicate a fact in several documents — link to the reference instead.
+- **Where facts live**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the single technical
+  reference, [docs/EVOLUTIONS.md](docs/EVOLUTIONS.md) the plan, `CHANGELOG.md` the history, and
+  `.env.example` / `application.yml` the defaults. User guides live in `docs/user/`
+  (`some-guide.en.md` / `some-guide.fr.md`). Update the architecture document in the same PR as a
+  change that alters it, rather than writing a new technical document.
+- **Archives**: `archives/` holds retired documents and tools, unchanged and no longer
+  maintained. Don't link to them from current docs.
 - **Links**: internal Markdown links are checked by `DocumentationLinksTest` (backend test
   suite, so `mvn test` catches them locally before the push) — renaming or deleting a doc
   requires updating every reference.
 - **Changelog**: user-visible changes get an entry in `CHANGELOG.md` (section
   `[Non publié]`) in the same PR. GitHub release notes are derived from the changelog,
   not the other way around.
-- **Audits** (`docs/process/audit-*.md`): once every finding is fixed, move the report to
-  `docs/process/archive/`.
 
 ## Questions?
 If you have any questions, please feel free to open an issue or contact the maintainers.

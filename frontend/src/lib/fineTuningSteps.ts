@@ -3,7 +3,7 @@
  *
  * Extrait de `StepBar` : la règle d'affichage tenait en trois expressions ternaires imbriquées
  * dans le JSX, donc intestable — et l'une d'elles était fausse (le jalon final n'était jamais
- * allumé, cf. constat S6 de `docs/process/audit-suivi-finetuning-ui.fr.md`).
+ * allumé, cf. constat S6 de `archives/docs/process/audit-suivi-finetuning-ui.fr.md`).
  */
 
 export type JobStatus =

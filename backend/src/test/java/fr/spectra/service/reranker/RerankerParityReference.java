@@ -16,7 +16,7 @@ import java.util.List;
  * corpus, l'ordre des passages retenus et leurs scores.
  *
  * <p>C'est l'artefact central de l'étape 1 de la migration du reranker
- * ({@code docs/process/audit-python-java.fr.md}, lot 2) : la référence doit être prise sur le
+ * ({@code archives/docs/process/audit-python-java.fr.md}, lot 2) : la référence doit être prise sur le
  * service Python <b>avant</b> qu'une implémentation Java existe, faute de quoi il n'y a plus
  * rien à quoi comparer — et une régression de reranking ne casse rien, elle dégrade seulement
  * les réponses.

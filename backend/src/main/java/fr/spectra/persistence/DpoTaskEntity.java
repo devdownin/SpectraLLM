@@ -11,7 +11,7 @@ import java.time.Instant;
  * <p>Calquée sur {@link GenerationTaskEntity} : même découpage, mêmes conversions
  * {@code fromDto}/{@code toDto}. La génération DPO était la dernière famille de tâches
  * asynchrones dont l'état vivait uniquement en mémoire — voir
- * {@code docs/process/audit-simplification.fr.md} (S1).
+ * {@code archives/docs/process/audit-simplification.fr.md} (S1).
  */
 @Entity
 @Table(name = "dpo_tasks")

@@ -39,7 +39,7 @@ Si `display-path` est absent, un avertissement est journalisé au démarrage et 
 
 ### 2. SharePoint Online (Microsoft Graph, lecture seule)
 
-L’accès à SharePoint Online utilise le flux **OAuth2 client-credentials** sur une application Entra ID limitée aux sites choisis (`Sites.Selected` en lecture seule — voir le [guide M365 détaillé](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)) :
+L’accès à SharePoint Online utilise le flux **OAuth2 client-credentials** sur une application Entra ID limitée aux sites choisis (`Sites.Selected` en lecture seule ; ne jamais accorder `Sites.Read.All` ni `Files.Read.All`) :
 
 ```yaml
 spectra:
@@ -97,10 +97,7 @@ L’interface suit un parcours guidé en 4 étapes :
 
 ---
 
-## Guides opérationnels associés
+## Voir aussi
 
-- [Guide de configuration et test tenant M365 / SharePoint](../process/cleaning-lot3-sharepoint-m365-guide.fr.md)
-- [Calibration des seuils de quasi-copies texte (Lot 5)](../process/cleaning-lot5-calibration.fr.md)
-- [Checklist de tests utilisateurs — copies exactes](../process/cleaning-user-test-checklist.fr.md)
-- [Checklist de tests utilisateurs — versions et archive (Lot 6)](../process/cleaning-lot6-user-checklist.fr.md)
-- [Référence des variables d’environnement](../configuration.en.md#cleanup-module-désherber)
+- [Architecture › Module « Désherber »](../ARCHITECTURE.md#8-module--désherber-)
+- Variables `SPECTRA_CLEANING_*` et leurs défauts : section `spectra.cleaning` de [`application.yml`](../../backend/src/main/resources/application.yml)

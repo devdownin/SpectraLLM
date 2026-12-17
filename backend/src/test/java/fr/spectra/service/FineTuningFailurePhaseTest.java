@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
  * courante par « Échoué » et le statut valait {@code FAILED}, si bien que l'interface plaçait tous
  * les échecs sur la même étape du pipeline — un dataset vide au filtrage s'affichait comme un
  * échec d'import, c'est-à-dire l'inverse de ce qui s'était passé (constat S5 de
- * {@code docs/process/audit-suivi-finetuning-ui.fr.md}).</p>
+ * {@code archives/docs/process/audit-suivi-finetuning-ui.fr.md}).</p>
  */
 class FineTuningFailurePhaseTest {
 

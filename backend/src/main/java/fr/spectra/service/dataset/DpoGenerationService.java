@@ -70,7 +70,7 @@ public class DpoGenerationService {
      * Tâches DPO. Écriture-traversante : toute mutation est répercutée dans {@code dpo_tasks}
      * (cf. {@link fr.spectra.persistence.PersistentTaskMap}). C'était la dernière famille de
      * tâches asynchrones dont l'état disparaissait à chaque redémarrage — les cinq autres
-     * survivaient. Voir docs/process/audit-simplification.fr.md (S1).
+     * survivaient. Voir archives/docs/process/audit-simplification.fr.md (S1).
      */
     private final PersistentTaskMap<DpoTask> tasks;
     private final DpoTaskRepository taskRepository;

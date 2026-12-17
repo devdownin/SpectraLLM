@@ -15,6 +15,22 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Modifié — ménage du dépôt et documentation unique
+
+- **Documentation technique réduite à deux documents à jour** :
+  [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (services, ingestion, RAG, GED, fine-tuning,
+  Désherber, MCP, sécurité, exploitation) et [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) (feuille de
+  route, qui remplace `ROADMAP.fr.md`). Restent à côté le CHANGELOG, les README et les guides
+  utilisateur (`docs/user/` : manuels FR/EN, Désherber, sources synchronisées).
+- **Déplacés tels quels dans [`archives/`](archives/README.md)** (même chemin relatif, plus tenus à
+  jour) : audits et plans (`docs/process/`), ancienne documentation technique, diagrammes C4 et
+  propositions (`docs/tech/`, `architecture.en.md`, `configuration.en.md`, `getting-started.en.md`),
+  documentation pédagogique, outillage de banc (EnterpriseRAG-Bench, FRAMES, campagne
+  d'optimisation, audit du fine-tuning, `deploy/bench/`) et ses tests, artefacts sans usage
+  (`.archify/`, `github/`, `payload.json`).
+- Liens, commentaires et contrôles mis à jour : README, manuels, pages Docker Hub, liste des sorties
+  réseau (portée « bench » retirée), contrôle des liens Markdown (ignore `archives/`).
+
 ### Modifié — cache KV du chat compressé en `q8_0` par défaut
 
 - `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
@@ -54,9 +70,9 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 - **Module lecture seule désactivé par défaut (`SPECTRA_CLEANING_ENABLED=false`) :** nouveau package `fr.spectra.cleaning` et page `/cleanup` (FR/EN) qui ne modifient jamais les fichiers sources ni la GED, sans persistance de texte brut ni de secrets Entra ID, et sans journalisation des chemins ou contenus en `INFO`.
 - **Lot 2 — Copies exactes locales :** parcours borné des dossiers locaux autorisés (`spectra.sources.local-roots`, racines nommées `spectra.cleaning.roots` avec `display-path`), hash streaming SHA-256, pagination par curseur (200k fichiers H2 < 400 ms/page), suivi SSE dans le Centre de tâches, exports CSV (protection anti-formules) et XLSX.
 - **Lot 4 — Corrections, dossiers préférés & undo atomique :** choix de dossiers préférés de référence, décisions par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`) avec garde-fou anti-suppression du dernier fichier, actions de masse asynchrones au-delà de 1 000 groupes, et annulation atomique par lot (`batchId`, < 1 s sur 10k groupes).
-- **Lot 5 — Quasi-copies texte (MinHash LSH) :** extraction texte bornée en taille et timeout, normalisation, détection `SAME_TEXT` et protection `DIFFERENT_VALUES` (formulaires/factures à valeurs numériques ou dates divergentes), indexation MinHash LSH 16×8 calibrée (`seuil=0,85`, 200k fichiers en ~600 ms), vue de révision dédiée et note de calibration (`docs/process/cleaning-lot5-calibration.fr.md`).
+- **Lot 5 — Quasi-copies texte (MinHash LSH) :** extraction texte bornée en taille et timeout, normalisation, détection `SAME_TEXT` et protection `DIFFERENT_VALUES` (formulaires/factures à valeurs numériques ou dates divergentes), indexation MinHash LSH 16×8 calibrée (`seuil=0,85`, 200k fichiers en ~600 ms), vue de révision dédiée et note de calibration (`archives/docs/process/cleaning-lot5-calibration.fr.md`).
 - **Lot 6 — Anciennes versions & synthèse Archive :** regroupement en familles de versions (nomenclature, dates, mentions `supersedes`, similarité texte), classement `VERSION_LATEST` / `VERSION_OLDER`, synthèse des gains et export streaming `archive.xlsx` (`SXSSFWorkbook`, 20k lignes en ~2 s).
-- **Lot 3 — SharePoint Online via Microsoft Graph :** connecteur lecture seule OAuth2 client-credentials (`secret-env` uniquement), `delta` incrémental, gestion `429/503 Retry-After` et `403` en cours de scan (`PARTIAL`), saut comptabilisé des raccourcis `remoteItem` et carnets OneNote, `QuickXorHash` natif et `SAME_OFFICE_CONTENT` (DOCX/XLSX/PPTX hors métadonnées), détection des dossiers OneDrive synchronisés et étiquettes de rétention M365 bloquant `REMOVE_CANDIDATE`, liens « Ouvrir » dans `archive.xlsx`, test de connexion dans `/cleanup`, et guide de validation M365 (`docs/process/cleaning-lot3-sharepoint-m365-guide.fr.md`).
+- **Lot 3 — SharePoint Online via Microsoft Graph :** connecteur lecture seule OAuth2 client-credentials (`secret-env` uniquement), `delta` incrémental, gestion `429/503 Retry-After` et `403` en cours de scan (`PARTIAL`), saut comptabilisé des raccourcis `remoteItem` et carnets OneNote, `QuickXorHash` natif et `SAME_OFFICE_CONTENT` (DOCX/XLSX/PPTX hors métadonnées), détection des dossiers OneDrive synchronisés et étiquettes de rétention M365 bloquant `REMOVE_CANDIDATE`, liens « Ouvrir » dans `archive.xlsx`, test de connexion dans `/cleanup`, et guide de validation M365 (`archives/docs/process/cleaning-lot3-sharepoint-m365-guide.fr.md`).
 - **P2 — Revue humaine (`cleaning_decisions`, diff à la demande & aide LLM facultative) :**
   - Persistance et reprise des décisions humaines (`KEEP`, `REMOVE_PLANNED`, `IGNORE_GROUP`, `VERSION_OF`, `NOT_A_VERSION`) d'un scan à l'autre si chemin réel et SHA-256 sont inchangés (y compris dans un autre groupe de dossiers) ; invalidation en `NEEDS_REVIEW` si le fichier a changé.
   - Reprise des familles de versions confirmées ; toute nouvelle version détectée est proposée en tête de famille (`proposedNewCurrentFileId`) sans remplacer la version en vigueur sans confirmation.
@@ -105,12 +121,12 @@ Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`
 - Étape 3 (audit du retrieval) : tableau comparatif rappel/latence (`enterprise_rag_matrix.py`), audit par index (`enterprise_rag_audit.sh` : dense, hybride, reranker, `hnsw_ef`, exact, ACORN, hybride natif), filtre de payload à sélectivité donnée (`--filter-ratio`), surcharges Compose `deploy/bench/stage3/` (BGE-M3, Qwen3-Embedding, int8, graphe HNSW) et réglages `SPECTRA_QDRANT_HNSW_M` / `SPECTRA_QDRANT_HNSW_EF_CONSTRUCT`.
 - Étape 4 (audit de la génération) : juge Claude Opus 5.5 pour l'évaluateur Onyx (`LLM_PROVIDER=anthropic`, sonde via le SDK officiel, refus d'un juge identique au modèle évalué) et `enterprise_rag_generation_audit.py` : fidélité aux sources, précision des citations et refus (correct ou abusif) par catégorie de question, avec le prompt de validation de faits publié par Onyx.
 - Étape 5 (audit du fine-tuning) : `finetune_audit.py` (collecte figée du benchmark qualité par modèle, décision go/no-go par version : non-infériorité du score, nouvelles hallucinations hors corpus, régressions par catégorie, parité GGUF q8_0/f16) et `export_gguf.py --outtype f16|bf16` pour la référence non quantifiée. Le benchmark qualité génère désormais en décodage glouton (température 0) au lieu de 0,7.
-- Étape 6 (confidentialité et exploitation) : checklist `docs/process/checklist-confidentialite.fr.md`, contrôles rejouables `scripts/privacy_audit.py` (`logs`, `egress`, `airgap`) et `scripts/privacy_runtime_check.sh` (résidus dans les journaux et le stockage Qdrant), overlay `docker-compose.airgap.yml` (réseau interne, aucun port publié hors frontend), mode `SPECTRA_OFFLINE`, `LogSafe` (questions et URL masquées dans les journaux ; `SPECTRA_LOG_CONTENT=true` pour déboguer), `HF_ENDPOINT` respecté par le Model Hub. Corrige `SPECTRA_STARTUP_AUTO_INSTALL_MODELS`, qui n'atteignait pas le conteneur, et trois avis de dépendances (`zod`, `follow-redirects`, `python-multipart`).
-- Étape 7 (synthèse et décision) : `docs/process/synthese-optimisation.fr.md` (décisions, écarts ouverts, plan d'exécution des mesures) et `scripts/optimization_summary.py`, qui assemble les résultats des étapes 1 à 6 et refuse de conclure sans mesure. `SPECTRA_CHUNK_LOCALE` atteint désormais le conteneur `spectra-api` ; surcharges `index-chunk-512.env` et `index-locale-en.env` pour mesurer le découpage de la baseline.
+- Étape 6 (confidentialité et exploitation) : checklist `archives/docs/process/checklist-confidentialite.fr.md`, contrôles rejouables `scripts/privacy_audit.py` (`logs`, `egress`, `airgap`) et `archives/scripts/privacy_runtime_check.sh` (résidus dans les journaux et le stockage Qdrant), overlay `docker-compose.airgap.yml` (réseau interne, aucun port publié hors frontend), mode `SPECTRA_OFFLINE`, `LogSafe` (questions et URL masquées dans les journaux ; `SPECTRA_LOG_CONTENT=true` pour déboguer), `HF_ENDPOINT` respecté par le Model Hub. Corrige `SPECTRA_STARTUP_AUTO_INSTALL_MODELS`, qui n'atteignait pas le conteneur, et trois avis de dépendances (`zod`, `follow-redirects`, `python-multipart`).
+- Étape 7 (synthèse et décision) : `archives/docs/process/synthese-optimisation.fr.md` (décisions, écarts ouverts, plan d'exécution des mesures) et `archives/scripts/optimization_summary.py`, qui assemble les résultats des étapes 1 à 6 et refuse de conclure sans mesure. `SPECTRA_CHUNK_LOCALE` atteint désormais le conteneur `spectra-api` ; surcharges `index-chunk-512.env` et `index-locale-en.env` pour mesurer le découpage de la baseline.
 
 ### Ajouté / corrigé — suite de l'audit (points 2 à 6)
 
-- `scripts/optimization_campaign.py` : campagne de mesures enchaînée sur un hôte (`plan`, `run`, reprenable ; les changements d'index et de serveur restent manuels et affichés).
+- `archives/scripts/optimization_campaign.py` : campagne de mesures enchaînée sur un hôte (`plan`, `run`, reprenable ; les changements d'index et de serveur restent manuels et affichés).
 - Juge par défaut du script de baseline : Claude Opus 5.5 (`LLM_PROVIDER=openai` pour retrouver celui d'Onyx).
 - `depcheck` : si le cache NVD est évincé, la base est reconstruite dans le job depuis les flux publics (sans clé, non publiée) au lieu d'échouer ; `workflow_dispatch` accepte `rebuild_nvd` pour le vérifier.
 - Reranker (Python) : `sentence-transformers` 5.6.0, `torch` 2.13.0, `transformers` 5.10.0 (avis de sécurité).
@@ -125,7 +141,7 @@ Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`
 - `SPECTRA_RAG_RESPONSE_LANGUAGE` (`auto`, `fr`, `en`, vide par défaut) ; `--question-suffix` dans le banc.
 - Multi-query : reformulations dans la langue de la question, sans numérotation ni doublon.
 - Streaming et JSON appliquent la même règle pour le mode agentique ; message d'abstention unifié ; réponses tronquées par la fenêtre journalisées et comptées.
-- Détail et constats ouverts : `docs/process/audit-rag-passe-2.fr.md`.
+- Détail et constats ouverts : `archives/docs/process/audit-rag-passe-2.fr.md`.
 
 ### Ajouté — sources de données synchronisées
 
@@ -174,7 +190,7 @@ par version à l'époque).
   porte maintenant `@ConstructorBinding`, et `SpectraPropertiesBindingTest` lie la configuration
   comme au démarrage.
 
-### Corrigé — qualité et fiabilité du RAG ([audit](docs/process/audit-rag.fr.md))
+### Corrigé — qualité et fiabilité du RAG ([audit](archives/docs/process/audit-rag.fr.md))
 
 - Préfixes d'instruction des modèles d'embedding asymétriques (`search_query:` /
   `search_document:` pour nomic-embed-text, le modèle par défaut ; E5, BGE-en, mxbai,
@@ -382,7 +398,7 @@ par version à l'époque).
   chargement des poids. Le script d'entraînement n'exporte plus un GGUF implicitement.
 
 Les configurations et limites sont décrites dans la
-[référence technique](docs/tech/technical-doc.fr.md#fine-tuning-et-modèles).
+[référence technique](archives/docs/tech/technical-doc.fr.md#fine-tuning-et-modèles).
 
 ### Ajouté — les modèles se vérifient, et se prennent ailleurs qu'à la source
 
@@ -541,7 +557,7 @@ pourtant très bien dans GitHub) et un dépassement des limites du service.
 Ce qu'il reste à faire une fois : renseigner `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN` dans
 les secrets du dépôt. Sans eux, une publication **échoue** en nommant celui qui manque —
 plutôt que de finir en vert sans avoir rien poussé. Mode d'emploi complet :
-`docs/tech/docker-hub.fr.md`.
+`archives/docs/tech/docker-hub.fr.md`.
 
 
 ### Corrigé — `docparser` et `reranker` ne redémarraient pas
@@ -707,7 +723,7 @@ irréversible et sans bénéfice. Plus aucun code ne la lit ni ne l'écrit.
 
 ### Ajouté — le modèle est enfin entraîné sur ce qu'on lui sert
 
-Constat **F14** de [l'audit fine-tuning](docs/process/audit-finetuning.fr.md), et le dernier défaut
+Constat **F14** de [l'audit fine-tuning](archives/docs/process/audit-finetuning.fr.md), et le dernier défaut
 de conception qui restait ouvert. `TrainingPair.of` construisait un prompt court : persona, puis
 question nue. Le service, lui, compose persona + consignes de citation + bloc de passages
 numérotés, et demande de citer ses sources.
@@ -807,7 +823,7 @@ Trois garde-fous, aucun ne masquant une vraie vulnérabilité :
 
 ### Ajouté — le cycle de vie d'un fine-tuning est enfin testé de bout en bout
 
-Dernier angle mort du constat F13 de [l'audit fine-tuning](docs/process/audit-finetuning.fr.md) :
+Dernier angle mort du constat F13 de [l'audit fine-tuning](archives/docs/process/audit-finetuning.fr.md) :
 les tests existants couvraient des méthodes périphériques, mais **ni la machine à états, ni le
 verrou d'unicité, ni l'annulation** — les trois mécanismes dont dépend tout le reste.
 
@@ -825,7 +841,7 @@ séquence d'états.
 
 ### Corrigé — le suivi d'un fine-tuning se lit enfin sans le décoder
 
-Dernier lot de [l'audit du suivi](docs/process/audit-suivi-finetuning-ui.fr.md), qui ferme les
+Dernier lot de [l'audit du suivi](archives/docs/process/audit-suivi-finetuning-ui.fr.md), qui ferme les
 onze constats restants.
 
 **Un arrêt n'est plus un incident.** L'annulation écrivait `FAILED` : badge rouge, toast d'erreur,
@@ -962,7 +978,7 @@ rafraîchissement devenait un évènement SSE, de quoi retourner le tampon de 50
 quelques secondes. Sortie non tamponnée des deux côtés (image du trainer et `train.sh`), et au plus
 une ligne de barre par seconde — « 100 % » passant toujours, pour qu'aucune barre ne reste figée.
 
-Ces défauts sont ceux du lot 1 de [l'audit du suivi de fine-tuning](docs/process/audit-suivi-finetuning-ui.fr.md),
+Ces défauts sont ceux du lot 1 de [l'audit du suivi de fine-tuning](archives/docs/process/audit-suivi-finetuning-ui.fr.md),
 qui décrit aussi ce qui reste ouvert — dont la non-persistance des logs et de la courbe, qu'un
 simple rechargement de page détruit encore. Les règles de suivi vivent désormais dans des fonctions
 pures (`lib/trainingProgress.ts`, `lib/fineTuningSteps.ts`) couvertes par des tests, là où elles
@@ -1029,7 +1045,7 @@ Plus aucun appelant depuis la suppression de `model-init` : le script vérifiait
 
 ### Sécurité — corpus de transactions ASF exclu du suivi Git
 
-`json/` (25 fichiers, 4 Mo) et `json.7z` rejoignent `.gitignore` : enregistrements clients réels — PAN télépéage, clés de transaction, montants, gares et trajets horodatés — sur un dépôt public. Le répertoire `data/` était déjà exclu ; celui-ci l'avait échappé. `payload.json`, suivi de longue date, reste à traiter séparément : le retirer du suivi n'effacerait pas l'historique déjà poussé.
+`json/` (25 fichiers, 4 Mo) et `json.7z` rejoignent `.gitignore` : enregistrements clients réels — PAN télépéage, clés de transaction, montants, gares et trajets horodatés — sur un dépôt public. Le répertoire `data/` était déjà exclu ; celui-ci l'avait échappé. `archives/payload.json`, suivi de longue date, reste à traiter séparément : le retirer du suivi n'effacerait pas l'historique déjà poussé.
 ### Corrigé — le fine-tuning était injoignable par le chemin de lancement documenté
 
 ```
@@ -1286,7 +1302,7 @@ Jusqu'ici, chaque endroit qui attendait du JSON le **demandait dans le prompt** 
 
 ### Migration « full Java » — audit de la surface Python, et premiers lots
 
-Nouvel audit [`docs/process/audit-python-java.fr.md`](docs/process/audit-python-java.fr.md) : les 13 fichiers Python du dépôt (1 745 lignes) et les dépendances Python indirectes de la pile (images, healthchecks compose, convertisseurs llama.cpp téléchargés à l'exécution, jobs de CI) sont inventoriés, puis un plan de migration en quatre lots est proposé. Constat structurant : les quatre blocs Python ne sont pas de même nature — reranking, extraction PDF et outillage sont substituables en Java, l'entraînement QLoRA ne l'est pas (l'outil `llama-finetune` de llama.cpp ne fait que du full finetune FP32, sans LoRA ni DPO/ORPO). La cible retenue est donc « Java pur sur le chemin de requête, entraînement sorti du produit dans un worker appelé par HTTP » — ce qui clôt au passage le constat F1 de l'audit fine-tuning, seul blocage de déploiement encore ouvert.
+Nouvel audit [`archives/docs/process/audit-python-java.fr.md`](archives/docs/process/audit-python-java.fr.md) : les 13 fichiers Python du dépôt (1 745 lignes) et les dépendances Python indirectes de la pile (images, healthchecks compose, convertisseurs llama.cpp téléchargés à l'exécution, jobs de CI) sont inventoriés, puis un plan de migration en quatre lots est proposé. Constat structurant : les quatre blocs Python ne sont pas de même nature — reranking, extraction PDF et outillage sont substituables en Java, l'entraînement QLoRA ne l'est pas (l'outil `llama-finetune` de llama.cpp ne fait que du full finetune FP32, sans LoRA ni DPO/ORPO). La cible retenue est donc « Java pur sur le chemin de requête, entraînement sorti du produit dans un worker appelé par HTTP » — ce qui clôt au passage le constat F1 de l'audit fine-tuning, seul blocage de déploiement encore ouvert.
 
 **Lot 0 — trois correctifs de découplage, sans changement de comportement**
 
@@ -1315,7 +1331,7 @@ Sur une machine sans accès à `huggingface.co`, l'image du service reranker ne 
 - **Dépendances transitives épinglées.** `services/reranker/requirements.txt` figeait `sentence-transformers` et `torch` mais laissait `transformers` et `huggingface-hub` libres, ces bibliothèques étant déclarées sans borne supérieure utile par `sentence-transformers`. Deux constructions de l'image à quelques mois d'écart n'installaient donc pas le même code, sans que rien ne le signale — exactement le défaut corrigé par F11 pour `scripts/requirements.txt`, que `services/` n'avait jamais reçu. Épinglés aux versions en vigueur à la publication de `sentence-transformers 5.5.0`. Même traitement pour `docling`, seule dépendance non bornée du service docparser.
 - **Environnements contraints pris en charge** : `HF_ENDPOINT` (miroir d'entreprise), `HF_HUB_OFFLINE=1` (aucun accès réseau, cache exclusif) et `HF_TOKEN` sont transmis au conteneur. Forme sans valeur volontaire — une variable absente reste absente, là où `${VAR:-}` aurait injecté une chaîne vide que `huggingface_hub` prendrait pour une URL d'endpoint.
 
-Ce blocage a par ailleurs tranché une question restée ouverte du lot 2 : l'artefact ONNX du reranker **s'exporte hors ligne** depuis ce même cache local (`optimum-cli export onnx` sur le chemin du snapshot, `HF_HUB_OFFLINE=1`), sans dépendre d'une publication ONNX en amont — et cela garantit que le modèle exporté est bien celui qui était servi, condition de validité de la comparaison de parité. Procédure dans [l'audit](docs/process/audit-python-java.fr.md).
+Ce blocage a par ailleurs tranché une question restée ouverte du lot 2 : l'artefact ONNX du reranker **s'exporte hors ligne** depuis ce même cache local (`optimum-cli export onnx` sur le chemin du snapshot, `HF_HUB_OFFLINE=1`), sans dépendre d'une publication ONNX en amont — et cela garantit que le modèle exporté est bien celui qui était servi, condition de validité de la comparaison de parité. Procédure dans [l'audit](archives/docs/process/audit-python-java.fr.md).
 
 **Lot 2, étape 2 — le moteur de reranking exécuté dans la JVM**
 
@@ -1413,7 +1429,7 @@ Boucle les deux signaux ouverts précédemment (métriques d'étapes émises mai
 
 - **Manuel utilisateur** ([user-manual.fr.md](docs/user/user-manual.fr.md)) : section Playground réécrite pour couvrir toutes les fonctionnalités livrées — étapes du pipeline visibles en direct, badges et bouton Trace, timeline mesurée côté serveur avec compteurs, question reformulée, toggles par module (surcharges `RagOverrides`), comparaison A/B, mode expert, RAG Advisor et export.
 - **README (EN/FR)** : le bloc « Ask / Questions » met en avant la transparence du pipeline (étapes en direct, timeline, toggles, comparaison A/B).
-- **C4 composants** ([c4-level-3-components.fr.md](docs/tech/c4-level-3-components.fr.md)) : libellé du composant Playground actualisé (streaming SSE, toggles, Trace/timeline/A-B).
+- **C4 composants** ([c4-level-3-components.fr.md](archives/docs/tech/c4-level-3-components.fr.md)) : libellé du composant Playground actualisé (streaming SSE, toggles, Trace/timeline/A-B).
 - **Captures d'écran** : `docs/assets/playground.png` (et sa copie Hugging Face) régénérée — elle montre désormais les badges du pipeline, le % de pertinence des sources (avec l'étiquette BM25) et les métriques ; nouvelle capture `docs/assets/playground-trace.png` du panneau Trace (timeline mesurée côté serveur avec compteurs), intégrée au manuel utilisateur.
 - Les références techniques (streaming SSE, événements `stage`/`replace`, champ `stages`, surcharges par requête) étaient déjà à jour côté `technical-doc.fr.md`.
 
@@ -1435,9 +1451,9 @@ Quatre ajouts qui approfondissent la visibilité du RAG et rendent le pipeline e
 ### Documentation & CI — audit sécurité, contrainte mono-instance, CI kustomize épinglée
 
 - **Manuel utilisateur en anglais** ([docs/user/user-manual.en.md](docs/user/user-manual.en.md)) : traduction complète du manuel utilisateur (prérequis, démarrage, pipeline en 4 étapes, guide de l'interface, gestion des modèles, dépannage). Les deux versions se renvoient l'une à l'autre (bandeau « 🌍 »), et le hub docs / les README pointent la version anglaise avec un lien `FR` de repli.
-- **Pipeline RAG en anglais** ([docs/tech/rag-pipeline.en.md](docs/tech/rag-pipeline.en.md)) : traduction du « pourquoi de chaque étape » (chunking, Multi-Query, fusion RRF, re-ranking Cross-Encoder, compression de contexte, long-context bypass). Blocs de code, chemins et clés de configuration conservés tels quels ; les deux versions se renvoient l'une à l'autre et le hub docs / le README anglais pointent la version EN.
-- **Audit sécurité** ([docs/process/audit-securite.fr.md](docs/process/audit-securite.fr.md), remplace l'ancien `SECURITY_AUDIT.md` supprimé) : constat technique de la surface auth/exposition/DoS. Points saillants — pas d'identité par utilisateur (le paramètre `?actor=` de la GED est déclaratif → audit trail non probant), auth désactivée par défaut, l'activation de `SPECTRA_API_KEY` casse le SSE (`EventSource` ne peut pas envoyer d'en-tête), actuator exposé. Les entrées « externes » (SSRF, ZIP-bombs, désérialisation, traversée de chemin) sont, elles, bien durcies. Rapport d'analyse : aucun correctif d'auth appliqué (choix d'architecture à trancher).
-- **Contrainte mono-instance documentée** : `spectra-api` n'est pas conçu pour tourner en plusieurs réplicas (index BM25 en mémoire, registres de tâches, H2 fichier, fan-out SSE non partagés). Nouvelle section [architecture § Scaling & Operational Constraints](docs/architecture.en.md#scaling--operational-constraints) et item de suivi dans reliability.
+- **Pipeline RAG en anglais** ([archives/docs/tech/rag-pipeline.en.md](archives/docs/tech/rag-pipeline.en.md)) : traduction du « pourquoi de chaque étape » (chunking, Multi-Query, fusion RRF, re-ranking Cross-Encoder, compression de contexte, long-context bypass). Blocs de code, chemins et clés de configuration conservés tels quels ; les deux versions se renvoient l'une à l'autre et le hub docs / le README anglais pointent la version EN.
+- **Audit sécurité** ([archives/docs/process/audit-securite.fr.md](archives/docs/process/audit-securite.fr.md), remplace l'ancien `SECURITY_AUDIT.md` supprimé) : constat technique de la surface auth/exposition/DoS. Points saillants — pas d'identité par utilisateur (le paramètre `?actor=` de la GED est déclaratif → audit trail non probant), auth désactivée par défaut, l'activation de `SPECTRA_API_KEY` casse le SSE (`EventSource` ne peut pas envoyer d'en-tête), actuator exposé. Les entrées « externes » (SSRF, ZIP-bombs, désérialisation, traversée de chemin) sont, elles, bien durcies. Rapport d'analyse : aucun correctif d'auth appliqué (choix d'architecture à trancher).
+- **Contrainte mono-instance documentée** : `spectra-api` n'est pas conçu pour tourner en plusieurs réplicas (index BM25 en mémoire, registres de tâches, H2 fichier, fan-out SSE non partagés). Nouvelle section [architecture § Scaling & Operational Constraints](archives/docs/architecture.en.md#scaling--operational-constraints) et item de suivi dans reliability.
 - **Release : garde-fou de convention de tag** (`release.yml`) : le workflow échoue si le tag ne commence pas par `v` (ex. `v0.7.1`) et avertit si les notes curées `.github/release-notes/vX.Y.Z.md` sont absentes. La release `0.7` avait été taguée sans `v`, contournant silencieusement le fichier de notes → corps générique recyclé de v0.5. Notes curées `v0.7.1.md` préparées pour la prochaine release.
 - **CI kustomize épinglée** (`k8s-validate.yml`) : la validation installait kustomize « latest » depuis master — non reproductible (un nouveau kustomize peut casser un manifeste valide sans changement dans le dépôt, ce qui a fait surgir un bug de `seed` à un moment arbitraire). Version figée à `v5.8.1`, comme le pin de `LLAMA_CPP_IMAGE_TAG`.
 
@@ -1500,7 +1516,7 @@ Correctifs et améliorations issus d'un audit de la page Playground, avec pour o
 
 ### Ingestion & GED — cohérence des index, suppression unifiée, erreurs visibles (audit)
 
-Correctifs issus de l'[audit ingestion/GED](docs/process/archive/audit-ingestion-ged.fr.md) (PR #244, #249) :
+Correctifs issus de l'[audit ingestion/GED](archives/docs/process/archive/audit-ingestion-ged.fr.md) (PR #244, #249) :
 
 - **Ré-ingestion `force=true` = remplacement** : les anciens chunks sont purgés (ChromaDB + BM25) avant la ré-indexation — chaque force dupliquait auparavant tous les chunks du document dans les réponses. C'est aussi la voie de réparation d'un document partiellement indexé.
 - **Identité `sha256` des chunks** : les suppressions/remplacements ciblent le contenu, plus le nom de fichier — deux documents homonymes ne partagent plus leur sort (repli `sourceFile` pour les chunks historiques).
@@ -1515,7 +1531,7 @@ Correctifs issus de l'[audit ingestion/GED](docs/process/archive/audit-ingestion
 
 ### Documentation — renommage kebab-case, liens réparés, référence de configuration complète
 
-Correctifs issus de l'[audit documentation](docs/process/audit-documentation.fr.md) :
+Correctifs issus de l'[audit documentation](archives/docs/process/audit-documentation.fr.md) :
 
 - **Convention de nommage unifiée** : les documents de `docs/` passent en kebab-case suffixé langue (`getting-started.en.md`, `technical-doc.fr.md`…) — les 30 liens internes cassés (dont toute la section Documentation des READMEs) sont réparés.
 - **`getting-started` exécutable tel quel** : chemins réels (`scripts/`, `deploy/docker`, `deploy/k8s`), URL du dépôt, renvois GKE redirigés vers `deploy/k8s/README.md`.

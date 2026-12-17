@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Les deux contrôleurs injectaient {@code Optional<CrossEncoderRerankerClient>} — la classe
  * concrète. Un moteur de reranking exécuté dans la JVM (cf.
- * {@code docs/process/audit-python-java.fr.md}) aurait donc silencieusement disparu des deux
+ * {@code archives/docs/process/audit-python-java.fr.md}) aurait donc silencieusement disparu des deux
  * endpoints : le bean existe, l'{@code Optional} est vide, aucun test n'échoue, et l'UI affiche
  * « reranker absent » alors qu'il tourne. Ce test fige le découplage.
  */

@@ -57,4 +57,4 @@ github
 # ── Fichiers locaux ──────────────────────────────────────────────────────────
 .env
 *.log
-payload.json
+archives/

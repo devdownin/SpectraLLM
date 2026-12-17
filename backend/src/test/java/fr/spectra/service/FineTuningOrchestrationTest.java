@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
  * Le <b>cycle de vie complet</b> d'un job, de la soumission à son état terminal.
  *
  * <p>C'était le dernier angle mort de l'audit (constat F13 de
- * {@code docs/process/audit-finetuning.fr.md}) : les tests existants couvraient des méthodes
+ * {@code archives/docs/process/audit-finetuning.fr.md}) : les tests existants couvraient des méthodes
  * périphériques — filtre de catégories, traçabilité GED, format d'export, parsing de progression —
  * mais <b>ni la machine à états, ni le verrou d'unicité, ni l'annulation</b>. Ce sont pourtant les
  * trois mécanismes dont dépend tout le reste : un statut sauté et l'interface ment, un verrou qui

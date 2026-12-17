@@ -27,7 +27,7 @@
 # Le mode `dry_run` permet de tout exercer (construction, tags, plateformes) sans
 # credentials et sans rien publier.
 #
-# Détail complet : docs/tech/docker-hub.fr.md
+# Détail complet : docs/ARCHITECTURE.md
 name: Publish images (Docker Hub)
 
 on:
@@ -159,7 +159,7 @@ jobs:
             [ -z "$HUB_USERNAME" ] && MISSING="$MISSING secrets.DOCKERHUB_USERNAME"
             [ "$HAS_TOKEN" != "true" ] && MISSING="$MISSING secrets.DOCKERHUB_TOKEN"
             if [ -n "$MISSING" ]; then
-              echo "::error::Secret(s) manquant(s) :$MISSING. Configurez-les dans Settings → Secrets and variables → Actions (voir docs/tech/docker-hub.fr.md), ou relancez avec dry_run pour construire sans publier."
+              echo "::error::Secret(s) manquant(s) :$MISSING. Configurez-les dans Settings → Secrets and variables → Actions (voir docs/ARCHITECTURE.md), ou relancez avec dry_run pour construire sans publier."
               exit 1
             fi
           fi
@@ -326,7 +326,7 @@ jobs:
             org.opencontainers.image.vendor=SpectraLLM
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.source=https://github.com/devdownin/SpectraLLM
-            org.opencontainers.image.documentation=https://github.com/devdownin/SpectraLLM/blob/main/docs/tech/docker-hub.fr.md
+            org.opencontainers.image.documentation=https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md
             org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: ${{ matrix.build_args }}

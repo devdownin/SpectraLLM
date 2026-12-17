@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  * rechargement. Un travail de plusieurs heures perdait donc l'intégralité de sa trace sur un F5,
  * et un job terminé n'en avait jamais eu : les lignes n'existaient durablement que dans les logs
  * serveur, invisibles depuis l'interface (constats S1 et S8 de
- * {@code docs/process/audit-suivi-finetuning-ui.fr.md}).
+ * {@code archives/docs/process/audit-suivi-finetuning-ui.fr.md}).
  *
  * <p><b>Deux fichiers, deux rôles.</b> {@code train.log} est du texte, lisible tel quel par un
  * exploitant qui n'a pas d'UI sous la main ; {@code losses.jsonl} est la série que trace le

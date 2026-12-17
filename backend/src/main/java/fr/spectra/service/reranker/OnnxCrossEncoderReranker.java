@@ -27,7 +27,7 @@ import java.util.Set;
  * Reranking Cross-Encoder exécuté <b>dans la JVM</b>, via ONNX Runtime.
  *
  * <p>Remplace l'aller-retour HTTP vers le microservice Python {@code services/reranker}
- * (cf. {@code docs/process/audit-python-java.fr.md}, lot 2). Un cross-encoder n'est qu'un
+ * (cf. {@code archives/docs/process/audit-python-java.fr.md}, lot 2). Un cross-encoder n'est qu'un
  * encodeur à tête de classification : on tokenise la paire (requête, passage), un passage avant,
  * un logit. Rien là-dedans n'exige Python.
  *

@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
  * Mesures de similarité entre deux textes.
  *
  * <p>Existait en double, à l'identique, dans {@code ArticleCommentService} et
- * {@code DpoGenerationService}. Voir {@code docs/process/audit-simplification.fr.md} (S3).
+ * {@code DpoGenerationService}. Voir {@code archives/docs/process/audit-simplification.fr.md} (S3).
  */
 public final class TextSimilarity {
 

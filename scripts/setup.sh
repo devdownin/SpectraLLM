@@ -325,7 +325,7 @@ fi
 # Défaut d'URL : l'export ONNX publié EN AMONT par le dépôt du modèle multilingue par défaut
 # (mmarco-mMiniLMv2), épinglé à un commit — l'artefact ne change que si on change ce commit.
 # L'asset de release prévu à l'origine (tag reranker-onnx-v1, décision D1 de
-# docs/process/plan-migration-java.fr.md) n'a jamais été publié : toute installation neuve
+# archives/docs/process/plan-migration-java.fr.md) n'a jamais été publié : toute installation neuve
 # tournait sans reranking, avec un 404 au téléchargement.
 RERANKER_ONNX_URL_DEFAULT="https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1/resolve/1427fd652930e4ba29e8149678df786c240d8825"
 RERANKER_DIR="data/models/reranker"
@@ -376,7 +376,7 @@ elif [ "$DOWNLOAD_RERANKER" -eq 1 ] || [ "$RERANKER_ENABLED" = "true" ]; then
       echo "  Sans conséquence : /api/status en donnera la cause, et les réponses sont"
       echo "  servies dans l'ordre vectoriel. Pour réessayer ou pointer une autre source :"
       echo "    SPECTRA_RERANKER_ONNX_URL=<url> ./scripts/setup.sh --download-reranker"
-      echo "  Pour produire l'artefact hors ligne : docs/process/audit-python-java.fr.md (§6.3 bis)."
+      echo "  Pour produire l'artefact hors ligne : archives/docs/process/audit-python-java.fr.md (§6.3 bis)."
     fi
 else
   # Seul cas restant : artefact absent, reranking explicitement désactivé, pas de demande

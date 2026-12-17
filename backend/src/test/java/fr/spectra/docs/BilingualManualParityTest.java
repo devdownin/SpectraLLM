@@ -41,9 +41,6 @@ class BilingualManualParityTest {
     /** Paires de documents censés partager un plan, relatives à la racine du dépôt. */
     private static final List<String[]> PAIRS = List.of(
             new String[]{"docs/user/user-manual.fr.md", "docs/user/user-manual.en.md"},
-            new String[]{"docs/user/documentation-pedagogique.fr.md",
-                         "docs/user/documentation-pedagogique.en.md"},
-            new String[]{"docs/tech/rag-pipeline.fr.md", "docs/tech/rag-pipeline.en.md"},
             new String[]{"README.fr.md", "README.md"}
     );
 

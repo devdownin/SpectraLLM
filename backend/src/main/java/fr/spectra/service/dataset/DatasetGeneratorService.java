@@ -133,7 +133,7 @@ public class DatasetGeneratorService {
      * Tâches de génération. Écriture-traversante : toute mutation est répercutée dans
      * {@code generation_tasks} (cf. {@link fr.spectra.persistence.PersistentTaskMap}). La table
      * et son entité existaient sans que rien ne les alimente — une génération interrompue par un
-     * redémarrage disparaissait de l'historique. Voir docs/process/audit-simplification.fr.md (S1).
+     * redémarrage disparaissait de l'historique. Voir archives/docs/process/audit-simplification.fr.md (S1).
      */
     private final PersistentTaskMap<GenerationTask> tasks;
     private final GenerationTaskRepository taskRepository;

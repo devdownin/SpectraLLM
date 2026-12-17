@@ -12,7 +12,7 @@ Trois contrôles, exécutables sans pile ni réseau, qui échouent (code 1) au p
              route sortante : réseau interne, aucun port publié hors frontend, modes hors ligne actifs.
 
 Ils vérifient ce qui est écrit, pas ce qui s'exécute : la validation sur un hôte réel (trace des
-connexions sortantes) reste à faire, voir ``docs/process/checklist-confidentialite.fr.md``.
+connexions sortantes) reste à faire, voir ``archives/docs/process/checklist-confidentialite.fr.md``.
 """
 from __future__ import annotations
 
@@ -88,7 +88,6 @@ SCOPES = {
     "build": ["deploy/docker/Dockerfile", "services/*/Dockerfile", "frontend/Dockerfile", "scripts/setup.sh",
               "scripts/setup.bat", "scripts/llama_cpp_convert.py", "scripts/export_gguf.py",
               "scripts/nvd_cache.py", "scripts/train_host.py", "scripts/*.sh"],
-    "bench": ["scripts/enterprise_rag_*.py", "scripts/frames_bench.py", "scripts/finetune_audit.py"],
 }
 ALLOWLIST = ROOT / "deploy" / "airgap" / "egress-allowlist.txt"
 

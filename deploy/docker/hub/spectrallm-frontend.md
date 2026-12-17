@@ -61,9 +61,8 @@ Keep this image and `compagnonsdudev/spectrallm` on the **same tag**: they are b
 
 ## Documentation
 
-- [Getting Started](https://github.com/devdownin/SpectraLLM/blob/main/docs/getting-started.en.md)
+- [Architecture (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md)
 - [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) · [FR](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.fr.md)
-- [Publier / consommer les images (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/tech/docker-hub.fr.md)
 
 Part of an ecosystem of three projects published under `compagnonsdudev` — [Kafka SQL Explorer](https://github.com/devdownin/Kafkaexplorer), SpectraLLM and [Kex-anHarness](https://github.com/devdownin/Kex-anHarness): see the [backend image's page](https://hub.docker.com/r/compagnonsdudev/spectrallm).
 
