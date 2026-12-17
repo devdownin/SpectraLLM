@@ -536,20 +536,7 @@ public class CleaningCorrectionService {
         CleaningScanEntity scan = scanRepo.findById(scanId).orElseThrow();
         CleaningDtos.ScanSummary prev = queryService.parseSummary(scan);
         if (prev != null) {
-            CleaningDtos.ScanSummary updated = new CleaningDtos.ScanSummary(
-                    prev.totalFiles(), prev.totalBytes(), prev.hashedFiles(),
-                    prev.exactGroups(), remVal, recVal,
-                    prev.reclaimableBytesLocal(), prev.reclaimableBytesSharePoint(),
-                    prev.acrossFolderGroups(), prev.hardLinkFiles(),
-                    prev.textComparedFiles(), prev.sameTextGroups(), prev.sameOfficeContentGroups(), prev.nearCopyGroups(),
-                    prev.differentValuesAlerts(), prev.reviewCount(),
-                    prev.versionFamiliesTotal(), prev.versionFamiliesEstablished(),
-                    prev.versionFamiliesProbable(), prev.versionFamiliesUnknown(),
-                    prev.versionFamiliesPending(), prev.archiveCount(), prev.archiveBytes(), prev.oldVersionsInGed(),
-                    prev.sharePointSkippedShortcuts(), prev.sharePointSkippedOneNote(), prev.sharePointBytesDownloaded(),
-                    prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
-                    prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
-                    prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());
+            CleaningDtos.ScanSummary updated = prev.withRemovable(remVal, recVal);
             try {
                 scan.setSummaryJson(mapper.writeValueAsString(updated));
                 scanRepo.save(scan);
