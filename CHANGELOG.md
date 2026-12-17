@@ -28,6 +28,20 @@ documentation ramenée à [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et
 saut de version mineure) ; `LLM_CACHE_TYPE_K=f16` et `LLM_CACHE_TYPE_V=f16` rétablissent l'ancien
 cache non compressé.
 
+### Ajouté — évaluation légère de la recherche
+
+- `scripts/retrieval_eval.py` rejoue un jeu de questions annotées (JSONL) contre
+  `/api/query/retrieve` : rappel@k, MRR, latence p50/p95 par variante de surcharges, moitiés
+  stables `tune`/`holdout`, comparaison de deux configurations de déploiement (`--compare`).
+
+### Corrigé — maintenance
+
+- README FR/EN : l'image `docs/assets/spectraflux.png`, absente du dépôt, est remplacée par un
+  schéma Mermaid du parcours.
+- `UrlFetcherServiceTest` ne dépend plus du DNS (résolveur du pré-contrôle SSRF injectable).
+- Dépendances : `github/codeql-action` 4.39.5, `material-symbols` 0.50.0,
+  `@fontsource/space-grotesk` 5.3.1, `@types/react` 19.3.4.
+
 ### Ajouté — Qdrant : TurboQuant, RRF pondéré, plafond de classement
 
 - `SPECTRA_QDRANT_QUANTIZATION` (`none`, `int8`, `turbo8`, `turbo4`, `turbo2`) pour les collections créées ou réindexées : TurboQuant garde les originaux sur disque et la copie compressée en RAM ; `turbo4` compresse ×8 contre ×4 pour l'INT8. Vide : suit `SPECTRA_QDRANT_INT8`.
