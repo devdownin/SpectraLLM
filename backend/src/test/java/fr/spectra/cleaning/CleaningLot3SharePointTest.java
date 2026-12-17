@@ -192,6 +192,8 @@ class CleaningLot3SharePointTest {
 
         List<String> recordedGraphMethods = new CopyOnWriteArrayList<>();
         AtomicInteger deltaAttempts = new AtomicInteger(0);
+        AtomicInteger contentInFlight = new AtomicInteger(0);
+        AtomicInteger maxContentInFlight = new AtomicInteger(0);
 
         mockServer.setDispatcher(new Dispatcher() {
             @Override
@@ -248,7 +250,17 @@ class CleaningLot3SharePointTest {
                     return new MockResponse().setResponseCode(403).setBody("{\"error\":{\"code\":\"accessDenied\"}}");
                 }
 
-                // Content streaming downloads
+                // Content streaming downloads (un délai rend visibles les téléchargements simultanés)
+                if (path.endsWith("/content")) {
+                    maxContentInFlight.accumulateAndGet(contentInFlight.incrementAndGet(), Math::max);
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        contentInFlight.decrementAndGet();
+                    }
+                }
                 if (path.endsWith("/items/it-exact/content")) {
                     return new MockResponse().setResponseCode(200).setBody(new Buffer().write(exactBytes));
                 }
@@ -294,6 +306,8 @@ class CleaningLot3SharePointTest {
         assertThat(sum.sharePointSkippedShortcuts()).isEqualTo(1L);
         assertThat(sum.sharePointSkippedOneNote()).isEqualTo(1L);
         assertThat(sum.sharePointBytesDownloaded()).isGreaterThan(0L);
+        // Les 3 téléchargements SharePoint sont parallélisés (concurrence SharePoint par défaut : 2).
+        assertThat(maxContentInFlight.get()).isEqualTo(2);
 
         // L3-4 & L3-6: Contrat_Exact_SP.bin is REMOVE_CANDIDATE (confirmed SHA-256), while Contrat_Retenu_SP.bin is REVIEW (RETENTION_LABEL)!
         assertThat(sum.reclaimableBytesSharePoint()).isEqualTo(exactBytes.length);

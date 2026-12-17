@@ -46,7 +46,7 @@ spectra:
   cleaning:
     sharepoint:
       enabled: true
-      concurrency: 2   # simultaneous Microsoft Graph calls (retention label reads)
+      concurrency: 2   # simultaneous Microsoft Graph calls (downloads for hashing, retention label reads)
       connections:
         - id: m365-prod
           label: Corporate SharePoint

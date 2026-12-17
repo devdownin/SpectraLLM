@@ -846,69 +846,90 @@ public class CleaningScanService {
                 }
             }
 
-            List<Object[]> spUpdates = new ArrayList<>();
-            for (HashCandidate c : spToDownload) {
-                if (cancelled.get()) break;
-                CleaningScanFolderEntity folder = folderById.get(c.folderId());
-                if (folder == null || c.externalId() == null || !c.externalId().contains(":")) continue;
+            // Téléchargements en parallèle, bornés par spectra.cleaning.sharepoint.concurrency (comme les
+            // étiquettes de rétention) : Graph limite le débit par application, d'où une borne basse par défaut.
+            ConcurrentLinkedQueue<Object[]> spUpdates = new ConcurrentLinkedQueue<>();
+            int spThreads = Math.min(properties.getSharepoint().getConcurrency(), Math.max(1, spToDownload.size()));
+            ExecutorService spPool = Executors.newFixedThreadPool(spThreads, r -> {
+                Thread t = new Thread(r, "cleaning-sp-download");
+                t.setDaemon(true);
+                return t;
+            });
+            try {
+                List<Future<?>> spFutures = new ArrayList<>(spToDownload.size());
+                for (HashCandidate c : spToDownload) {
+                    spFutures.add(spPool.submit(() -> {
+                        if (cancelled.get()) return;
+                        CleaningScanFolderEntity folder = folderById.get(c.folderId());
+                        if (folder == null || c.externalId() == null || !c.externalId().contains(":")) return;
 
-                // Reuse previous SharePoint hash if (external_id, size_bytes, etag, modified_at) unchanged (§4.16.7)
-                if (!fullRehash && c.etag() != null && c.modifiedAt() != null) {
-                    List<Map<String, Object>> prev = jdbcTemplate.queryForList("""
-                            SELECT f.sha256, f.office_content_hash
-                            FROM cleaning_files f
-                            JOIN cleaning_scans s ON s.id = f.scan_id
-                            WHERE f.external_id = ? AND f.size_bytes = ? AND f.etag = ? AND f.modified_at = ?
-                              AND f.sha256 IS NOT NULL AND f.scan_id <> ? AND s.algorithm_version = ?
-                            ORDER BY f.id DESC LIMIT 1
-                            """, c.externalId(), c.sizeBytes(), c.etag(), Timestamp.from(c.modifiedAt()),
-                            scanId, CleaningModels.ALGORITHM_VERSION);
-                    if (!prev.isEmpty()) {
-                        spUpdates.add(new Object[]{prev.get(0).get("SHA256"), prev.get(0).get("OFFICE_CONTENT_HASH"), c.id()});
-                        hashedTotal.incrementAndGet();
-                        continue;
-                    }
-                }
-
-                int sep = c.externalId().indexOf(':');
-                String driveId = c.externalId().substring(0, sep);
-                String itemId = c.externalId().substring(sep + 1);
-                try {
-                    boolean officeZip = CleaningOfficeContentHash.isOfficeZipExtension(c.extension());
-                    String sha;
-                    String officeHash = null;
-                    try (InputStream in = sharePointSource.openSharePointStream(folder.getConnectionId(), driveId, itemId)) {
-                        if (officeZip && c.sizeBytes() <= (long) properties.getMaxExtractionSizeMb() * 1024L * 1024L) {
-                            // Read bounded Office ZIP in memory (ZERO temp files on disk!) to compute both SHA-256 and office_content_hash
-                            byte[] bytes = in.readAllBytes();
-                            spBytesDownloaded.addAndGet(bytes.length);
-                            bytesDone.addAndGet(bytes.length);
-                            MessageDigest md = MessageDigest.getInstance("SHA-256");
-                            sha = HexFormat.of().formatHex(md.digest(bytes));
-                            officeHash = CleaningOfficeContentHash.computeHex(bytes);
-                        } else {
-                            MessageDigest md = MessageDigest.getInstance("SHA-256");
-                            byte[] buf = new byte[HASH_BUFFER_SIZE];
-                            int n;
-                            while ((n = in.read(buf)) != -1) {
-                                if (cancelled.get()) break;
-                                md.update(buf, 0, n);
-                                spBytesDownloaded.addAndGet(n);
-                                bytesDone.addAndGet(n);
+                        // Reuse previous SharePoint hash if (external_id, size_bytes, etag, modified_at) unchanged (§4.16.7)
+                        if (!fullRehash && c.etag() != null && c.modifiedAt() != null) {
+                            List<Map<String, Object>> prev = jdbcTemplate.queryForList("""
+                                    SELECT f.sha256, f.office_content_hash
+                                    FROM cleaning_files f
+                                    JOIN cleaning_scans s ON s.id = f.scan_id
+                                    WHERE f.external_id = ? AND f.size_bytes = ? AND f.etag = ? AND f.modified_at = ?
+                                      AND f.sha256 IS NOT NULL AND f.scan_id <> ? AND s.algorithm_version = ?
+                                    ORDER BY f.id DESC LIMIT 1
+                                    """, c.externalId(), c.sizeBytes(), c.etag(), Timestamp.from(c.modifiedAt()),
+                                    scanId, CleaningModels.ALGORITHM_VERSION);
+                            if (!prev.isEmpty()) {
+                                spUpdates.add(new Object[]{prev.get(0).get("SHA256"), prev.get(0).get("OFFICE_CONTENT_HASH"), c.id()});
+                                hashedTotal.incrementAndGet();
+                                return;
                             }
-                            if (cancelled.get()) break;
-                            sha = HexFormat.of().formatHex(md.digest());
                         }
-                    }
-                    spUpdates.add(new Object[]{sha, officeHash, c.id()});
-                    hashedTotal.incrementAndGet();
-                } catch (Exception e) {
-                    totalFailed.incrementAndGet();
+
+                        int sep = c.externalId().indexOf(':');
+                        String driveId = c.externalId().substring(0, sep);
+                        String itemId = c.externalId().substring(sep + 1);
+                        try {
+                            boolean officeZip = CleaningOfficeContentHash.isOfficeZipExtension(c.extension());
+                            String sha;
+                            String officeHash = null;
+                            try (InputStream in = sharePointSource.openSharePointStream(folder.getConnectionId(), driveId, itemId)) {
+                                if (officeZip && c.sizeBytes() <= (long) properties.getMaxExtractionSizeMb() * 1024L * 1024L) {
+                                    // Read bounded Office ZIP in memory (ZERO temp files on disk!) to compute both SHA-256 and office_content_hash
+                                    byte[] bytes = in.readAllBytes();
+                                    spBytesDownloaded.addAndGet(bytes.length);
+                                    bytesDone.addAndGet(bytes.length);
+                                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                                    sha = HexFormat.of().formatHex(md.digest(bytes));
+                                    officeHash = CleaningOfficeContentHash.computeHex(bytes);
+                                } else {
+                                    MessageDigest md = MessageDigest.getInstance("SHA-256");
+                                    byte[] buf = new byte[HASH_BUFFER_SIZE];
+                                    int n;
+                                    while ((n = in.read(buf)) != -1) {
+                                        if (cancelled.get()) break;
+                                        md.update(buf, 0, n);
+                                        spBytesDownloaded.addAndGet(n);
+                                        bytesDone.addAndGet(n);
+                                    }
+                                    if (cancelled.get()) return;
+                                    sha = HexFormat.of().formatHex(md.digest());
+                                }
+                            }
+                            spUpdates.add(new Object[]{sha, officeHash, c.id()});
+                            hashedTotal.incrementAndGet();
+                            updatePhaseDone(scanId, bytesDone.get());
+                        } catch (Exception e) {
+                            totalFailed.incrementAndGet();
+                        }
+                    }));
                 }
+                for (Future<?> f : spFutures) {
+                    try { f.get(); } catch (ExecutionException ignored) {}
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+                }
+            } finally {
+                spPool.shutdownNow();
             }
             if (!spUpdates.isEmpty()) {
+                List<Object[]> spBatch = new ArrayList<>(spUpdates);
                 txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                        "UPDATE cleaning_files SET sha256 = ?, office_content_hash = ? WHERE id = ?", spUpdates));
+                        "UPDATE cleaning_files SET sha256 = ?, office_content_hash = ? WHERE id = ?", spBatch));
             }
         }
 
