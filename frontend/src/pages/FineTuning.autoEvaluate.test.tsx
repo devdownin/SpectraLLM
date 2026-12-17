@@ -24,6 +24,8 @@ const COMPLETED_JOB = {
 
 const createJob = vi.fn(() => Promise.resolve({ data: { jobId: 'job-eval' } }));
 
+const mockGetLineage = vi.fn(() => Promise.resolve({ data: [] }));
+
 vi.mock('../services/api', () => ({
   fineTuningApi: {
     getJobs: vi.fn(() => Promise.resolve({ data: [COMPLETED_JOB] })),
@@ -33,6 +35,7 @@ vi.mock('../services/api', () => ({
     cancelJob: vi.fn(),
     getBaseModels: vi.fn(() => Promise.resolve({ data: [] })),
     getAvailability: vi.fn(() => Promise.resolve({ data: { available: true, reason: null } })),
+    getLineage: () => mockGetLineage(),
   },
   configApi: {
     getModelConfig: vi.fn(() => Promise.resolve({ data: { model: '' } })),
@@ -134,4 +137,43 @@ it('does not restore a different job if the deep-linked job is unavailable', asy
   render(<MemoryRouter initialEntries={['/fine-tuning?job=missing']}><FineTuning /></MemoryRouter>);
   expect(await screen.findByRole('alert')).toHaveTextContent('No other result has been selected');
   expect(screen.queryByRole('link', { name: /view evaluation/i })).not.toBeInTheDocument();
+});
+
+it('Vague 4: shows GGUF quantization comparison when export is checked and submits Q4_K_M', async () => {
+  mockGetLineage.mockResolvedValueOnce({
+    data: [{
+      id: 'lin-1',
+      modelName: 'spectra-legal',
+      version: 2,
+      jobId: 'job-eval',
+      baseModel: 'qwen2.5-7b',
+      quantization: 'Q5_K_M',
+      ggufSizeBytes: 5_100_000_000,
+      datasetSize: 80,
+      corpusDocumentCount: 12,
+      trainingLoss: 0.35,
+      evalLoss: 0.41,
+      evaluationId: 'eval-99',
+      evaluationScore: 4.65,
+      createdAt: '2026-12-17T10:00:00Z',
+    }],
+  });
+  await openForm();
+
+  // Lineage card is displayed
+  expect(await screen.findByText('spectra-legal')).toBeInTheDocument();
+  expect(screen.getByText('v2')).toBeInTheDocument();
+  expect(screen.getByText(/4\.65/)).toBeInTheDocument();
+
+  // Quantization selector appears when exportGguf is enabled
+  fireEvent.click(screen.getByRole('checkbox', { name: /export gguf & register/i }));
+  const q4Radio = await screen.findByRole('radio', { name: /Q4_K_M/i });
+  fireEvent.click(q4Radio);
+
+  fireEvent.click(screen.getByRole('button', { name: /launch training/i }));
+  await waitFor(() => expect(createJob).toHaveBeenCalled());
+  expect(createJob.mock.calls[0][0]).toMatchObject({
+    exportGguf: true,
+    ggufQuantization: 'Q4_K_M',
+  });
 });

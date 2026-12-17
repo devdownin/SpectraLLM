@@ -2,11 +2,13 @@ package fr.spectra.controller;
 
 import fr.spectra.dto.FineTuningJob;
 import fr.spectra.dto.FineTuningRequest;
+import fr.spectra.dto.GgufQuantization;
 import fr.spectra.dto.ModelRegistrationRequest;
 import fr.spectra.service.BaseModelCatalog;
 import fr.spectra.service.FineTuningService;
 import fr.spectra.service.JobTelemetryStore;
 import fr.spectra.service.LlmChatClient;
+import fr.spectra.service.ModelLineageService;
 import fr.spectra.service.ModelRegistryService;
 import fr.spectra.service.training.TrainingRunner;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,12 @@ public class FineTuningController {
     private final ModelRegistryService modelRegistry;
     private final JobTelemetryStore telemetryStore;
     private final TrainingRunner trainingRunner;
+    private ModelLineageService modelLineageService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setModelLineageService(ModelLineageService modelLineageService) {
+        this.modelLineageService = modelLineageService;
+    }
 
     public FineTuningController(FineTuningService fineTuningService, LlmChatClient llmClient,
                                 BaseModelCatalog baseModelCatalog, ModelRegistryService modelRegistry,
@@ -87,6 +95,25 @@ public class FineTuningController {
                     + "de ce catalogue ou un repo HuggingFace complet (« org/nom »).")
     public List<Map<String, Object>> listBaseModels() {
         return baseModelCatalog.list();
+    }
+
+    @GetMapping("/quantizations")
+    @Operation(summary = "Catalogue comparatif des quantifications GGUF (Q4_K_M, Q5_K_M, Q8_0)")
+    public List<GgufQuantization.QuantizationOption> listQuantizations() {
+        return GgufQuantization.comparisonCatalog();
+    }
+
+    @GetMapping("/lineage")
+    @Operation(summary = "Historique versionné du lignage des modèles GGUF produits")
+    public List<ModelLineageService.ModelLineageDto> listLineage(
+            @RequestParam(required = false) String modelName) {
+        return modelLineageService != null ? modelLineageService.listAll(modelName) : List.of();
+    }
+
+    @GetMapping("/models/{name}/lineage")
+    @Operation(summary = "Lignage versionné d'un modèle spécifique (corpus, dataset, hyperparamètres, évaluation)")
+    public List<ModelLineageService.ModelLineageDto> getModelLineage(@PathVariable String name) {
+        return modelLineageService != null ? modelLineageService.getByModelName(name) : List.of();
     }
 
     @PostMapping

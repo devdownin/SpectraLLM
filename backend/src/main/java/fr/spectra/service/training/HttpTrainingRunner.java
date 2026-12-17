@@ -169,6 +169,7 @@ public class HttpTrainingRunner implements TrainingRunner {
         body.put("outputDir", spec.outputDir().toAbsolutePath().toString());
         body.put("modelName", spec.modelName());
         body.put("baseHfRepo", spec.baseHfRepo());
+        body.put("quantization", spec.quantization());
         return stream("/export", spec.jobId(), body, onLine, cancelled);
     }
 

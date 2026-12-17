@@ -109,12 +109,16 @@ class TrainRequest(BaseModel):
     valSplit: float = Field(default=0.0, ge=0.0, le=0.5)
 
 
+ALLOWED_QUANTIZATIONS = {"Q4_K_M", "Q5_K_M", "Q8_0"}
+
+
 class ExportRequest(BaseModel):
     jobId: str
     adapterPath: str
     outputDir: str
     modelName: str
     baseHfRepo: str
+    quantization: str = "Q8_0"
 
 
 app = FastAPI(title="Spectra Trainer", version="1.0.0")
@@ -241,12 +245,19 @@ def train(req: TrainRequest) -> StreamingResponse:
 def export(req: ExportRequest) -> StreamingResponse:
     """Fusionne l'adaptateur LoRA et le convertit en GGUF."""
     _require(EXPORT_SCRIPT, "script d'export")
+    quant = (req.quantization or "Q8_0").strip().upper()
+    if quant not in ALLOWED_QUANTIZATIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Quantification GGUF non prise en charge : '{req.quantization}' (attendu : Q4_K_M, Q5_K_M, Q8_0).",
+        )
     command = [
         PYTHON_BIN, str(EXPORT_SCRIPT),
         "--adapter", req.adapterPath,
         "--output", req.outputDir,
         "--model-name", req.modelName,
         "--base-model", req.baseHfRepo,
+        "--quantization", quant,
     ]
     return StreamingResponse(_stream(req.jobId, command, "export"), media_type="text/plain")
 

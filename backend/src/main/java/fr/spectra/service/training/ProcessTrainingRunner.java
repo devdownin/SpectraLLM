@@ -123,7 +123,8 @@ public class ProcessTrainingRunner implements TrainingRunner {
                 "--adapter", spec.adapterPath().toAbsolutePath().toString(),
                 "--output", spec.outputDir().toAbsolutePath().toString(),
                 "--model-name", spec.modelName(),
-                "--base-model", spec.baseHfRepo()));
+                "--base-model", spec.baseHfRepo(),
+                "--quantization", spec.quantization()));
         return run(spec.jobId(), "export", command, onLine, cancelled);
     }
 

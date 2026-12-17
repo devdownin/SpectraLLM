@@ -119,6 +119,11 @@ export const fineTuningApi = {
     api.get(`/fine-tuning/${jobId}/telemetry`, { params: { tail } }),
   getModels: () => api.get('/fine-tuning/models'),
   getBaseModels: () => api.get('/fine-tuning/base-models'),
+  getQuantizations: () => api.get('/fine-tuning/quantizations'),
+  getLineage: (modelName?: string) =>
+    api.get('/fine-tuning/lineage', { params: modelName ? { modelName } : undefined }),
+  getModelLineage: (name: string) =>
+    api.get(`/fine-tuning/models/${encodeURIComponent(name)}/lineage`),
 };
 
 export const evaluationApi = {

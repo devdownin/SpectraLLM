@@ -61,8 +61,42 @@ interface FineTuningJob {
     orpoEnabled?: boolean;
     exportGguf?: boolean;
     autoEvaluate?: boolean;
+    ggufQuantization?: 'Q4_K_M' | 'Q5_K_M' | 'Q8_0';
   };
 }
+
+interface QuantizationOption {
+  id: 'Q4_K_M' | 'Q5_K_M' | 'Q8_0';
+  bitsPerWeight: number;
+  relativeSizeRatio: number;
+  estimatedSizeGb7B: number;
+  qualityRetentionPct: number;
+  defaultOption: boolean;
+  recommendedUse: string;
+}
+
+interface ModelLineageEntry {
+  id: string;
+  modelName: string;
+  version: number;
+  jobId: string | null;
+  baseModel: string | null;
+  quantization: string | null;
+  ggufSizeBytes: number | null;
+  datasetSize: number;
+  corpusDocumentCount: number;
+  trainingLoss: number | null;
+  evalLoss: number | null;
+  evaluationId: string | null;
+  evaluationScore: number | null;
+  createdAt: string;
+}
+
+const DEFAULT_QUANTIZATIONS: QuantizationOption[] = [
+  { id: 'Q4_K_M', bitsPerWeight: 4.85, relativeSizeRatio: 0.57, estimatedSizeGb7B: 4.4, qualityRetentionPct: 96.5, defaultOption: false, recommendedUse: '' },
+  { id: 'Q5_K_M', bitsPerWeight: 5.69, relativeSizeRatio: 0.67, estimatedSizeGb7B: 5.1, qualityRetentionPct: 98.5, defaultOption: false, recommendedUse: '' },
+  { id: 'Q8_0', bitsPerWeight: 8.50, relativeSizeRatio: 1.00, estimatedSizeGb7B: 7.6, qualityRetentionPct: 99.9, defaultOption: true, recommendedUse: '' },
+];
 
 // ── Pipeline step bar ─────────────────────────────────────────────────────
 // Les étapes et leur état vivent dans lib/fineTuningSteps : la règle était intestable tant
@@ -168,6 +202,7 @@ const makeTrainingSchema = (t: TFunction) => z.object({
   orpoEnabled: z.boolean().optional(),
   exportGguf: z.boolean().optional(),
   autoEvaluate: z.boolean().optional(),
+  ggufQuantization: z.enum(['Q4_K_M', 'Q5_K_M', 'Q8_0']).optional(),
 });
 
 type TrainingFormValues = z.infer<ReturnType<typeof makeTrainingSchema>>;
@@ -227,14 +262,23 @@ const FineTuning: FC = () => {
       orpoEnabled: false,
       exportGguf: false,
       autoEvaluate: false,
+      ggufQuantization: 'Q8_0',
     }
   });
 
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loadingRecipe, setLoadingRecipe] = useState(false);
+  const [quantizations, setQuantizations] = useState<QuantizationOption[]>(DEFAULT_QUANTIZATIONS);
+  const [lineage, setLineage] = useState<ModelLineageEntry[]>([]);
 
   useEffect(() => {
     recipeApi.list().then(r => setRecipes(r.data ?? [])).catch(() => {});
+    fineTuningApi.getQuantizations?.()?.then(r => {
+      if (Array.isArray(r.data) && r.data.length > 0) setQuantizations(r.data);
+    }).catch(() => {});
+    fineTuningApi.getLineage?.()?.then(r => {
+      if (Array.isArray(r.data)) setLineage(r.data);
+    }).catch(() => {});
     // Le motif d'indisponibilité nomme la commande à lancer : l'afficher avant que l'utilisateur
     // n'ait rempli le formulaire vaut mieux qu'après.
     fineTuningApi.getAvailability()
@@ -599,7 +643,7 @@ const FineTuning: FC = () => {
   const openJob = (job: FineTuningJob) => { selectJob(job); const next = new URLSearchParams(targetParams); next.set('job', job.jobId); setTargetParams(next); };
   const visibleJobs = jobs.filter(job => (historyStatus === 'all' || (historyStatus === 'RUNNING' ? !isTerminal(job.status) && job.status !== 'PENDING' : job.status === historyStatus)) && `${job.modelName} ${job.jobId} ${job.baseModel}`.toLowerCase().includes(historySearch.toLowerCase())).sort((a, b) => historySort === 'name' ? a.modelName.localeCompare(b.modelName) : b.createdAt.localeCompare(a.createdAt));
   const prepareRestart = (job: FineTuningJob) => {
-    reset({ ...getValues(), ...job.parameters, modelName: job.modelName, baseModel: job.baseModel, packingEnabled: job.parameters?.packingEnabled ?? false, dpoEnabled: job.parameters?.dpoEnabled ?? false, orpoEnabled: job.parameters?.orpoEnabled ?? false, exportGguf: job.parameters?.exportGguf ?? false, autoEvaluate: job.parameters?.autoEvaluate ?? false });
+    reset({ ...getValues(), ...job.parameters, modelName: job.modelName, baseModel: job.baseModel, packingEnabled: job.parameters?.packingEnabled ?? false, dpoEnabled: job.parameters?.dpoEnabled ?? false, orpoEnabled: job.parameters?.orpoEnabled ?? false, exportGguf: job.parameters?.exportGguf ?? false, autoEvaluate: job.parameters?.autoEvaluate ?? false, ggufQuantization: job.parameters?.ggufQuantization ?? 'Q8_0' });
     setShowForm(true);
     toast.info(t('workList.restartHint'));
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -811,6 +855,59 @@ const FineTuning: FC = () => {
                 <span className="font-label text-[11px] uppercase tracking-widest">{t('fineTuning.autoEvaluate')}</span>
                 <span className="text-[10px] text-on-surface-variant">{t('fineTuning.autoEvaluateHint')}</span>
               </label>
+              {watch('exportGguf') && (
+                <div className="pt-2 space-y-2 border-t border-outline-variant/20">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-label text-[11px] uppercase tracking-widest text-on-surface">
+                      {t('fineTuning.quantizationLabel')}
+                    </span>
+                    <span className="text-[10px] text-on-surface-variant">
+                      {t('fineTuning.quantizationHint')}
+                    </span>
+                  </div>
+                  <div role="radiogroup" aria-label={t('fineTuning.quantizationLabel')} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {quantizations.map(opt => {
+                      const selected = (watch('ggufQuantization') ?? 'Q8_0') === opt.id;
+                      return (
+                        <label
+                          key={opt.id}
+                          className={`p-2.5 border cursor-pointer text-xs space-y-1 transition-colors ${
+                            selected
+                              ? 'border-primary bg-primary/10 text-on-surface'
+                              : 'border-outline-variant/30 bg-surface-container-lowest text-on-surface-variant hover:border-outline'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 font-mono font-bold text-on-surface">
+                              <input
+                                type="radio"
+                                name="ggufQuantization"
+                                value={opt.id}
+                                checked={selected}
+                                onChange={() => setValue('ggufQuantization', opt.id)}
+                                className="accent-primary"
+                              />
+                              {opt.id}
+                            </span>
+                            {opt.defaultOption && (
+                              <span className="text-[10px] uppercase tracking-widest text-primary font-bold">
+                                {t('fineTuning.quantDefault')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex justify-between text-[11px] tabular-nums">
+                            <span>{t('fineTuning.quantSize7B')}: ~{opt.estimatedSizeGb7B.toFixed(1)} GB</span>
+                            <span>{t('fineTuning.quantQuality')}: {opt.qualityRetentionPct.toFixed(1)}%</span>
+                          </div>
+                          <p className="text-[10px] text-on-surface-variant">
+                            {t(`fineTuning.quantDesc${opt.id}`, { defaultValue: opt.recommendedUse })}
+                          </p>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex items-end">
@@ -1118,6 +1215,46 @@ const FineTuning: FC = () => {
           />)}</WorkList>}
         </ListFeedback>
       </section>
+
+      {/* ── Model Lineage (versioned GGUF artifacts) ── */}
+      {lineage.length > 0 && (
+        <section className="bg-surface-container p-6 border border-outline-variant/20 space-y-4">
+          <h3 className="font-headline text-lg font-bold tracking-tight uppercase">{t('fineTuning.lineageTitle')}</h3>
+          <div className="divide-y divide-outline-variant/20">
+            {lineage.map(entry => (
+              <div key={entry.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-headline font-bold text-sm">{entry.modelName}</span>
+                    <span className="px-1.5 py-0.5 bg-primary/10 border border-primary/30 font-mono text-[10px] font-bold text-primary">
+                      v{entry.version}
+                    </span>
+                    {entry.quantization && (
+                      <span className="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant/30 font-mono text-[10px]">
+                        {entry.quantization}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-on-surface-variant">
+                    {entry.baseModel ?? '—'} · {t('fineTuning.lineageCorpusDocs', { count: entry.corpusDocumentCount })} · {t('fineTuning.pairsCount', { count: entry.datasetSize })}
+                    {entry.ggufSizeBytes != null && ` · ${(entry.ggufSizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-mono text-[11px] text-on-surface-variant">
+                    {entry.evaluationScore != null
+                      ? t('fineTuning.lineageEvalScore', { score: entry.evaluationScore.toFixed(2) })
+                      : t('fineTuning.lineageNoEval')}
+                  </span>
+                  <time className="text-[11px] text-on-surface-variant" dateTime={entry.createdAt}>
+                    {new Date(entry.createdAt).toLocaleString(i18n.language)}
+                  </time>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Confirmation : un entraînement interrompu est perdu (aucune reprise d'adaptateur). */}
       <ConfirmDialog
