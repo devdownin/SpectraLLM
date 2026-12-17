@@ -1795,6 +1795,18 @@
     "versionsApplyToGedHint": "Marque la version actuelle comme « en vigueur » dans la GED et les autres comme anciennes",
     "versionsAppliedToGed": "GED mise à jour : {{current}} version(s) en vigueur, {{previous}} ancienne(s)",
     "versionsNotInGed_one": "{{count}} fichier absent de la GED, non modifié",
-    "versionsNotInGed_other": "{{count}} fichiers absents de la GED, non modifiés"
+    "versionsNotInGed_other": "{{count}} fichiers absents de la GED, non modifiés",
+    "launchSourceLocal": "Dossiers du serveur",
+    "launchSourceSharePoint": "SharePoint",
+    "sharePointConnectionLabel": "Connexion SharePoint",
+    "sharePointTestConnection": "Tester la connexion",
+    "sharePointTesting": "Test en cours…",
+    "sharePointTestOk": "Connexion vérifiée ({{drives}} bibliothèque(s)).",
+    "sharePointTestFailed": "Échec du test SharePoint : {{message}}",
+    "sharePointSelectConnection": "Sélectionnez une connexion",
+    "sharePointOpenSiteHint": "Ouvrez le site (→) pour sélectionner une bibliothèque ou un dossier",
+    "pathCopyFailed": "Impossible de copier le chemin dans le presse-papiers.",
+    "exportDownloadFailed": "Le téléchargement de l'export a échoué : {{error}}",
+    "detailModifiedAt": "Modifié"
   }
 }

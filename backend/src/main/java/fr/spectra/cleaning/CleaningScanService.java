@@ -3,6 +3,7 @@ package fr.spectra.cleaning;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -64,6 +65,11 @@ public class CleaningScanService {
         t.setDaemon(true);
         return t;
     });
+
+    @PreDestroy
+    void shutdown() {
+        scanExecutor.shutdownNow();
+    }
 
     private final AtomicReference<ActiveScan> activeScan = new AtomicReference<>();
 

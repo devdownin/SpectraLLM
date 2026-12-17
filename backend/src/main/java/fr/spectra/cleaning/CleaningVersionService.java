@@ -626,32 +626,62 @@ public class CleaningVersionService {
                 "SELECT COUNT(*) FROM cleaning_version_families vf" + where, Long.class, params.toArray());
         long totalCount = total != null ? total : 0L;
 
-        long offset = decodeOffset(cursor);
+        record FamilyPageKey(long id, int hasGedOldInt, int gedAlertInt, int orderRank) {}
+        FamilyCursor ck = decodeFamilyCursor(cursor);
+
+        StringBuilder pageSql = new StringBuilder("""
+                SELECT sub.id, sub.has_ged_old_int, sub.ged_alert_int, sub.order_rank
+                FROM (
+                    SELECT vf.id,
+                           CASE WHEN vf.has_ged_old THEN 1 ELSE 0 END AS has_ged_old_int,
+                           CASE WHEN vf.ged_alert_priority THEN 1 ELSE 0 END AS ged_alert_int,
+                           CASE vf.order_status WHEN 'ESTABLISHED' THEN 0 WHEN 'PROBABLE' THEN 1 ELSE 2 END AS order_rank
+                    FROM cleaning_version_families vf
+                """)
+                .append(where)
+                .append(" ) sub ");
+
         List<Object> pageParams = new ArrayList<>(params);
-        pageParams.add(safeLimit + 1);
-        pageParams.add(offset);
-
-        // Sort: GED old versions first, then ESTABLISHED, PROBABLE, UNKNOWN (§4.15.6)
-        List<Long> familyIds = jdbcTemplate.queryForList("""
-                SELECT vf.id FROM cleaning_version_families vf
-                """ + where + """
-                ORDER BY vf.has_ged_old DESC, vf.ged_alert_priority DESC,
-                         CASE vf.order_status WHEN 'ESTABLISHED' THEN 0 WHEN 'PROBABLE' THEN 1 ELSE 2 END ASC,
-                         vf.id ASC
-                LIMIT ? OFFSET ?
-                """, Long.class, pageParams.toArray());
-
-        boolean hasMore = familyIds.size() > safeLimit;
-        List<Long> pageIds = hasMore ? familyIds.subList(0, safeLimit) : familyIds;
-
-        List<CleaningDtos.VersionFamilyDto> items = new ArrayList<>(pageIds.size());
-        for (Long fid : pageIds) {
-            CleaningVersionFamilyEntity f = familyRepo.findById(fid).orElse(null);
-            if (f == null) continue;
-            items.add(toFamilyDto(f, folderById));
+        if (ck != null) {
+            pageSql.append("""
+                    WHERE (
+                        sub.has_ged_old_int < ?
+                        OR (sub.has_ged_old_int = ? AND sub.ged_alert_int < ?)
+                        OR (sub.has_ged_old_int = ? AND sub.ged_alert_int = ? AND sub.order_rank > ?)
+                        OR (sub.has_ged_old_int = ? AND sub.ged_alert_int = ? AND sub.order_rank = ? AND sub.id > ?)
+                    )
+                    """);
+            pageParams.add(ck.hasGedOldInt());
+            pageParams.add(ck.hasGedOldInt());
+            pageParams.add(ck.gedAlertInt());
+            pageParams.add(ck.hasGedOldInt());
+            pageParams.add(ck.gedAlertInt());
+            pageParams.add(ck.orderRank());
+            pageParams.add(ck.hasGedOldInt());
+            pageParams.add(ck.gedAlertInt());
+            pageParams.add(ck.orderRank());
+            pageParams.add(ck.id());
         }
+        // Sort: GED old versions first, then ESTABLISHED, PROBABLE, UNKNOWN (§4.15.6)
+        pageSql.append(" ORDER BY sub.has_ged_old_int DESC, sub.ged_alert_int DESC, sub.order_rank ASC, sub.id ASC LIMIT ? ");
+        pageParams.add(safeLimit + 1);
 
-        String nextCursor = hasMore ? encodeOffset(offset + safeLimit) : null;
+        List<FamilyPageKey> pageKeys = jdbcTemplate.query(
+                pageSql.toString(),
+                (rs, i) -> new FamilyPageKey(rs.getLong(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)),
+                pageParams.toArray());
+
+        boolean hasMore = pageKeys.size() > safeLimit;
+        List<FamilyPageKey> pageSlice = hasMore ? pageKeys.subList(0, safeLimit) : pageKeys;
+        List<Long> pageIds = pageSlice.stream().map(FamilyPageKey::id).toList();
+
+        List<CleaningDtos.VersionFamilyDto> items = toFamilyDtos(scanId, pageIds, folderById);
+
+        String nextCursor = null;
+        if (hasMore && !pageSlice.isEmpty()) {
+            FamilyPageKey last = pageSlice.get(pageSlice.size() - 1);
+            nextCursor = encodeFamilyCursor(last.hasGedOldInt(), last.gedAlertInt(), last.orderRank(), last.id());
+        }
         return new CleaningDtos.CursorPage<>(items, nextCursor, null, totalCount);
     }
 
@@ -974,34 +1004,110 @@ public class CleaningVersionService {
         return new long[]{archiveCount, archiveBytes};
     }
 
+    private List<CleaningDtos.VersionFamilyDto> toFamilyDtos(
+            String scanId, List<Long> pageIds, Map<Long, CleaningScanFolderEntity> folderById) {
+        if (pageIds.isEmpty()) return List.of();
+
+        Map<Long, CleaningVersionFamilyEntity> familyById = new HashMap<>(pageIds.size());
+        for (CleaningVersionFamilyEntity f : familyRepo.findAllById(pageIds)) {
+            familyById.put(f.getId(), f);
+        }
+
+        record MemberRow(long id, long familyId, long fileId, Integer versionRank,
+                         String role, String evidenceJson, String choiceSource) {}
+
+        Long[] famIdsArr = pageIds.toArray(Long[]::new);
+        Map<Long, List<MemberRow>> membersByFamilyId = new HashMap<>(pageIds.size());
+        Set<Long> allFileIds = new LinkedHashSet<>();
+        jdbcTemplate.query("""
+                SELECT id, family_id, file_id, version_rank, role, evidence_json, choice_source
+                FROM cleaning_version_members
+                WHERE family_id = ANY(?)
+                ORDER BY family_id ASC, version_rank ASC, id ASC
+                """, rs -> {
+            int rankRaw = rs.getInt("version_rank");
+            Integer rank = rs.wasNull() ? null : rankRaw;
+            MemberRow mr = new MemberRow(
+                    rs.getLong("id"), rs.getLong("family_id"), rs.getLong("file_id"),
+                    rank, rs.getString("role"), rs.getString("evidence_json"), rs.getString("choice_source"));
+            membersByFamilyId.computeIfAbsent(mr.familyId(), k -> new ArrayList<>()).add(mr);
+            allFileIds.add(mr.fileId());
+        }, (Object) famIdsArr);
+
+        Map<Long, CleaningDtos.FileItem> fileById = new HashMap<>(allFileIds.size());
+        Map<Long, String> textHashByFileId = new HashMap<>(allFileIds.size());
+        if (!allFileIds.isEmpty()) {
+            Long[] fileIdsArr = allFileIds.toArray(Long[]::new);
+            jdbcTemplate.query(
+                    "SELECT * FROM cleaning_files WHERE id = ANY(?)",
+                    rs -> {
+                        CleaningDtos.FileItem fi = queryService.mapFileRow(rs, folderById);
+                        fileById.put(fi.id(), fi);
+                        String th = rs.getString("text_hash");
+                        if (th != null && !th.isBlank()) textHashByFileId.put(fi.id(), th);
+                    }, (Object) fileIdsArr);
+        }
+
+        // Batch-load SAME_TEXT companion extensions (e.g. "+ PDF") for all distinct text_hashes on this page
+        record ExtEntry(long fileId, String ext) {}
+        Map<String, List<ExtEntry>> extEntriesByTextHash = new HashMap<>();
+        String[] distinctTextHashes = textHashByFileId.values().stream().distinct().toArray(String[]::new);
+        if (distinctTextHashes.length > 0) {
+            jdbcTemplate.query("""
+                    SELECT text_hash, id, extension
+                    FROM cleaning_files
+                    WHERE scan_id = ? AND text_hash = ANY(?) AND extension IS NOT NULL
+                    """, rs -> {
+                extEntriesByTextHash
+                        .computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
+                        .add(new ExtEntry(rs.getLong(2), rs.getString(3)));
+            }, scanId, (Object) distinctTextHashes);
+        }
+
+        List<CleaningDtos.VersionFamilyDto> items = new ArrayList<>(pageIds.size());
+        for (Long fid : pageIds) {
+            CleaningVersionFamilyEntity f = familyById.get(fid);
+            if (f == null) continue;
+            List<MemberRow> mRows = membersByFamilyId.getOrDefault(fid, List.of());
+            mRows.sort(Comparator
+                    .comparing(MemberRow::versionRank, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparingLong(MemberRow::id));
+
+            List<CleaningDtos.VersionMemberDto> memberDtos = new ArrayList<>(mRows.size());
+            for (MemberRow m : mRows) {
+                CleaningDtos.FileItem fi = fileById.get(m.fileId());
+                if (fi == null) continue;
+                boolean gedActive = fi.gedKnown() && (fi.gedLifecycle() == null || !"ARCHIVED".equalsIgnoreCase(fi.gedLifecycle()));
+                String th = textHashByFileId.get(m.fileId());
+                List<String> companions = List.of();
+                if (th != null) {
+                    List<ExtEntry> entries = extEntriesByTextHash.getOrDefault(th, List.of());
+                    if (!entries.isEmpty()) {
+                        LinkedHashSet<String> exts = new LinkedHashSet<>();
+                        for (ExtEntry e : entries) {
+                            if (e.fileId() != m.fileId()) exts.add(e.ext());
+                        }
+                        if (!exts.isEmpty()) companions = new ArrayList<>(exts);
+                    }
+                }
+                memberDtos.add(new CleaningDtos.VersionMemberDto(
+                        m.id(), fi, m.versionRank(), m.role(),
+                        m.evidenceJson(), m.choiceSource(), gedActive, companions));
+            }
+            items.add(new CleaningDtos.VersionFamilyDto(
+                    f.getId(), f.getLabel(), f.getMembership().name(),
+                    f.getOrderStatus().name(), f.getUserStatus().name(),
+                    f.isHasGedOld(), f.isGedAlertPriority(),
+                    f.getMemberCount(), f.getContradictionNote(), memberDtos,
+                    f.getProposedNewCurrentFileId()));
+        }
+        return items;
+    }
+
     private CleaningDtos.VersionFamilyDto toFamilyDto(
             CleaningVersionFamilyEntity f, Map<Long, CleaningScanFolderEntity> folderById) {
-        List<CleaningVersionMemberEntity> memberEntities = memberRepo.findByFamilyIdOrderByVersionRankAscIdAsc(f.getId());
-        List<CleaningDtos.VersionMemberDto> memberDtos = new ArrayList<>(memberEntities.size());
-        for (CleaningVersionMemberEntity m : memberEntities) {
-            List<CleaningDtos.FileItem> fRows = jdbcTemplate.query(
-                    "SELECT * FROM cleaning_files WHERE id = ?",
-                    (rs, i) -> queryService.mapFileRow(rs, folderById), m.getFileId());
-            if (fRows.isEmpty()) continue;
-            CleaningDtos.FileItem fi = fRows.get(0);
-            boolean gedActive = fi.gedKnown() && (fi.gedLifecycle() == null || !"ARCHIVED".equalsIgnoreCase(fi.gedLifecycle()));
-            // Find any SAME_TEXT companion extensions (e.g. "+ PDF")
-            List<String> companions = jdbcTemplate.queryForList("""
-                    SELECT DISTINCT extension FROM cleaning_files
-                    WHERE scan_id = ? AND text_hash IS NOT NULL
-                      AND text_hash = (SELECT text_hash FROM cleaning_files WHERE id = ?)
-                      AND id <> ? AND extension IS NOT NULL
-                    """, String.class, f.getScanId(), m.getFileId(), m.getFileId());
-            memberDtos.add(new CleaningDtos.VersionMemberDto(
-                    m.getId(), fi, m.getVersionRank(), m.getRole().name(),
-                    m.getEvidenceJson(), m.getChoiceSource().name(), gedActive, companions));
-        }
-        return new CleaningDtos.VersionFamilyDto(
-                f.getId(), f.getLabel(), f.getMembership().name(),
-                f.getOrderStatus().name(), f.getUserStatus().name(),
-                f.isHasGedOld(), f.isGedAlertPriority(),
-                f.getMemberCount(), f.getContradictionNote(), memberDtos,
-                f.getProposedNewCurrentFileId());
+        List<CleaningDtos.VersionFamilyDto> list = toFamilyDtos(f.getScanId(), List.of(f.getId()), folderById);
+        return list.isEmpty() ? null : list.get(0);
     }
 
     public record CurrentVersionInfo(Long familyId, String currentName, String currentDisplayPath) {}
@@ -1033,6 +1139,29 @@ public class CleaningVersionService {
         if (scan.getStatus() != CleaningModels.ScanStatus.COMPLETED
                 && scan.getStatus() != CleaningModels.ScanStatus.PARTIAL) {
             throw new IllegalStateException("Action possible uniquement sur une analyse terminée ou partielle.");
+        }
+    }
+
+    private static String encodeFamilyCursor(int hasGedOldInt, int gedAlertInt, int orderRank, long id) {
+        String raw = hasGedOldInt + "|" + gedAlertInt + "|" + orderRank + "|" + id;
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private record FamilyCursor(long id, int hasGedOldInt, int gedAlertInt, int orderRank) {}
+
+    private static FamilyCursor decodeFamilyCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            String[] parts = raw.split("\\|", 4);
+            if (parts.length != 4) return null;
+            return new FamilyCursor(
+                    Long.parseLong(parts[3]),
+                    Integer.parseInt(parts[0]),
+                    Integer.parseInt(parts[1]),
+                    Integer.parseInt(parts[2]));
+        } catch (Exception e) {
+            return null;
         }
     }
 

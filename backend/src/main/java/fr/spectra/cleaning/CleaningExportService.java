@@ -3,6 +3,7 @@ package fr.spectra.cleaning;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import jakarta.annotation.PreDestroy;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.slf4j.Logger;
@@ -95,6 +96,11 @@ public class CleaningExportService {
         t.setDaemon(true);
         return t;
     });
+
+    @PreDestroy
+    void shutdown() {
+        exportExecutor.shutdownNow();
+    }
 
     public CleaningExportService(CleaningScanRepository scanRepo,
                                  CleaningQueryService queryService,

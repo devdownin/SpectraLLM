@@ -15,6 +15,13 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Corrigé & amélioré — Module « Désherber » (Vague 2 — UI/UX, auth & performance)
+
+- **Source SharePoint dans le formulaire de lancement** : bascule « Dossiers du serveur » / « SharePoint », sélecteur de connexion, bouton « Tester la connexion » (`POST /api/ged/cleaning/sharepoint/test-connection`), navigation `site → bibliothèque → dossier` et lancement d'analyse SharePoint sans racine locale requise.
+- **Pagination complète et filtrage serveur** : ajout de la pagination par curseur sur les vues *Anciennes versions*, *À archiver*, *À vérifier* (fichiers) et *Analyse incomplète* ; filtre `reason=HARD_LINK` déplacé côté serveur (`GET /api/ged/cleaning/scans/{id}/files?reason=HARD_LINK`).
+- **Téléchargements authentifiés** : les exports (`xlsx`/`csv`/`json`, jobs asynchrones et `archive.xlsx`) passent désormais par Axios (`responseType: 'blob'`) pour envoyer `X-API-Key` sans erreur 401.
+- **Accessibilité, relance et badges P2** : piège de focus (`useFocusTrap`), fermeture `Échap` et clic extérieur sur les modales d'export, de diff texte et d'aide LLM ; `relaunchScan` recharge la configuration complète via `GET /api/ged/cleaning/scans/{id}` ; affichage par fichier des badges `decisionStatus` (`Décision reprise`, `Modifié — à revoir`, `Validé`) ; debounce de recherche dans le sélecteur de dossiers et localisation complète FR/EN.
+- **Performance SQL et cycle de vie backend** : suppression des requêtes N+1 dans `listExactGroups`, `listRelationGroups`, `listFamilies` (~600 → 4 requêtes/page) et `applySavedVersionFamilyDecisions` ; pagination keyset sans `OFFSET` sur les relations et familles de versions ; recalcul complet de la répartition `reclaimableBytesLocal` / `reclaimableBytesSharePoint` après correction ; arrêt propre `@PreDestroy` des pools d'exécution et purge planifiée `@Scheduled` des jobs en masse.
 ### Ajouté / Modifié — Sécurité, observabilité et fiabilité (Vague 1)
 
 - **Refus en production sans clé (`SPECTRA_API_KEY`) :** le démarrage échoue (`IllegalStateException`) si le profil Spring `prod` est actif sans `SPECTRA_API_KEY` ; hors `prod`, un bandeau `WARN` explicite est journalisé.

@@ -63,7 +63,7 @@ export const cleaningApi = {
     api.get<CleaningCursorPage<CleaningFileItem>>(`/ged/cleaning/scans/${scanId}/groups/${sha256}/files`, { params }),
   listFiles: (
     scanId: string,
-    params?: { issue?: string; suggestion?: string; folderId?: number; q?: string; sort?: string; cursor?: string; limit?: number },
+    params?: { issue?: string; suggestion?: string; reason?: string; folderId?: number; q?: string; sort?: string; cursor?: string; limit?: number },
   ) => api.get<CleaningCursorPage<CleaningFileItem>>(`/ged/cleaning/scans/${scanId}/files`, { params }),
   getFolderOverlaps: (scanId: string) =>
     api.get<CleaningFolderOverlap[]>(`/ged/cleaning/scans/${scanId}/folder-overlaps`),
@@ -124,6 +124,27 @@ export const cleaningApi = {
       `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
     ),
   archiveXlsxUrl: (scanId: string) => `/api/ged/cleaning/scans/${scanId}/archive.xlsx`,
+  downloadBlob: async (url: string, fallbackFileName: string) => {
+    const apiPath = url.startsWith('/api/') ? url.slice(4) : url;
+    const response = await api.get<Blob>(apiPath, { responseType: 'blob' });
+    const disposition = String(response.headers?.['content-disposition'] ?? '');
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const asciiMatch = disposition.match(/filename="?([^";]+)"?/i);
+    const fileName = utf8Match
+      ? decodeURIComponent(utf8Match[1])
+      : asciiMatch?.[1] || fallbackFileName;
+    const blobUrl = URL.createObjectURL(response.data);
+    try {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  },
 
   // P2 (§6): Human decisions, on-demand text diff & optional LLM assist
   listDecisions: (params?: { decision?: string; q?: string; page?: number; size?: number }) =>

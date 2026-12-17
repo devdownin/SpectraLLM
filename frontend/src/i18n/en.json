@@ -1795,6 +1795,18 @@
     "versionsApplyToGedHint": "Marks the current version as in force in the GED and the others as older",
     "versionsAppliedToGed": "GED updated: {{current}} current version(s), {{previous}} older",
     "versionsNotInGed_one": "{{count}} file not in the GED, unchanged",
-    "versionsNotInGed_other": "{{count}} files not in the GED, unchanged"
+    "versionsNotInGed_other": "{{count}} files not in the GED, unchanged",
+    "launchSourceLocal": "Server folders",
+    "launchSourceSharePoint": "SharePoint",
+    "sharePointConnectionLabel": "SharePoint connection",
+    "sharePointTestConnection": "Test connection",
+    "sharePointTesting": "Testing…",
+    "sharePointTestOk": "Connection verified ({{drives}} library/libraries).",
+    "sharePointTestFailed": "SharePoint test failed: {{message}}",
+    "sharePointSelectConnection": "Select a connection",
+    "sharePointOpenSiteHint": "Open the site (→) to select a library or folder",
+    "pathCopyFailed": "Unable to copy path to clipboard.",
+    "exportDownloadFailed": "Export download failed: {{error}}",
+    "detailModifiedAt": "Modified"
   }
 }
