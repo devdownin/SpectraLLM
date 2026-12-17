@@ -15,6 +15,18 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+## [0.22.0] — 2026-12-17
+
+Module « Désherber » complet (copies exactes, quasi-copies, familles de versions, SharePoint Online),
+GED avec audit et archivage hors RAG, Qdrant 1.20.3, cache KV du chat en `q8_0` par défaut et
+documentation ramenée à [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et
+[`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md).
+[Comparer v0.21.0…v0.22.0](https://github.com/devdownin/SpectraLLM/compare/v0.21.0...v0.22.0).
+
+À la mise à jour : migrer un stockage Qdrant existant avec `./scripts/qdrant-upgrade.sh` (pas de
+saut de version mineure) ; `LLM_CACHE_TYPE_K=f16` et `LLM_CACHE_TYPE_V=f16` rétablissent l'ancien
+cache non compressé.
+
 ### Modifié — ménage du dépôt et documentation unique
 
 - **Documentation technique réduite à deux documents à jour** :
