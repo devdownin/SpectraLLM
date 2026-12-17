@@ -101,7 +101,6 @@ public class CleaningCorrectionService {
     private final TransactionTemplate txTemplate;
     private final ObjectMapper mapper;
 
-    private final Map<String, Deque<UndoSnapshot>> undoStacks = new ConcurrentHashMap<>();
     private final Map<String, BulkJobState> bulkJobs = new ConcurrentHashMap<>();
     /** Une seule correction à la fois par analyse : lignes, décisions et résumé restent cohérents. */
     private final Map<String, ReentrantLock> scanLocks = new ConcurrentHashMap<>();
@@ -290,20 +289,7 @@ public class CleaningCorrectionService {
 
     private CleaningDtos.CorrectionResult doUndo(String scanId, String undoToken) {
         requireEditableScan(scanId);
-        Deque<UndoSnapshot> stack = undoStacks.get(scanId);
-        UndoSnapshot found = null;
-        if (stack != null) {
-            synchronized (stack) {
-                for (Iterator<UndoSnapshot> it = stack.iterator(); it.hasNext(); ) {
-                    UndoSnapshot snap = it.next();
-                    if (snap.token().equals(undoToken)) {
-                        found = snap;
-                        it.remove();
-                        break;
-                    }
-                }
-            }
-        }
+        UndoSnapshot found = takeUndo(scanId, undoToken);
         if (found == null) {
             throw new NoSuchElementException("Action d'annulation introuvable ou expirée : " + undoToken);
         }
@@ -633,12 +619,38 @@ public class CleaningCorrectionService {
     private String recordUndo(String scanId, List<FileSnapshot> files, Map<Long, Integer> prevRanks,
                               CleaningDecisionService.ExactGroupDecisionSnapshot decisions) {
         String token = UUID.randomUUID().toString();
-        Deque<UndoSnapshot> stack = undoStacks.computeIfAbsent(scanId, k -> new ArrayDeque<>());
-        synchronized (stack) {
-            stack.addFirst(new UndoSnapshot(token, scanId, files, prevRanks, decisions));
-            while (stack.size() > MAX_UNDO_PER_SCAN) stack.removeLast();
+        String payload;
+        try {
+            payload = mapper.writeValueAsString(new UndoSnapshot(token, scanId, files, prevRanks, decisions));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossible d'enregistrer l'annulation", e);
         }
+        // En base : l'annulation survit à un redémarrage. Seules les MAX_UNDO_PER_SCAN dernières sont gardées.
+        txTemplate.executeWithoutResult(st -> {
+            jdbcTemplate.update("INSERT INTO cleaning_undo (token, scan_id, created_at, payload) VALUES (?, ?, ?, ?)",
+                    token, scanId, Timestamp.from(Instant.now()), payload);
+            List<String> stale = jdbcTemplate.queryForList("""
+                    SELECT token FROM cleaning_undo WHERE scan_id = ?
+                    ORDER BY created_at DESC, token ASC OFFSET ? ROWS
+                    """, String.class, scanId, MAX_UNDO_PER_SCAN);
+            for (String t : stale) jdbcTemplate.update("DELETE FROM cleaning_undo WHERE token = ?", t);
+        });
         return token;
+    }
+
+    /** Retire et renvoie l'annulation {@code token} de l'analyse, ou {@code null} si elle n'existe plus. */
+    private UndoSnapshot takeUndo(String scanId, String token) {
+        List<String> payloads = jdbcTemplate.queryForList(
+                "SELECT payload FROM cleaning_undo WHERE token = ? AND scan_id = ?", String.class, token, scanId);
+        if (payloads.isEmpty()) return null;
+        UndoSnapshot snapshot;
+        try {
+            snapshot = mapper.readValue(payloads.get(0), UndoSnapshot.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("Annulation illisible : " + token, e);
+        }
+        jdbcTemplate.update("DELETE FROM cleaning_undo WHERE token = ?", token);
+        return snapshot;
     }
 
     private static List<FileSnapshot> snapshotRows(List<GroupRow> rows) {

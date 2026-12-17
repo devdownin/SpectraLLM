@@ -597,4 +597,36 @@ describe('Cleanup page (Lot 2)', () => {
     expect(alert.textContent).toContain('disque plein');
     expect(mockGetExportJob).toHaveBeenCalledWith('job-1');
   });
+
+  it('shows planning progress instead of an endless pulse', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true,
+        activeScanId: 'scan-run',
+        roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-run', label: 'En cours', status: 'RUNNING', phase: 'PLANNING',
+        filesSeen: 1000, filesFailed: 0, bytesSeen: 1_000_000, phaseDone: 250, phaseTotal: 1000,
+        algorithmVersion: '1.0.0', error: null,
+        createdAt: '2026-12-16T10:00:00Z', completedAt: null,
+        folders: [], summary: null,
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-run']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/(Préparation du plan : 25 %|Preparing plan: 25%)/)).toBeInTheDocument();
+  });
 });

@@ -1548,6 +1548,7 @@
     "cancelScanTitle": "Annuler l'analyse en cours ?",
     "cancelScanMessage": "Le travail déjà fait accélérera la prochaine analyse.",
     "cancelScanConfirm": "Annuler l'analyse",
+    "phaseWithPercent": "{{label}} : {{percent}} %",
     "phase": {
       "INVENTORY": "Recherche des fichiers : {{count}} trouvés",
       "HASHING": "Comparaison des fichiers : {{done}} sur {{total}}",

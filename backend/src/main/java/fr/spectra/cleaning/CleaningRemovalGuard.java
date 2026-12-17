@@ -3,6 +3,10 @@ package fr.spectra.cleaning;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 
 /**
  * Garde-fous qui interdisent {@code REMOVE_CANDIDATE} (L3-6), partagés par l'analyse, les corrections
@@ -29,7 +33,10 @@ final class CleaningRemovalGuard {
     private final Map<Long, CleaningScanFolderEntity> folderById;
     private final Set<String> syncedFolderPairs;
     private final SharePointCleaningSource sharePointSource;
-    private final Map<Long, String> fetchedLabels = new LinkedHashMap<>();
+    private final Map<Long, String> fetchedLabels = new ConcurrentHashMap<>();
+
+    /** Fichier SharePoint dont l'étiquette de rétention doit être lue avant la planification. */
+    record LabelRequest(long fileId, long folderId, String externalId) {}
 
     CleaningRemovalGuard(Map<Long, CleaningScanFolderEntity> folderById,
                          Set<String> syncedFolderPairs,
@@ -65,6 +72,59 @@ final class CleaningRemovalGuard {
         if (syncedFolderPairs.contains(pairKey(referenceFolderId, copyFolderId))) return REASON_SYNCED;
         String label = resolveLabel(copyId, copyFolderId, externalId, retentionLabel);
         return hasLabel(label) ? REASON_RETENTION : null;
+    }
+
+    /**
+     * Vrai si {@link #blockingReason} devra lire l'étiquette de cette copie sur Graph : copie SharePoint
+     * non vérifiée et non déjà bloquée par la synchronisation OneDrive.
+     */
+    boolean needsLabelLookup(long referenceFolderId, long copyId, long copyFolderId, String retentionLabel) {
+        if (retentionLabel != null || fetchedLabels.containsKey(copyId)) return false;
+        if (syncedFolderPairs.contains(pairKey(referenceFolderId, copyFolderId))) return false;
+        CleaningScanFolderEntity folder = folderById.get(copyFolderId);
+        return folder != null && folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT;
+    }
+
+    /**
+     * Lit en parallèle (borné à {@code parallelism}) les étiquettes demandées, au lieu d'un appel Graph
+     * séquentiel par copie pendant la planification. S'arrête dès que {@code cancelled} devient vrai ;
+     * les étiquettes non lues le seront à la demande par {@link #blockingReason}.
+     */
+    void prefetchLabels(Collection<LabelRequest> requests, int parallelism,
+                        BooleanSupplier cancelled, LongConsumer progress) {
+        List<LabelRequest> todo = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (LabelRequest r : requests) {
+            if (!fetchedLabels.containsKey(r.fileId()) && seen.add(r.fileId())) todo.add(r);
+        }
+        if (todo.isEmpty()) return;
+        int threads = Math.max(1, Math.min(parallelism, todo.size()));
+        ExecutorService pool = Executors.newFixedThreadPool(threads, run -> {
+            Thread t = new Thread(run, "cleaning-retention");
+            t.setDaemon(true);
+            return t;
+        });
+        AtomicLong done = new AtomicLong();
+        try {
+            List<Future<?>> futures = new ArrayList<>(todo.size());
+            for (LabelRequest r : todo) {
+                futures.add(pool.submit(() -> {
+                    if (cancelled.getAsBoolean()) return;
+                    resolveLabel(r.fileId(), r.folderId(), r.externalId(), null);
+                    progress.accept(done.incrementAndGet());
+                }));
+            }
+            for (Future<?> f : futures) {
+                try { f.get(); } catch (ExecutionException ignored) {
+                    // fetchRetentionLabel ne lève pas : rien à faire, l'étiquette sera relue à la demande.
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private String resolveLabel(long fileId, long folderId, String externalId, String retentionLabel) {

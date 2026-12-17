@@ -1029,7 +1029,12 @@ const Cleanup: FC = () => {
                           })
                         : currentScan.phase === 'INVENTORY'
                           ? t('cleanup.phase.INVENTORY', { count: currentScan.filesSeen })
-                          : t(`cleanup.phase.${currentScan.phase ?? 'PLANNING'}`)}
+                          : (currentScan.phase === 'VERSIONS' || currentScan.phase === 'PLANNING') && currentScan.phaseTotal
+                            ? t('cleanup.phaseWithPercent', {
+                                label: t(`cleanup.phase.${currentScan.phase}`),
+                                percent: Math.min(100, Math.round((currentScan.phaseDone / currentScan.phaseTotal) * 100)),
+                              })
+                            : t(`cleanup.phase.${currentScan.phase ?? 'PLANNING'}`)}
                   </p>
                 </div>
                 <Button variant="outline" onClick={() => setConfirmCancel(true)}>
@@ -1037,7 +1042,7 @@ const Cleanup: FC = () => {
                 </Button>
               </div>
               <div className="w-full h-2 bg-outline-variant/20 overflow-hidden">
-                {(currentScan.phase === 'HASHING' || currentScan.phase === 'TEXT') && currentScan.phaseTotal && currentScan.phaseTotal > 0 ? (
+                {currentScan.phase !== 'INVENTORY' && currentScan.phaseTotal && currentScan.phaseTotal > 0 ? (
                   <div
                     className="h-full bg-primary transition-all duration-500"
                     style={{ width: `${Math.min(100, (currentScan.phaseDone / currentScan.phaseTotal) * 100)}%` }}

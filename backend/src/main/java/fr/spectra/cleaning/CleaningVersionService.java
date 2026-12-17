@@ -15,6 +15,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongConsumer;
 
 /**
  * Détection des familles d'anciennes versions (L6-2), classification de l'ordre (L6-3),
@@ -103,7 +104,14 @@ public class CleaningVersionService {
 
     // ── Phase VERSIONS (L6-2 & L6-3) ─────────────────────────────────────────
 
+    /** Nombre d'étapes signalées à {@code progress} par {@link #runVersionsPhase(String, AtomicBoolean, LongConsumer)}. */
+    public static final int VERSIONS_PHASE_STEPS = 6;
+
     public VersionsPhaseStats runVersionsPhase(String scanId, AtomicBoolean cancelled) {
+        return runVersionsPhase(scanId, cancelled, step -> {});
+    }
+
+    public VersionsPhaseStats runVersionsPhase(String scanId, AtomicBoolean cancelled, LongConsumer progress) {
         double simThreshold = properties.getVersionSimilarityThreshold();
         int maxFamilySize = properties.getMaxFamilySize();
 
@@ -158,6 +166,7 @@ public class CleaningVersionService {
             return new VersionsPhaseStats(0, 0, 0, 0, 0, 0);
         }
 
+        progress.accept(1);
         // 2. Collapse exact copies (by sha256) and SAME_TEXT companions (e.g. DOCX + exported PDF = 1 version!)
         Map<String, FileSlot> bySha = new LinkedHashMap<>();
         for (FileSlot f : rawFiles) {
@@ -189,6 +198,7 @@ public class CleaningVersionService {
         // Adjacency list: slotIndex -> map(neighborIndex -> edgeConfirmedByRule)
         Map<Integer, Map<Integer, Boolean>> edges = new HashMap<>();
 
+        progress.accept(2);
         // 3a. Name-based candidate edges (same non-blank nameKey with at least one explicit version/status marker)
         Map<String, List<Integer>> byNameKey = new LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
@@ -220,6 +230,7 @@ public class CleaningVersionService {
             }
         }
 
+        progress.accept(3);
         // 3b. Broad MinHash LSH (32 bands x 4 rows, threshold 0.50) for renamed versions with explicit text link
         List<Integer> mhSlotIndices = new ArrayList<>();
         List<int[]> mhSigs = new ArrayList<>();
@@ -257,6 +268,7 @@ public class CleaningVersionService {
             return new VersionsPhaseStats(0, 0, 0, 0, 0, 0);
         }
 
+        progress.accept(4);
         // 4. Connected components -> Families + Order classification (L6-3)
         boolean[] visited = new boolean[n];
         long totalFamilies = 0, establishedCount = 0, probableCount = 0, unknownCount = 0, oldInGed = 0;
@@ -347,6 +359,7 @@ public class CleaningVersionService {
             }
         }
 
+        progress.accept(5);
         // 5. Mark proposed OLD versions as REVIEW (ONLY where suggestion = NO_ACTION, NEVER REMOVE_CANDIDATE!)
         if (!proposedOldFileIds.isEmpty()) {
             List<Object[]> batch = proposedOldFileIds.stream()
@@ -359,6 +372,7 @@ public class CleaningVersionService {
                     """, batch));
         }
 
+        progress.accept(6);
         // 6. Deduplicate NEAR_COPY relations for pairs already shown in a version family (§4.15.6)
         if (!familyFileIds.isEmpty()) {
             // 6a. Fetch native SharePoint version counts ONLY for SharePoint members of version families (§4.16.5)

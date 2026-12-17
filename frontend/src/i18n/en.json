@@ -1548,6 +1548,7 @@
     "cancelScanTitle": "Cancel the running analysis?",
     "cancelScanMessage": "Work already done will speed up the next analysis.",
     "cancelScanConfirm": "Cancel analysis",
+    "phaseWithPercent": "{{label}}: {{percent}}%",
     "phase": {
       "INVENTORY": "Scanning files: {{count}} found",
       "HASHING": "Comparing files: {{done}} of {{total}}",

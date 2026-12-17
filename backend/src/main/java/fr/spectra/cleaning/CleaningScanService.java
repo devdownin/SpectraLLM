@@ -354,6 +354,7 @@ public class CleaningScanService {
             if (ids.size() < DELETE_BATCH_SIZE) break;
         }
         txTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("DELETE FROM cleaning_undo WHERE scan_id = ?", scanId);
             folderRepo.deleteByScanId(scanId);
             scanRepo.deleteById(scanId);
         });
@@ -596,8 +597,10 @@ public class CleaningScanService {
             markGedLinksReadOnly(scanId);
 
             // Phase 4: VERSIONS (L6-2 & L6-3: family formation & order classification)
-            updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.VERSIONS, 0, null, null);
-            CleaningVersionService.VersionsPhaseStats versionStats = versionService.runVersionsPhase(scanId, cancelled);
+            updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.VERSIONS,
+                    0, (long) CleaningVersionService.VERSIONS_PHASE_STEPS, null);
+            CleaningVersionService.VersionsPhaseStats versionStats = versionService.runVersionsPhase(
+                    scanId, cancelled, step -> updatePhaseDone(scanId, step));
             if (cancelled.get()) {
                 finishCancelled(scanId);
                 return;
@@ -610,7 +613,7 @@ public class CleaningScanService {
                     spSkippedShortcuts.get(), spSkippedOneNote.get(),
                     duplicateMountWarnings,
                     absorbedFolders, incompleteFolders, maxFilesReached.get(),
-                    (System.nanoTime() - startNanos) / 1_000_000L);
+                    (System.nanoTime() - startNanos) / 1_000_000L, cancelled);
 
             if (cancelled.get()) {
                 finishCancelled(scanId);
@@ -943,7 +946,8 @@ public class CleaningScanService {
             List<String> absorbedFolders,
             List<String> incompleteFolders,
             boolean maxFilesReached,
-            long durationMs) {
+            long durationMs,
+            AtomicBoolean cancelled) {
 
         Map<Long, CleaningScanFolderEntity> folderById = new LinkedHashMap<>();
         for (CleaningScanFolderEntity f : folders) folderById.put(f.getId(), f);
@@ -952,22 +956,25 @@ public class CleaningScanService {
         Set<String> syncedFolderPairs = CleaningRemovalGuard.syncedFolderPairs(duplicateMountWarnings);
         CleaningRemovalGuard guard = new CleaningRemovalGuard(folderById, syncedFolderPairs, sharePointSource);
 
-        // Find all SHA-256 hashes appearing >= 2 times (including NO_TEXT / TEXT_TOO_SHORT: exact copy takes precedence per §4.7 & §4.12.7)
-        List<String> dupShas = jdbcTemplate.queryForList("""
-                SELECT sha256
-                FROM cleaning_files
-                WHERE scan_id = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT')) AND sha256 IS NOT NULL
-                GROUP BY sha256
-                HAVING COUNT(*) > 1
-                """, String.class, scanId);
-
-        long exactGroups = 0L;
-        long exactCopiesRemovable = 0L;
-        long totalReclaimableBytes = 0L;
-        long reclaimableLocal = 0L;
-        long reclaimableSharePoint = 0L;
-        long acrossFolderGroups = 0L;
-        long hardLinkFiles = 0L;
+        // Nombre de groupes exacts (SHA-256 présent au moins 2 fois, y compris NO_TEXT / TEXT_TOO_SHORT :
+        // la copie exacte prime, §4.7 et §4.12.7), pour la progression de la phase.
+        long groupCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM (
+                    SELECT sha256
+                    FROM cleaning_files
+                    WHERE scan_id = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT')) AND sha256 IS NOT NULL
+                    GROUP BY sha256
+                    HAVING COUNT(*) > 1
+                ) g
+                """, Long.class, scanId);
+        // Compteurs modifiés depuis le rappel de forEachExactGroup.
+        final class PlanTotals {
+            long exactGroups;
+            long acrossFolderGroups;
+            long hardLinkFiles;
+            long blockedCopies;
+        }
+        PlanTotals totals = new PlanTotals();
 
         Map<Long, Long> removableByFolder = new HashMap<>();
         Map<Long, Long> reclaimableByFolder = new HashMap<>();
@@ -975,19 +982,35 @@ public class CleaningScanService {
 
         List<Object[]> planUpdates = new ArrayList<>(INSERT_BATCH_SIZE);
 
-        for (String sha : dupShas) {
-            List<PlanMember> members = jdbcTemplate.query("""
-                    SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, external_id
-                    FROM cleaning_files
-                    WHERE scan_id = ? AND sha256 = ? AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
-                    ORDER BY id ASC
-                    """, (rs, i) -> {
-                Timestamp ts = rs.getTimestamp(6);
-                return new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
-                        rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
-                        rs.getString(7), rs.getString(8));
-            }, scanId, sha);
-            if (members.size() < 2) continue;
+        // Passe 1 : repère les copies SharePoint dont il faut lire l'étiquette de rétention, puis les lit
+        // en parallèle (borné), au lieu d'un appel Graph séquentiel par copie pendant la passe 2.
+        List<CleaningRemovalGuard.LabelRequest> labelRequests = new ArrayList<>();
+        forEachExactGroup(scanId, members -> {
+            List<PlanMember> ordered = new ArrayList<>(members);
+            ordered.sort((a, b) -> compareForReference(a, b, folderById));
+            PlanMember ref = ordered.get(0);
+            Set<String> keys = new HashSet<>();
+            if (ref.fileKey() != null) keys.add(ref.fileKey());
+            for (int i = 1; i < ordered.size(); i++) {
+                PlanMember m = ordered.get(i);
+                if (m.fileKey() != null && !keys.add(m.fileKey())) continue;
+                if (guard.needsLabelLookup(ref.folderId(), m.id(), m.folderId(), null)) {
+                    labelRequests.add(new CleaningRemovalGuard.LabelRequest(m.id(), m.folderId(), m.externalId()));
+                }
+            }
+            return !cancelled.get();
+        });
+        long planningTotal = groupCount + labelRequests.size();
+        updateScanState(scanId, CleaningModels.ScanStatus.RUNNING, CleaningModels.ScanPhase.PLANNING, 0L, planningTotal, null);
+        guard.prefetchLabels(labelRequests, properties.getSharepoint().getConcurrency(), cancelled::get, done -> {
+            if (done % 50 == 0) updatePhaseDone(scanId, done);
+        });
+        if (cancelled.get()) return null;
+
+        // Passe 2 : une seule lecture des membres, triée par empreinte, au lieu d'une requête par groupe.
+        long labelsDone = labelRequests.size();
+        long[] groupsDone = {0L};
+        forEachExactGroup(scanId, members -> {
 
             // Sort members deterministically according to §4.4 reference selection order
             List<PlanMember> ordered = new ArrayList<>(members);
@@ -1022,20 +1045,11 @@ public class CleaningScanService {
             }
 
             long groupReclaimable = 0L;
-            for (PlanMember copy : physicalCopies) {
-                groupReclaimable += copy.sizeBytes();
-                CleaningScanFolderEntity cf = folderById.get(copy.folderId());
-                if (cf != null && cf.getSourceType() == CleaningModels.SourceType.SHAREPOINT) {
-                    reclaimableSharePoint += copy.sizeBytes();
-                } else {
-                    reclaimableLocal += copy.sizeBytes();
-                }
-            }
+            for (PlanMember copy : physicalCopies) groupReclaimable += copy.sizeBytes();
             int groupSize = ordered.size();
-            exactGroups++;
-            exactCopiesRemovable += physicalCopies.size();
-            totalReclaimableBytes += groupReclaimable;
-            hardLinkFiles += hardLinks.size();
+            totals.exactGroups++;
+            totals.hardLinkFiles += hardLinks.size();
+            totals.blockedCopies += blockedSyncedCopies.size() + blockedRetentionCopies.size();
 
             // Reference row holds group_size and reclaimable_bytes for fast group listing!
             planUpdates.add(new Object[]{
@@ -1102,7 +1116,7 @@ public class CleaningScanService {
             Set<Long> distinctFolderIds = new LinkedHashSet<>();
             for (PlanMember m : ordered) distinctFolderIds.add(m.folderId());
             if (distinctFolderIds.size() > 1) {
-                acrossFolderGroups++;
+                totals.acrossFolderGroups++;
                 List<Long> fIds = new ArrayList<>(distinctFolderIds);
                 Collections.sort(fIds);
                 for (int i = 0; i < fIds.size(); i++) {
@@ -1115,7 +1129,10 @@ public class CleaningScanService {
                     }
                 }
             }
-        }
+            groupsDone[0]++;
+            if (groupsDone[0] % 500 == 0) updatePhaseDone(scanId, labelsDone + groupsDone[0]);
+            return !cancelled.get();
+        });
         flushPlanUpdates(planUpdates);
         txTemplate.executeWithoutResult(st -> guard.persistFetchedLabels(jdbcTemplate));
 
@@ -1180,13 +1197,26 @@ public class CleaningScanService {
         long emptyCount = issueCounts.getOrDefault(CleaningModels.FileIssue.EMPTY.name(), 0L);
         long tempCount = issueCounts.getOrDefault(CleaningModels.FileIssue.TEMPORARY.name(), 0L);
         long reviewCount = textStats.sameTextGroups() + sameOfficeContentGroups + textStats.nearCopyGroups()
-                + hardLinkFiles + emptyCount + tempCount;
+                + totals.hardLinkFiles + totals.blockedCopies + emptyCount + tempCount;
+
+        // Répartition local / SharePoint recalculée après la reprise des décisions, comme le total.
+        long[] finalSplit = {0L, 0L};
+        jdbcTemplate.query("""
+                SELECT sf.source_type, COALESCE(SUM(f.size_bytes), 0)
+                FROM cleaning_files f
+                JOIN cleaning_scan_folders sf ON sf.id = f.folder_id
+                WHERE f.scan_id = ? AND f.suggestion = 'REMOVE_CANDIDATE'
+                GROUP BY sf.source_type
+                """, rs -> {
+            if (CleaningModels.SourceType.SHAREPOINT.name().equals(rs.getString(1))) finalSplit[1] += rs.getLong(2);
+            else finalSplit[0] += rs.getLong(2);
+        }, scanId);
 
         return new CleaningDtos.ScanSummary(
                 totalFiles, totalBytes, hashingStats.hashedFiles(),
-                exactGroups, finalExactRemovable, finalTotalReclaimable,
-                reclaimableLocal, reclaimableSharePoint,
-                acrossFolderGroups, hardLinkFiles,
+                totals.exactGroups, finalExactRemovable, finalTotalReclaimable,
+                finalSplit[0], finalSplit[1],
+                totals.acrossFolderGroups, totals.hardLinkFiles,
                 textStats.textComparedFiles(), textStats.sameTextGroups(), sameOfficeContentGroups, textStats.nearCopyGroups(),
                 textStats.differentValuesAlerts(), reviewCount,
                 versionStats.totalFamilies(), versionStats.established(), versionStats.probable(),
@@ -1198,33 +1228,47 @@ public class CleaningScanService {
                 carryStats.decisionsCarriedOver(), carryStats.decisionsNeedingReview(), carryStats.validatedFiles());
     }
 
-    private long detectSameOfficeContent(String scanId, Map<Long, CleaningScanFolderEntity> folderById) {
-        List<String> sharedOfficeHashes = jdbcTemplate.queryForList("""
-                SELECT office_content_hash
+    /**
+     * Parcourt les groupes de copies exactes en une seule requête triée par empreinte (au lieu d'une
+     * requête par groupe). Le rappel reçoit les membres d'un groupe (au moins 2) et renvoie {@code false}
+     * pour arrêter le parcours.
+     */
+    private void forEachExactGroup(String scanId, java.util.function.Predicate<List<PlanMember>> handler) {
+        List<PlanMember> current = new ArrayList<>();
+        String[] currentSha = {null};
+        boolean[] stopped = {false};
+        jdbcTemplate.query("""
+                SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, external_id, sha256
                 FROM cleaning_files
-                WHERE scan_id = ? AND office_content_hash IS NOT NULL
-                GROUP BY office_content_hash
-                HAVING COUNT(DISTINCT COALESCE(sha256, CAST(id AS VARCHAR))) > 1
-                """, String.class, scanId);
-        if (sharedOfficeHashes.isEmpty()) return 0L;
+                WHERE scan_id = ? AND sha256 IS NOT NULL AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT'))
+                ORDER BY sha256 ASC, id ASC
+                """, rs -> {
+            if (stopped[0]) return;
+            String sha = rs.getString(9);
+            if (!sha.equals(currentSha[0])) {
+                if (current.size() >= 2 && !handler.test(List.copyOf(current))) {
+                    stopped[0] = true;
+                    return;
+                }
+                current.clear();
+                currentSha[0] = sha;
+            }
+            Timestamp ts = rs.getTimestamp(6);
+            current.add(new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
+                    rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
+                    rs.getString(7), rs.getString(8)));
+        }, scanId);
+        if (!stopped[0] && current.size() >= 2) handler.test(List.copyOf(current));
+    }
 
+    private long detectSameOfficeContent(String scanId, Map<Long, CleaningScanFolderEntity> folderById) {
         List<Object[]> relInserts = new ArrayList<>();
         List<Object[]> reviewUpdates = new ArrayList<>();
-        long groups = 0L;
+        long[] groups = {0L};
 
-        for (String oh : sharedOfficeHashes) {
-            List<PlanMember> rows = jdbcTemplate.query("""
-                    SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, external_id, sha256
-                    FROM cleaning_files
-                    WHERE scan_id = ? AND office_content_hash = ?
-                    ORDER BY id ASC
-                    """, (rs, i) -> {
-                Timestamp ts = rs.getTimestamp(6);
-                return new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
-                        rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
-                        rs.getString(7), rs.getString(9)); // reuse externalId slot for sha256 dedup
-            }, scanId, oh);
-
+        // Une seule lecture triée par empreinte Office, au lieu d'une requête par empreinte partagée.
+        java.util.function.Consumer<List<PlanMember>> planGroup = groupRows -> {
+            List<PlanMember> rows = new ArrayList<>(groupRows);
             // One canonical representative per distinct binary sha256
             Map<String, PlanMember> bySha = new LinkedHashMap<>();
             rows.sort((a, b) -> compareForReference(a, b, folderById));
@@ -1232,17 +1276,37 @@ public class CleaningScanService {
                 String key = m.externalId() != null ? m.externalId() : ("id:" + m.id());
                 bySha.putIfAbsent(key, m);
             }
-            if (bySha.size() < 2) continue;
+            if (bySha.size() < 2) return;
             List<PlanMember> reps = new ArrayList<>(bySha.values());
             PlanMember ref = reps.get(0);
-            groups++;
+            groups[0]++;
             reviewUpdates.add(new Object[]{CleaningModels.Suggestion.REVIEW.name(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), ref.id()});
             for (int i = 1; i < reps.size(); i++) {
                 PlanMember other = reps.get(i);
                 relInserts.add(new Object[]{scanId, ref.id(), other.id(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), 1.0d, false});
                 reviewUpdates.add(new Object[]{CleaningModels.Suggestion.REVIEW.name(), CleaningModels.RelationType.SAME_OFFICE_CONTENT.name(), other.id()});
             }
-        }
+        };
+        List<PlanMember> current = new ArrayList<>();
+        String[] currentHash = {null};
+        jdbcTemplate.query("""
+                SELECT id, folder_id, relative_path, file_name_lower, size_bytes, modified_at, file_key, sha256, office_content_hash
+                FROM cleaning_files
+                WHERE scan_id = ? AND office_content_hash IS NOT NULL
+                ORDER BY office_content_hash ASC, id ASC
+                """, rs -> {
+            String oh = rs.getString(9);
+            if (!oh.equals(currentHash[0])) {
+                if (current.size() >= 2) planGroup.accept(List.copyOf(current));
+                current.clear();
+                currentHash[0] = oh;
+            }
+            Timestamp ts = rs.getTimestamp(6);
+            current.add(new PlanMember(rs.getLong(1), rs.getLong(2), rs.getString(3),
+                    rs.getString(4), rs.getLong(5), ts != null ? ts.toInstant() : null,
+                    rs.getString(7), rs.getString(8))); // externalId porte ici le sha256, pour dédoublonner
+        }, scanId);
+        if (current.size() >= 2) planGroup.accept(List.copyOf(current));
         if (!relInserts.isEmpty()) {
             txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate("""
                     INSERT INTO cleaning_relations (scan_id, reference_file_id, file_id, relation_type, score, different_values)
@@ -1254,7 +1318,7 @@ public class CleaningScanService {
                     UPDATE cleaning_files SET suggestion = ?, reason = ? WHERE id = ? AND suggestion = 'NO_ACTION'
                     """, reviewUpdates));
         }
-        return groups;
+        return groups[0];
     }
 
     private void markGedLinksReadOnly(String scanId) {

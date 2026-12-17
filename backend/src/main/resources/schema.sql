@@ -442,3 +442,12 @@ CREATE TABLE IF NOT EXISTS cleaning_decisions (
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_path ON cleaning_decisions(real_path);
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_sha  ON cleaning_decisions(sha256);
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_type ON cleaning_decisions(decision, decided_at DESC);
+
+-- Pile d'annulation des corrections (Lot 4) : conservée en base pour survivre à un redémarrage.
+CREATE TABLE IF NOT EXISTS cleaning_undo (
+    token      VARCHAR(36)              PRIMARY KEY,
+    scan_id    VARCHAR(64)              NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    payload    CLOB                     NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cleaning_undo_scan ON cleaning_undo(scan_id, created_at DESC);

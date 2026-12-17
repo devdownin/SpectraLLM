@@ -478,6 +478,9 @@ public class CleaningDecisionService {
         long needsReview = 0L;
         Set<Long> handledFileIds = new HashSet<>();
 
+        // Mises à jour regroupées en lots (une par fichier auparavant), appliquées dans l'ordre des requêtes.
+        BatchWriter writes = new BatchWriter();
+
         // 1. Detect modified files (real_path matches a saved decision, but sha256 changed)
         for (ScanFileRow f : files) {
             String cp = pathByFileId.get(f.id());
@@ -487,7 +490,7 @@ public class CleaningDecisionService {
 
             boolean anyExactMatch = saved.stream().anyMatch(d -> Objects.equals(d.getSha256(), f.sha256()));
             if (!anyExactMatch) {
-                jdbcTemplate.update("""
+                writes.add("""
                         UPDATE cleaning_files
                         SET decision_status = ?
                         WHERE id = ? AND scan_id = ?
@@ -515,11 +518,11 @@ public class CleaningDecisionService {
                     if (exact != null) {
                         if (exact.getDecision() == CleaningModels.HumanDecision.REMOVE_PLANNED) {
                             // No longer has a duplicate reference -> must review, never auto-remove alone!
-                            jdbcTemplate.update("UPDATE cleaning_files SET decision_status = ? WHERE id = ? AND scan_id = ?",
+                            writes.add("UPDATE cleaning_files SET decision_status = ? WHERE id = ? AND scan_id = ?",
                                     CleaningModels.DecisionCarryStatus.NEEDS_REVIEW.name(), only.id(), scanId);
                             needsReview++;
                         } else {
-                            jdbcTemplate.update("UPDATE cleaning_files SET decision_status = ?, decision_actor = ?, choice_source = 'USER' WHERE id = ? AND scan_id = ?",
+                            writes.add("UPDATE cleaning_files SET decision_status = ?, decision_actor = ?, choice_source = 'USER' WHERE id = ? AND scan_id = ?",
                                     CleaningModels.DecisionCarryStatus.CARRIED_OVER.name(), exact.getActor(), only.id(), scanId);
                             carriedOver++;
                         }
@@ -556,7 +559,7 @@ public class CleaningDecisionService {
                         .filter(m -> m.referenceFileId() != null && m.referenceFileId() == m.id())
                         .map(ScanFileRow::id).findFirst().orElse(group.get(0).id());
                 for (ScanFileRow member : group) {
-                    jdbcTemplate.update("""
+                    writes.add("""
                             UPDATE cleaning_files
                             SET suggestion = 'KEEP', reason = 'DECISION_CARRIED_OVER',
                                 reference_file_id = ?, choice_source = 'USER',
@@ -574,7 +577,7 @@ public class CleaningDecisionService {
                 long removableCount = 0L;
                 Set<String> seenFileKeys = new HashSet<>();
                 if (chosenKeep.fileKey() != null) seenFileKeys.add(chosenKeep.fileKey());
-                jdbcTemplate.update("""
+                writes.add("""
                         UPDATE cleaning_files
                         SET suggestion = 'KEEP', reason = 'DECISION_CARRIED_OVER',
                             reference_file_id = ?, choice_source = 'USER',
@@ -590,7 +593,7 @@ public class CleaningDecisionService {
                             : guard.blockingReason(chosenKeep.folderId(), member.id(), member.folderId(),
                                     member.externalId(), member.retentionLabel());
                     if (blocked != null) {
-                        jdbcTemplate.update("""
+                        writes.add("""
                                 UPDATE cleaning_files
                                 SET suggestion = 'REVIEW', reason = ?, reference_file_id = ?, reclaimable_bytes = 0
                                 WHERE id = ? AND scan_id = ?
@@ -601,7 +604,7 @@ public class CleaningDecisionService {
                     boolean hasSavedRemove = mPath != null && decisionsByPath.getOrDefault(mPath, List.of()).stream()
                             .anyMatch(d -> Objects.equals(d.getSha256(), member.sha256())
                                     && d.getDecision() == CleaningModels.HumanDecision.REMOVE_PLANNED);
-                    jdbcTemplate.update("""
+                    writes.add("""
                             UPDATE cleaning_files
                             SET suggestion = 'REMOVE_CANDIDATE',
                                 reason = ?,
@@ -621,12 +624,15 @@ public class CleaningDecisionService {
                     if (hasSavedRemove) carriedOver++;
                 }
                 long groupReclaimable = removableCount * chosenKeep.sizeBytes();
-                jdbcTemplate.update("UPDATE cleaning_files SET reclaimable_bytes = ? WHERE id = ? AND scan_id = ?",
+                writes.add("UPDATE cleaning_files SET reclaimable_bytes = ? WHERE id = ? AND scan_id = ?",
                         groupReclaimable, refId, scanId);
             }
         }
 
-        txTemplate.executeWithoutResult(st -> guard.persistFetchedLabels(jdbcTemplate));
+        txTemplate.executeWithoutResult(st -> {
+            writes.flush(jdbcTemplate);
+            guard.persistFetchedLabels(jdbcTemplate);
+        });
 
         // 3. Carry over confirmed version families (and propose new version at head without auto-replacing CURRENT!)
         long[] familyStats = applySavedVersionFamilyDecisions(scanId, folderById, decisionsByPath);
@@ -641,6 +647,23 @@ public class CleaningDecisionService {
         log.info("Module Désherber P2 : analyse {} — {} décision(s) reprise(s), {} fichier(s) modifié(s) à revoir",
                 scanId, carriedOver, needsReview);
         return new CarryOverStats(carriedOver, needsReview, validatedCount != null ? validatedCount : 0L);
+    }
+
+    /**
+     * Regroupe des mises à jour par requête SQL pour les exécuter en lots JDBC. Les requêtes sont
+     * rejouées dans l'ordre de leur premier ajout, et les lignes d'une même requête dans leur ordre d'ajout.
+     */
+    private static final class BatchWriter {
+        private final Map<String, List<Object[]>> bySql = new LinkedHashMap<>();
+
+        void add(String sql, Object... args) {
+            bySql.computeIfAbsent(sql, k -> new ArrayList<>()).add(args);
+        }
+
+        void flush(JdbcTemplate jdbc) {
+            bySql.forEach(jdbc::batchUpdate);
+            bySql.clear();
+        }
     }
 
     private long[] applySavedVersionFamilyDecisions(String scanId,
