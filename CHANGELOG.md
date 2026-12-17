@@ -32,6 +32,31 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
   - Export du **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé, avec mention du caractère indicatif de l'acteur tant qu'il n'y a pas d'authentification utilisateur (`S1`).
   - Aide facultative du modèle LLM sur les cas ambigus uniquement (`SPECTRA_CLEANING_LLM_ASSIST_ENABLED=false` par défaut, interdite sur les familles `ESTABLISHED`), avec validation stricte du schéma et rejet automatique si une citation est absente du texte source, affichée « Suggestion du modèle » (consultative uniquement) et mise en cache par empreintes/modèle/version de prompt.
 
+## [0.21.0] — 2026-12-09
+
+Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`, `v0.2.0` et
+`v0.20.0` n'ont pas de release). Notes de version :
+[`.github/release-notes/v0.21.0.md`](.github/release-notes/v0.21.0.md) ;
+[comparer v0.12.3…v0.21.0](https://github.com/devdownin/SpectraLLM/compare/v0.12.3...v0.21.0).
+
+### Modifié — Qdrant, base vectorielle par défaut
+
+- `SPECTRA_VECTOR_STORE=qdrant` par défaut ; le stockage vit dans `data/qdrant`.
+  `CHROMADB_MEMORY_LIMIT` et `CHROMADB_IMAGE_TAG` deviennent `QDRANT_MEMORY_LIMIT` et `QDRANT_IMAGE_TAG`.
+- **Ré-indexation nécessaire** en venant de ChromaDB : `data/chroma` n'est pas migré. Relancer
+  l'ingestion, ou garder ChromaDB avec `SPECTRA_VECTOR_STORE=chroma`.
+- Le modèle ONNX du reranker se télécharge depuis Hugging Face à révision épinglée
+  (`SPECTRA_RERANKER_ONNX_URL`, `SPECTRA_RERANKER_ONNX_MODEL_FILE=onnx/model.onnx`).
+- llama.cpp passe à b12110 ; la pression mémoire du préremplissage du chat est réduite.
+
+### Dépendances
+
+- Frontend : `@tanstack/react-query`, `axios` 1.21.1, `react-dom`, `react-hook-form` 7.92.0,
+  `react-router-dom` 7.18.5, `material-symbols` 0.48.3 ; outillage `vite` 8.3.5, `eslint` 10.14.0,
+  `typescript-eslint`, `jsdom` 31, `postcss` 8.5.32, `@tailwindcss/postcss`, `@types/node`,
+  `@testing-library/user-event`.
+- Actions : `actions/checkout` v7, `github/codeql-action` 4.39.1, `ossf/scorecard-action` 2.5.0.
+
 ### Ajouté — benchmark Onyx
 
 - Lanceur EnterpriseRAG-Bench avec lots de réglage (120) et de validation (380), manifestes de reprise, jugement officiel et comparaisons appariées.
@@ -92,6 +117,11 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 - Les mises à jour Kafka préparent la nouvelle version avant publication durable ; les échecs de suppression remontent au mécanisme de rejeu.
 - La reconstruction BM25 remplace les entrées périmées et rejoue uniquement les mutations concurrentes ; une suppression pendant la pagination invalide le snapshot.
 - Le voisinage RAG est limité à cinq passages de chaque côté ; les surcharges API hors de `0..5` sont rejetées et les calculs d’indices évitent les dépassements d’entiers.
+
+## [0.12.3] — 2026-10-19
+
+Entrées accumulées depuis la 1.13.0 jusqu'au tag `v0.12.3` (versions 0.7.1 à 0.12.3, non découpées
+par version à l'époque).
 
 ### Corrigé — configuration ignorée depuis 0.12.0
 
