@@ -64,6 +64,15 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
   - Export du **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé, avec mention du caractère indicatif de l'acteur tant qu'il n'y a pas d'authentification utilisateur (`S1`).
   - Aide facultative du modèle LLM sur les cas ambigus uniquement (`SPECTRA_CLEANING_LLM_ASSIST_ENABLED=false` par défaut, interdite sur les familles `ESTABLISHED`), avec validation stricte du schéma et rejet automatique si une citation est absente du texte source, affichée « Suggestion du modèle » (consultative uniquement) et mise en cache par empreintes/modèle/version de prompt.
 
+### Corrigé / amélioré — Module « Désherber » (audit : bugs, performance, UX)
+
+- **Garde-fous respectés par les corrections :** « Choisir la référence », « Réinitialiser à la règle » et « Dossier préféré » (unitaires ou en masse) ne proposent plus jamais la suppression d'un fichier sous étiquette de rétention M365, d'une copie OneDrive synchronisée avec sa bibliothèque SharePoint ni d'un lien physique : ces copies restent « À vérifier » avec leur motif.
+- **Décisions et annulation :** les actions en masse enregistrent leurs décisions (reprises au scan suivant) ; « Annuler » défait aussi la décision enregistrée ; les corrections ne remettent plus à zéro les compteurs de reprise ; un groupe « ignoré » repris d'un scan précédent reste visible et modifiable ; les corrections simultanées sur une même analyse sont sérialisées.
+- **Annulation conservée en base (`cleaning_undo`) :** les 20 dernières corrections de chaque analyse restent annulables après un redémarrage du serveur.
+- **Performance :** planification en une seule lecture triée (au lieu d'une requête par groupe), téléchargements SharePoint du hachage et étiquettes de rétention exécutés en parallèle (`spectra.cleaning.sharepoint.concurrency`, 2 par défaut), reprise des décisions et empreintes écrites par lots, extractions de texte bloquées plafonnées, index `cleaning_files(external_id)` ; action en masse sur 10 000 groupes ≈ 3,6 s (H2).
+- **UX :** progression affichée pour les phases « Recherche des anciennes versions » et « Préparation du plan » ; la recherche trouve un groupe par le nom de n'importe laquelle de ses copies ; un export en échec est affiché ; le suivi des exports et actions en masse résiste aux coupures réseau passagères ; un échec d'annulation est signalé ; libellés restants traduits.
+- **Divers :** répartition local / SharePoint calculée après la reprise des décisions (cohérente avec le total) ; « À vérifier » compte aussi les copies bloquées par un garde-fou ; curseur du tri par nom fiabilisé ; un format d'export inconnu répond `400` au lieu de `500`.
+
 ## [0.21.0] — 2026-12-09
 
 Première version publiée depuis la 0.12.3 (les tags intermédiaires `v0.1.3.0`, `v0.2.0` et

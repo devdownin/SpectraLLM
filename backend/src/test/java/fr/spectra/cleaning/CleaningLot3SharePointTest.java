@@ -69,6 +69,7 @@ class CleaningLot3SharePointTest {
     @Autowired private CleaningVersionService versionService;
     @Autowired private CleaningArchiveExportService archiveExportService;
     @Autowired private CleaningController controller;
+    @Autowired private CleaningCorrectionService correctionService;
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
@@ -191,6 +192,8 @@ class CleaningLot3SharePointTest {
 
         List<String> recordedGraphMethods = new CopyOnWriteArrayList<>();
         AtomicInteger deltaAttempts = new AtomicInteger(0);
+        AtomicInteger contentInFlight = new AtomicInteger(0);
+        AtomicInteger maxContentInFlight = new AtomicInteger(0);
 
         mockServer.setDispatcher(new Dispatcher() {
             @Override
@@ -247,7 +250,17 @@ class CleaningLot3SharePointTest {
                     return new MockResponse().setResponseCode(403).setBody("{\"error\":{\"code\":\"accessDenied\"}}");
                 }
 
-                // Content streaming downloads
+                // Content streaming downloads (un délai rend visibles les téléchargements simultanés)
+                if (path.endsWith("/content")) {
+                    maxContentInFlight.accumulateAndGet(contentInFlight.incrementAndGet(), Math::max);
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        contentInFlight.decrementAndGet();
+                    }
+                }
                 if (path.endsWith("/items/it-exact/content")) {
                     return new MockResponse().setResponseCode(200).setBody(new Buffer().write(exactBytes));
                 }
@@ -293,6 +306,8 @@ class CleaningLot3SharePointTest {
         assertThat(sum.sharePointSkippedShortcuts()).isEqualTo(1L);
         assertThat(sum.sharePointSkippedOneNote()).isEqualTo(1L);
         assertThat(sum.sharePointBytesDownloaded()).isGreaterThan(0L);
+        // Les 3 téléchargements SharePoint sont parallélisés (concurrence SharePoint par défaut : 2).
+        assertThat(maxContentInFlight.get()).isEqualTo(2);
 
         // L3-4 & L3-6: Contrat_Exact_SP.bin is REMOVE_CANDIDATE (confirmed SHA-256), while Contrat_Retenu_SP.bin is REVIEW (RETENTION_LABEL)!
         assertThat(sum.reclaimableBytesSharePoint()).isEqualTo(exactBytes.length);
@@ -304,6 +319,22 @@ class CleaningLot3SharePointTest {
         assertThat(retainedRow.get("SUGGESTION")).isEqualTo("REVIEW");
         assertThat(retainedRow.get("REASON")).isEqualTo("RETENTION_LABEL");
         assertThat(retainedRow.get("RETENTION_LABEL")).isEqualTo("Conservation 10 ans");
+
+        // L3-6 : aucune correction ne rouvre la suppression d'une copie sous étiquette de rétention.
+        String retainedSha = jdbcTemplate.queryForObject(
+                "SELECT sha256 FROM cleaning_files WHERE scan_id = ? AND external_id = 'drv-ok:it-retained'",
+                String.class, scan.getId());
+        correctionService.patchGroup(scan.getId(), retainedSha,
+                new CleaningDtos.GroupPatchRequest("RESET_TO_RULE", null));
+        assertThat(jdbcTemplate.queryForMap(
+                "SELECT suggestion, reason FROM cleaning_files WHERE scan_id = ? AND external_id = 'drv-ok:it-retained'",
+                scan.getId())).containsEntry("SUGGESTION", "REVIEW").containsEntry("REASON", "RETENTION_LABEL");
+        CleaningDtos.CorrectionResult bulkReset = correctionService.executeBulk(scan.getId(),
+                new CleaningDtos.BulkActionRequest("RESET_TO_RULE", null, null, null, null)).syncResult();
+        assertThat(bulkReset).isNotNull();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT suggestion FROM cleaning_files WHERE scan_id = ? AND external_id = 'drv-ok:it-retained'",
+                String.class, scan.getId())).isEqualTo("REVIEW");
 
         // L3-5: Local DOCX + SharePoint-modified DOCX recognized as SAME_OFFICE_CONTENT (REVIEW, never REMOVE_CANDIDATE)
         assertThat(sum.sameOfficeContentGroups()).isEqualTo(1L);
@@ -383,6 +414,22 @@ class CleaningLot3SharePointTest {
         // Zero REMOVE_CANDIDATE allowed between synced OneDrive folder & SharePoint library!
         assertThat(syncSum.exactCopiesRemovable()).isZero();
         assertThat(syncSum.reclaimableBytes()).isZero();
+
+        // L3-6 : revenir à la règle ou changer la référence ne rouvre pas la suppression entre dossiers synchronisés.
+        List<String> syncShas = jdbcTemplate.queryForList(
+                "SELECT DISTINCT sha256 FROM cleaning_files WHERE scan_id = ? AND group_size >= 2", String.class, syncScan.getId());
+        assertThat(syncShas).isNotEmpty();
+        for (String sha : syncShas) {
+            correctionService.patchGroup(syncScan.getId(), sha, new CleaningDtos.GroupPatchRequest("RESET_TO_RULE", null));
+            Long spMember = jdbcTemplate.queryForObject("""
+                    SELECT MIN(f.id) FROM cleaning_files f JOIN cleaning_scan_folders sf ON sf.id = f.folder_id
+                    WHERE f.scan_id = ? AND f.sha256 = ? AND sf.source_type = 'SHAREPOINT'
+                    """, Long.class, syncScan.getId(), sha);
+            correctionService.patchGroup(syncScan.getId(), sha, new CleaningDtos.GroupPatchRequest("SET_REFERENCE", spMember));
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cleaning_files WHERE scan_id = ? AND suggestion = 'REMOVE_CANDIDATE'",
+                Long.class, syncScan.getId())).isZero();
 
         // L3-7: Disabling SharePoint MUST NOT prevent local scans from completing normally!
         properties.getSharepoint().setEnabled(false);

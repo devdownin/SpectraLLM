@@ -421,6 +421,8 @@ CREATE INDEX IF NOT EXISTS idx_cleaning_vf_scan        ON cleaning_version_famil
 CREATE INDEX IF NOT EXISTS idx_cleaning_vm_family      ON cleaning_version_members(family_id, version_rank ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_cleaning_vm_scan_file   ON cleaning_version_members(scan_id, file_id);
 CREATE INDEX IF NOT EXISTS idx_cleaning_files_scan_ext ON cleaning_files(scan_id, external_id);
+-- Réutilisation des empreintes SharePoint d'une analyse à l'autre (recherche par external_id seul).
+CREATE INDEX IF NOT EXISTS idx_cleaning_files_external ON cleaning_files(external_id);
 CREATE INDEX IF NOT EXISTS idx_cleaning_files_scan_office ON cleaning_files(scan_id, office_content_hash);
 
 -- Module Désherber (P2 — §6) : décisions humaines conservées d'un scan à l'autre (7e table).
@@ -442,3 +444,12 @@ CREATE TABLE IF NOT EXISTS cleaning_decisions (
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_path ON cleaning_decisions(real_path);
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_sha  ON cleaning_decisions(sha256);
 CREATE INDEX IF NOT EXISTS idx_cleaning_decisions_type ON cleaning_decisions(decision, decided_at DESC);
+
+-- Pile d'annulation des corrections (Lot 4) : conservée en base pour survivre à un redémarrage.
+CREATE TABLE IF NOT EXISTS cleaning_undo (
+    token      VARCHAR(36)              PRIMARY KEY,
+    scan_id    VARCHAR(64)              NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    payload    CLOB                     NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cleaning_undo_scan ON cleaning_undo(scan_id, created_at DESC);

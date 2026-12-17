@@ -135,6 +135,11 @@ public class CleaningExportService {
     public ExportJob startAsyncExport(String scanId, String format, String scope, String separator) throws IOException {
         CleaningScanEntity scan = requireExportableScan(scanId);
         String fmt = normalizeFormat(format);
+        // Valide le format avant de lancer la tâche : une erreur de requête doit répondre 400,
+        // pas produire une tâche « échouée » plus tard.
+        if (!Set.of("xlsx", "csv", "json").contains(fmt)) {
+            throw new IllegalArgumentException("Format d'export non pris en charge : " + format);
+        }
         String sc = normalizeScope(scope);
         String sep = resolveSeparator(separator);
         Files.createDirectories(exportDir);
