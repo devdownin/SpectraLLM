@@ -219,7 +219,8 @@ public class CleaningExportService {
                     "Taille (octets)", "Modifié le (UTC)",
                     "SHA-256", "Problème", "Suggestion", "Raison", "Origine du choix",
                     "Type de relation", "Score estimé", "Alerte valeurs", "Étiquette de rétention",
-                    "Dans SpectraLLM", "Statut GED", "Statut décision", "Acteur (indicatif)"
+                    "Dans SpectraLLM", "Statut GED", "Statut décision", "Acteur (indicatif)",
+                    "Versions SharePoint", "Volume anciennes versions SharePoint (octets)", "Alerte versions"
             };
             Row hRow = planSheet.createRow(0);
             for (int c = 0; c < headers.length; c++) {
@@ -253,6 +254,17 @@ public class CleaningExportService {
                 setString(row, 18, item.gedLifecycle() != null ? item.gedLifecycle() : "");
                 setString(row, 19, item.decisionStatus() != null ? item.decisionStatus() : "");
                 setString(row, 20, item.decisionActor() != null ? item.decisionActor() : "");
+                if (item.nativeVersionCount() != null) {
+                    row.createCell(21, CellType.NUMERIC).setCellValue(item.nativeVersionCount());
+                } else {
+                    setString(row, 21, "");
+                }
+                if (item.nativeVersionsBytes() != null) {
+                    row.createCell(22, CellType.NUMERIC).setCellValue((double) item.nativeVersionsBytes());
+                } else {
+                    setString(row, 22, "");
+                }
+                setString(row, 23, item.nativeVersionAlert() ? "TROP_DE_VERSIONS" : "");
                 onProgress.accept(rowIdx[0] - 1);
             });
 
@@ -271,6 +283,9 @@ public class CleaningExportService {
                 addSummaryRow(summarySheet, sr++, "Groupes même texte (hors volume récupérable)", String.valueOf(sum.sameTextGroups()));
                 addSummaryRow(summarySheet, sr++, "Groupes copies proches (hors volume récupérable)", String.valueOf(sum.nearCopyGroups()));
                 addSummaryRow(summarySheet, sr++, "Alertes valeurs différentes", String.valueOf(sum.differentValuesAlerts()));
+                addSummaryRow(summarySheet, sr++, "Fichiers SharePoint avec anciennes versions natives (familles analysées)", String.valueOf(sum.sharePointVersionedFiles()));
+                addSummaryRow(summarySheet, sr++, "Volume des anciennes versions natives SharePoint (octets, hors volume récupérable)", String.valueOf(sum.sharePointOldVersionsBytes()));
+                addSummaryRow(summarySheet, sr++, "Fichiers SharePoint au-delà du seuil de versions", String.valueOf(sum.sharePointVersionAlerts()));
             }
             addSummaryRow(summarySheet, sr++, "Date de l'analyse (UTC)", ISO_DATE.format(scan.getCreatedAt()));
             addSummaryRow(summarySheet, sr++, "Périmètre exporté", scope);
@@ -296,7 +311,8 @@ public class CleaningExportService {
                 "Taille (octets)", "Modifie le (UTC)",
                 "SHA-256", "Probleme", "Suggestion", "Raison", "Origine",
                 "Type relation", "Score estime", "Alerte valeurs", "Etiquette retention", "Dans SpectraLLM", "Statut GED",
-                "Statut decision", "Acteur (indicatif)"));
+                "Statut decision", "Acteur (indicatif)",
+                "Versions SharePoint", "Volume anciennes versions SharePoint (octets)", "Alerte versions"));
         w.write("\r\n");
 
         long[] count = {0};
@@ -325,7 +341,10 @@ public class CleaningExportService {
                         item.gedKnown() ? "Oui" : "Non",
                         csvCell(item.gedLifecycle(), sep),
                         csvCell(item.decisionStatus(), sep),
-                        csvCell(item.decisionActor(), sep)));
+                        csvCell(item.decisionActor(), sep),
+                        item.nativeVersionCount() != null ? String.valueOf(item.nativeVersionCount()) : "",
+                        item.nativeVersionsBytes() != null ? String.valueOf(item.nativeVersionsBytes()) : "",
+                        item.nativeVersionAlert() ? "TROP_DE_VERSIONS" : ""));
                 w.write("\r\n");
                 onProgress.accept(++count[0]);
             } catch (IOException e) {
