@@ -27,7 +27,16 @@ Your organization's knowledge lives in PDFs, Word docs, wikis and exports. Gener
 
 Most tools give you RAG *or* fine-tuning and leave the wiring to you. Spectra does the whole journey — automatically, on your own hardware:
 
-<img src="docs/assets/spectraflux.png" alt="Spectra Workflow Architecture" width="100%">
+```mermaid
+flowchart LR
+  A["📄 Documents<br/>PDF · DOCX · HTML · wikis<br/>local · S3 · web · SharePoint"] --> B["Ingestion<br/>parsing · chunks · embeddings"]
+  B --> C[("Qdrant + BM25<br/>GED")]
+  C --> D["Cited RAG<br/>hybrid · reranker"]
+  C --> E["Dataset<br/>Q&A · DPO"]
+  E --> F["Fine-tuning<br/>QLoRA / DPO"]
+  F --> G["GGUF model<br/>llama.cpp · air-gap"]
+  G --> D
+```
 
 One `docker compose up`. One web interface for the whole journey. Your data never leaves your machine.
 
