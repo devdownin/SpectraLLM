@@ -32,6 +32,9 @@
 #   LLM_THREADS             : threads CPU (sinon hints API, sinon auto llama-server)
 #   LLM_BATCH               : taille de batch (sinon hints API, sinon auto)
 #   LLM_PARALLEL            : slots parallèles (défaut 2)
+#   LLM_CACHE_TYPE_K        : type du cache K (-ctk) ; sinon hints API, sinon q8_0
+#   LLM_CACHE_TYPE_V        : type du cache V (-ctv) ; sinon hints API, sinon q8_0
+#                             (f16 = cache non compressé, comportement llama.cpp natif)
 #   LLM_CHAT_EXTRA_ARGS     : arguments supplémentaires (ex. --n-gpu-layers 99)
 #   LLM_CHAT_WATCH_INTERVAL : période de surveillance du pointeur en s (défaut 10)
 #   LLAMA_SERVER_BIN        : chemin du binaire (auto-détecté sinon)
@@ -127,8 +130,13 @@ start_server() {
   fi
   THREADS="${LLM_THREADS:-${RECO_THREADS:-}}"
   BATCH="${LLM_BATCH:-${RECO_BATCH:-}}"
+  # Cache KV compressé par défaut, même avant que l'API ait écrit ses hints : q8_0 divise
+  # par deux la mémoire du cache (f16 natif) pour une perte de qualité négligeable.
+  # Le cache V quantifié exige flash attention, que llama-server active seul (« auto »).
+  CACHE_K="${LLM_CACHE_TYPE_K:-${RECO_CACHE_TYPE_K:-q8_0}}"
+  CACHE_V="${LLM_CACHE_TYPE_V:-${RECO_CACHE_TYPE_V:-q8_0}}"
 
-  log "démarrage llama-server : modèle=${RESOLVED_FILE} alias=${RESOLVED_ALIAS} ctx=${CONTEXT} (${PARALLEL} slots → $(( CONTEXT / PARALLEL )) tokens/requête)${THREADS:+ threads=${THREADS}}${BATCH:+ batch=${BATCH}}"
+  log "démarrage llama-server : modèle=${RESOLVED_FILE} alias=${RESOLVED_ALIAS} ctx=${CONTEXT} (${PARALLEL} slots → $(( CONTEXT / PARALLEL )) tokens/requête)${THREADS:+ threads=${THREADS}}${BATCH:+ batch=${BATCH}} kv=${CACHE_K}/${CACHE_V}"
   set -- \
     --host 0.0.0.0 \
     --port "${LLM_PORT:-8081}" \
@@ -140,8 +148,7 @@ start_server() {
   # Garder le micro-lot de llama.cpp (512 par défaut) pour limiter la mémoire
   # de calcul du préremplissage. LLM_CHAT_EXTRA_ARGS permet de le surcharger.
   [ -n "${BATCH}" ] && set -- "$@" -b "${BATCH}"
-  [ -n "${RECO_CACHE_TYPE_K}" ] && set -- "$@" --cache-type-k "${RECO_CACHE_TYPE_K}"
-  [ -n "${RECO_CACHE_TYPE_V}" ] && set -- "$@" --cache-type-v "${RECO_CACHE_TYPE_V}"
+  set -- "$@" --cache-type-k "${CACHE_K}" --cache-type-v "${CACHE_V}"
   # LLM_CHAT_EXTRA_ARGS est volontairement éclaté en mots (word-splitting voulu).
   # shellcheck disable=SC2086
   "${SERVER_BIN}" "$@" ${LLM_CHAT_EXTRA_ARGS:-} &

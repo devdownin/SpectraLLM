@@ -1417,13 +1417,14 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml up -d l
 | `LLM_PARALLEL` | Conversations simultanées (slots parallèles) — défaut `2` |
 | `LLM_THREADS` | Threads de calcul pour le chat |
 | `LLM_BATCH` | Taille du lot logique de chat (`-b`). Le micro-lot physique reste au défaut de llama.cpp (512, plafonné par le lot logique). Pour le régler, ajoutez `--ubatch-size N` à `LLM_CHAT_EXTRA_ARGS`. |
+| `LLM_CACHE_TYPE_K`, `LLM_CACHE_TYPE_V` | Compression du cache KV (`-ctk`, `-ctv`). Défaut `q8_0` (mémoire du cache divisée par deux) ; `f16` pour la désactiver |
 | `LLM_CHAT_EXTRA_ARGS` | Arguments bruts ajoutés à `llama-server` (ex. `--n-gpu-layers 99`) |
 | `LLM_CHAT_MODEL_FILE` | GGUF servi, si le pointeur du registre est absent |
 | `LLM_CHAT_WATCH_INTERVAL` | Période de surveillance du pointeur de modèle, en secondes |
 | `LLM_EMBED_PARALLEL` | Slots parallèles du serveur d'embedding |
 | `LLM_EMBED_EXTRA_ARGS` | Arguments bruts ajoutés au serveur d'embedding |
 
-Laissées vides, `LLM_CONTEXT`, `LLM_THREADS` et `LLM_BATCH` prennent les valeurs calculées par l'API à partir des ressources détectées (voir la section précédente). Les renseigner dans `.env` impose votre valeur.
+Laissées vides, `LLM_CONTEXT`, `LLM_THREADS`, `LLM_BATCH` et `LLM_CACHE_TYPE_K/V` prennent les valeurs calculées par l'API à partir des ressources détectées (voir la section précédente). Les renseigner dans `.env` impose votre valeur.
 
 ### Performances de référence (CPU uniquement)
 

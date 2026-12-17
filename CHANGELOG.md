@@ -8,6 +8,16 @@ Versionnage : [Semantic Versioning](https://semver.org/lang/fr/)
 
 ## [Non publié]
 
+### Modifié — cache KV du chat compressé en `q8_0` par défaut
+
+- `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
+  `q8_0` par défaut : la mémoire du cache est divisée par deux, même au premier démarrage, avant
+  que l'API ait écrit ses recommandations (auparavant : `f16`).
+- Nouvelles variables `LLM_CACHE_TYPE_K` et `LLM_CACHE_TYPE_V` (priorité : variable, puis
+  recommandation de l'API, puis `q8_0` ; `f16` désactive la compression).
+- Documentation : les variables `LLAMA_CACHE_TYPE_K/V` et `LLAMA_FLASH_ATTN` citées dans la
+  référence technique n'existaient pas ; remplacées par les vraies.
+
 ### Modifié / Ajouté — GED (Lot 1 : audit, archivage hors RAG, réactivation)
 
 - **Changement de comportement (`ARCHIVED`) :** un document au statut `ARCHIVED` est désormais exclu de toutes les recherches RAG (dense, BM25, hybride, long contexte, agentique), des nouveaux datasets de fine-tuning et des brouillons de benchmark. Le retour `ARCHIVED → INGESTED` le rend de nouveau visible sans réingestion, y compris après une réindexation ou reconstruction BM25 effectuée pendant l'archivage. Les paires déjà générées et les modèles déjà entraînés ne sont pas modifiés.

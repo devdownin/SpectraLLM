@@ -1913,11 +1913,11 @@ Flash Attention est un algorithme de calcul de l'attention (Vaswani et al.) qui 
 
 Pour l'embedding, Flash Attention est désactivé car le modèle `nomic-embed-text` ne génère pas de KV cache long (chaque chunk est indépendant), et certaines architectures d'embedding ne sont pas compatibles avec ce mode.
 
-**Variable de contrôle :** `LLAMA_FLASH_ATTN=1` (ou `0` pour désactiver).
+**Contrôle :** llama-server active flash attention de lui-même (`--flash-attn auto`, défaut des versions récentes) ; pour l'imposer, ajoutez `--flash-attn on` ou `off` à `LLM_CHAT_EXTRA_ARGS`.
 
 ### Quantization du cache KV (`--cache-type-k`, `--cache-type-v`)
 
-Par défaut, llama-server stocke le cache KV en `f16` (flottants 16 bits). Les options disponibles :
+Nativement, llama-server stocke le cache KV en `f16` (flottants 16 bits) ; Spectra le compresse en `q8_0` par défaut. Les options disponibles :
 
 | Type | Taille relative | Perte de qualité | Cas d'usage |
 |------|----------------|-----------------|-------------|
@@ -1927,7 +1927,7 @@ Par défaut, llama-server stocke le cache KV en `f16` (flottants 16 bits). Les o
 
 Le choix `q8_0` offre le meilleur rapport entre réduction mémoire et fidélité des réponses. Avec `iq4_nl` (NVIDIA haute VRAM), on réduit encore la mémoire KV pour augmenter la taille de contexte servable, au prix d'une légère dégradation de précision acceptable en RAG.
 
-**Variables de contrôle :** `LLAMA_CACHE_TYPE_K` et `LLAMA_CACHE_TYPE_V`.
+**Variables de contrôle :** `LLM_CACHE_TYPE_K` et `LLM_CACHE_TYPE_V` (`-ctk` / `-ctv`). Ordre de priorité dans `llm-chat-entrypoint.sh` : variable explicite, puis recommandation de l'API (`active-chat-params`), puis `q8_0`. `f16` désactive la compression. Le cache V quantifié exige flash attention, que llama-server active automatiquement.
 
 ### CPU Pinning via `cpuset`
 
