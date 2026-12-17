@@ -55,10 +55,30 @@ public class GedRankingService {
     private double freshnessWeight = 0.10;
     private double halfLifeDays = 365;
     private RagQueryCache ragQueryCache;
+    private ChromaDbClient chromaDbClient;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setRagQueryCache(RagQueryCache ragQueryCache) {
         this.ragQueryCache = ragQueryCache;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setChromaDbClient(ChromaDbClient chromaDbClient) {
+        this.chromaDbClient = chromaDbClient;
+    }
+
+    private void syncToVectorStore(IngestedFileEntity doc) {
+        if (chromaDbClient == null || doc == null) return;
+        try {
+            chromaDbClient.syncRankingPayload(
+                    doc.getCollectionName(),
+                    doc.getSha256(),
+                    doc.getCurrentVersion(),
+                    doc.getApprovalStatus() != null ? doc.getApprovalStatus().name() : null,
+                    doc.getEffectiveDate());
+        } catch (Exception e) {
+            // Ne jamais faire échouer une mise à jour GED si le magasin vectoriel est indisponible.
+        }
     }
 
     public GedRankingService(IngestedFileRepository documents, GedService ged,
@@ -123,6 +143,7 @@ public class GedRankingService {
         if (!details.isEmpty()) {
             documents.save(doc);
             ged.audit(sha256, AuditLogEntity.Action.RANKING_CHANGED, actor, details);
+            syncToVectorStore(doc);
             if (ragQueryCache != null) ragQueryCache.invalidateCollection(doc.getCollectionName());
         }
         return doc;
@@ -177,6 +198,7 @@ public class GedRankingService {
                 doc.setCurrentVersion(isCurrent);
                 doc.setVersionFamily(label);
                 documents.save(doc);
+                syncToVectorStore(doc);
             }
             (isCurrent ? current : previous).add(sha);
         }

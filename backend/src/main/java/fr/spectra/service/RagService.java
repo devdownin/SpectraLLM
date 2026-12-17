@@ -218,7 +218,8 @@ public class RagService {
     }
 
     private boolean gedRankingEnabled() {
-        return gedRanking != null && gedRanking.enabled();
+        return gedRanking != null && gedRanking.enabled()
+                && (chromaDbClient == null || !chromaDbClient.qdrantFormulaRankingEnabled());
     }
     private final ActiveModelProfileService activeModelProfile;
     private final SpectraProperties props;

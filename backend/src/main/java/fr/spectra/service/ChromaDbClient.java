@@ -157,6 +157,30 @@ public class ChromaDbClient {
     String vectorEngine() {
         return qdrant != null ? "qdrant" : "chroma";
     }
+
+    /** Indique si Qdrant applique les signaux de classement GED nativement via Formula Queries. */
+    public boolean qdrantFormulaRankingEnabled() {
+        return qdrant != null && qdrant.formulaRankingEnabled();
+    }
+
+    /**
+     * Synchronise les signaux métier GED dans le payload Qdrant des chunks du document et invalide
+     * le cache de récupération de la collection.
+     */
+    public void syncRankingPayload(String collectionName, String sha256, Boolean currentVersion,
+                                   String approvalStatus, java.time.LocalDate effectiveDate) {
+        if (qdrant == null || collectionName == null || collectionName.isBlank()
+                || sha256 == null || sha256.isBlank()) {
+            return;
+        }
+        Long epoch = effectiveDate != null
+                ? effectiveDate.atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
+                : null;
+        qdrant.setDocumentRankingPayload(collectionName, sha256, currentVersion, approvalStatus, epoch);
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(collectionName);
+        }
+    }
     private MeterRegistry retrievalMeters;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)

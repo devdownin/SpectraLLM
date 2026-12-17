@@ -60,13 +60,10 @@ la moitié `tune`, confirmation sur `holdout`).
 
 ### Qualité du RAG
 
-- **Harnais d'évaluation** de type RAGAS (fidélité, pertinence du contexte, rappel) exécutable en CI
-  pour détecter les régressions.
-- **Règles métier dans le classement** : modéliser dans la GED la version en vigueur, la validité et
-  l'autorité d'un document, les reporter dans le payload Qdrant, puis les exploiter par Formula
-  Queries calibrées.
-
-> Le cache de requêtes RAG (embeddings de requête et résultats de récupération, invalidés automatiquement à la ré-ingestion et aux mutations GED) a été livré — voir le [CHANGELOG](../CHANGELOG.md).
+> Les évolutions prévues sur la qualité du RAG ont été livrées — voir le [CHANGELOG](../CHANGELOG.md) :
+> - **Harnais d'évaluation CI de type RAGAS** (`scripts/ragas_ci_eval.py`) mesurant `faithfulness`, `context_relevance` et `context_recall` en mode `offline` ou `live`, avec seuils bloquants et garde-fou de régression par rapport à une baseline.
+> - **Règles métier GED dans le classement Qdrant** : synchronisation des signaux (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) dans le payload Qdrant et exploitation native via Formula Queries calibrées (`spectra.ranking.qdrant-formula-enabled`).
+> - **Cache de requêtes RAG** (embeddings de requête et résultats de récupération, invalidés automatiquement à la ré-ingestion et aux mutations GED).
 
 ### Ingestion
 
