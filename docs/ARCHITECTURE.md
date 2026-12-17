@@ -226,6 +226,9 @@ Principes de conception :
 - **Mesure** : `POST /api/query/retrieve` exécute la récupération sans génération ;
   `RagAblationService` compare des combinaisons d'étapes ; `EvaluationService` et `LlmJudge`
   notent les réponses ; `QualityBenchmarkService` rejoue un jeu de questions.
+  [`scripts/retrieval_eval.py`](../scripts/retrieval_eval.py) rejoue un jeu de questions annotées
+  (JSONL) contre `/api/query/retrieve` : rappel@k, MRR et latence par variante de surcharges, moitiés
+  stables `tune`/`holdout`, comparaison de deux configurations de déploiement (`--compare`).
 
 ---
 
