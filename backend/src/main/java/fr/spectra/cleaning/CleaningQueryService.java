@@ -142,28 +142,55 @@ public class CleaningQueryService {
         List<CleaningDtos.FileItem> pageRefs = hasMore ? refRows.subList(0, safeLimit) : refRows;
 
         List<CleaningDtos.ExactGroupItem> items = new ArrayList<>(pageRefs.size());
-        for (CleaningDtos.FileItem ref : pageRefs) {
-            List<CleaningDtos.FileItem> sampleCopies = jdbcTemplate.query("""
-                    SELECT * FROM cleaning_files
-                    WHERE scan_id = ? AND sha256 = ? AND id <> ?
-                    ORDER BY id ASC
-                    LIMIT ?
-                    """, (rs, i) -> mapFileRow(rs, folderById), scanId, ref.sha256(), ref.id(), SAMPLE_COPIES_COUNT);
+        if (!pageRefs.isEmpty()) {
+            String[] pageShas = pageRefs.stream()
+                    .map(CleaningDtos.FileItem::sha256)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toArray(String[]::new);
 
-            Integer distinctFolders = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(DISTINCT folder_id) FROM cleaning_files
-                    WHERE scan_id = ? AND sha256 = ?
-                    """, Integer.class, scanId, ref.sha256());
+            Map<String, List<CleaningDtos.FileItem>> sampleCopiesBySha = new HashMap<>(pageShas.length);
+            Map<String, Integer> distinctFoldersBySha = new HashMap<>(pageShas.length);
 
-            int totalCopies = Math.max(0, ref.groupSize() - 1);
-            int remaining = Math.max(0, totalCopies - sampleCopies.size());
-            int distinctPhysical = ref.sizeBytes() > 0
-                    ? (int) (ref.reclaimableBytes() / ref.sizeBytes()) + 1
-                    : 1;
-            items.add(new CleaningDtos.ExactGroupItem(
-                    ref.sha256(), ref, ref.groupSize(), distinctPhysical,
-                    ref.reclaimableBytes(), distinctFolders != null && distinctFolders > 1,
-                    sampleCopies, remaining));
+            if (pageShas.length > 0) {
+                jdbcTemplate.query("""
+                        SELECT * FROM (
+                            SELECT f.*, ROW_NUMBER() OVER (PARTITION BY f.sha256 ORDER BY f.id ASC) AS rn
+                            FROM cleaning_files f
+                            WHERE f.scan_id = ? AND f.sha256 = ANY(?)
+                              AND (f.reference_file_id IS NULL OR f.id <> f.reference_file_id)
+                        ) sub
+                        WHERE sub.rn <= ?
+                        ORDER BY sub.sha256 ASC, sub.id ASC
+                        """, rs -> {
+                    CleaningDtos.FileItem copy = mapFileRow(rs, folderById);
+                    sampleCopiesBySha.computeIfAbsent(copy.sha256(), k -> new ArrayList<>(SAMPLE_COPIES_COUNT)).add(copy);
+                }, scanId, (Object) pageShas, SAMPLE_COPIES_COUNT);
+
+                jdbcTemplate.query("""
+                        SELECT sha256, COUNT(DISTINCT folder_id) AS cnt
+                        FROM cleaning_files
+                        WHERE scan_id = ? AND sha256 = ANY(?)
+                        GROUP BY sha256
+                        """, rs -> {
+                    distinctFoldersBySha.put(rs.getString(1), rs.getInt(2));
+                }, scanId, (Object) pageShas);
+            }
+
+            for (CleaningDtos.FileItem ref : pageRefs) {
+                List<CleaningDtos.FileItem> sampleCopies = sampleCopiesBySha.getOrDefault(ref.sha256(), List.of());
+                Integer distinctFolders = distinctFoldersBySha.get(ref.sha256());
+
+                int totalCopies = Math.max(0, ref.groupSize() - 1);
+                int remaining = Math.max(0, totalCopies - sampleCopies.size());
+                int distinctPhysical = ref.sizeBytes() > 0
+                        ? (int) (ref.reclaimableBytes() / ref.sizeBytes()) + 1
+                        : 1;
+                items.add(new CleaningDtos.ExactGroupItem(
+                        ref.sha256(), ref, ref.groupSize(), distinctPhysical,
+                        ref.reclaimableBytes(), distinctFolders != null && distinctFolders > 1,
+                        sampleCopies, remaining));
+            }
         }
 
         String nextCursor = null;
@@ -210,6 +237,11 @@ public class CleaningQueryService {
 
     public CleaningDtos.CursorPage<CleaningDtos.FileItem> listFiles(
             String scanId, String issue, String suggestion, Long folderId, String q, String sort, String cursor, int limit) {
+        return listFiles(scanId, issue, suggestion, null, folderId, q, sort, cursor, limit);
+    }
+
+    public CleaningDtos.CursorPage<CleaningDtos.FileItem> listFiles(
+            String scanId, String issue, String suggestion, String reason, Long folderId, String q, String sort, String cursor, int limit) {
         if (!scanRepo.existsById(scanId)) {
             throw new NoSuchElementException("Analyse introuvable : " + scanId);
         }
@@ -231,6 +263,10 @@ public class CleaningQueryService {
         if (suggestion != null && !suggestion.isBlank()) {
             where.append(" AND suggestion = ? ");
             params.add(suggestion.trim().toUpperCase(Locale.ROOT));
+        }
+        if (reason != null && !reason.isBlank()) {
+            where.append(" AND reason = ? ");
+            params.add(reason.trim().toUpperCase(Locale.ROOT));
         }
         if (folderId != null) {
             where.append(" AND folder_id = ? ");
@@ -354,27 +390,48 @@ public class CleaningQueryService {
                 Long.class, params.toArray());
         long totalCount = total != null ? total : 0L;
 
-        // Offset-based cursor over aggregated (reference_file_id, relation_type) ordered by
-        // has_diff DESC, max_score DESC, reference_file_id ASC so DIFFERENT_VALUES always come FIRST
-        long offset = 0L;
-        CursorKey ck = decodeCursor(cursor);
-        if (ck != null && ck.numVal() >= 0) {
-            offset = ck.numVal();
-        }
-
+        // Keyset cursor over aggregated (reference_file_id, relation_type) ordered by
+        // has_diff DESC, max_score DESC, reference_file_id ASC, relation_type ASC so DIFFERENT_VALUES always come FIRST
         record RelGroupHeader(long refId, String relType, boolean hasDiff, double maxScore) {}
+        RelCursorKey relCk = decodeRelCursor(cursor);
+
+        StringBuilder outerSql = new StringBuilder("""
+                SELECT grp.reference_file_id, grp.relation_type, grp.has_diff, grp.max_score
+                FROM (
+                    SELECT r.reference_file_id, r.relation_type,
+                           MAX(CASE WHEN r.different_values THEN 1 ELSE 0 END) AS has_diff,
+                           MAX(r.score) AS max_score
+                """)
+                .append(fromJoin)
+                .append(where)
+                .append(" GROUP BY r.reference_file_id, r.relation_type ) grp ");
+
         List<Object> pageParams = new ArrayList<>(params);
+        if (relCk != null) {
+            outerSql.append("""
+                    WHERE (
+                        grp.has_diff < ?
+                        OR (grp.has_diff = ? AND grp.max_score < ?)
+                        OR (grp.has_diff = ? AND grp.max_score = ? AND grp.reference_file_id > ?)
+                        OR (grp.has_diff = ? AND grp.max_score = ? AND grp.reference_file_id = ? AND grp.relation_type > ?)
+                    )
+                    """);
+            pageParams.add(relCk.hasDiff());
+            pageParams.add(relCk.hasDiff());
+            pageParams.add(relCk.maxScore());
+            pageParams.add(relCk.hasDiff());
+            pageParams.add(relCk.maxScore());
+            pageParams.add(relCk.refId());
+            pageParams.add(relCk.hasDiff());
+            pageParams.add(relCk.maxScore());
+            pageParams.add(relCk.refId());
+            pageParams.add(relCk.relType());
+        }
+        outerSql.append(" ORDER BY grp.has_diff DESC, grp.max_score DESC, grp.reference_file_id ASC, grp.relation_type ASC LIMIT ? ");
         pageParams.add(safeLimit + 1);
-        pageParams.add(offset);
 
         List<RelGroupHeader> headers = jdbcTemplate.query(
-                "SELECT r.reference_file_id, r.relation_type, "
-                        + "MAX(CASE WHEN r.different_values THEN 1 ELSE 0 END) AS has_diff, "
-                        + "MAX(r.score) AS max_score "
-                        + fromJoin + where
-                        + " GROUP BY r.reference_file_id, r.relation_type "
-                        + " ORDER BY has_diff DESC, max_score DESC, r.reference_file_id ASC, r.relation_type ASC "
-                        + " LIMIT ? OFFSET ?",
+                outerSql.toString(),
                 (rs, i) -> new RelGroupHeader(
                         rs.getLong(1), rs.getString(2), rs.getInt(3) == 1, rs.getDouble(4)),
                 pageParams.toArray());
@@ -383,31 +440,49 @@ public class CleaningQueryService {
         List<RelGroupHeader> pageHeaders = hasMore ? headers.subList(0, safeLimit) : headers;
 
         List<CleaningDtos.RelationGroupItem> items = new ArrayList<>(pageHeaders.size());
-        for (RelGroupHeader h : pageHeaders) {
-            List<CleaningDtos.FileItem> refRows = jdbcTemplate.query(
-                    "SELECT * FROM cleaning_files WHERE id = ?",
-                    (rs, i) -> mapFileRow(rs, folderById), h.refId());
-            if (refRows.isEmpty()) continue;
-            CleaningDtos.FileItem refFile = refRows.get(0);
+        if (!pageHeaders.isEmpty()) {
+            Long[] refIds = pageHeaders.stream().map(RelGroupHeader::refId).distinct().toArray(Long[]::new);
+            Map<Long, CleaningDtos.FileItem> refById = new HashMap<>(refIds.length);
+            jdbcTemplate.query(
+                    "SELECT * FROM cleaning_files WHERE id = ANY(?)",
+                    rs -> {
+                        CleaningDtos.FileItem fi = mapFileRow(rs, folderById);
+                        refById.put(fi.id(), fi);
+                    }, (Object) refIds);
 
-            List<CleaningDtos.RelationMemberItem> members = jdbcTemplate.query("""
-                    SELECT f.*, r.relation_type AS rel_type, r.score AS rel_score, r.different_values AS rel_diff
+            Map<String, List<CleaningDtos.RelationMemberItem>> membersByKey = new HashMap<>(pageHeaders.size());
+            jdbcTemplate.query("""
+                    SELECT f.*, r.reference_file_id AS rel_ref_id, r.relation_type AS rel_type,
+                           r.score AS rel_score, r.different_values AS rel_diff
                     FROM cleaning_relations r
                     JOIN cleaning_files f ON f.id = r.file_id
-                    WHERE r.scan_id = ? AND r.reference_file_id = ? AND r.relation_type = ?
+                    WHERE r.scan_id = ? AND r.reference_file_id = ANY(?)
                     ORDER BY r.different_values DESC, r.score DESC, f.id ASC
-                    """, (rs, i) -> new CleaningDtos.RelationMemberItem(
-                    mapFileRow(rs, folderById),
-                    rs.getString("rel_type"),
-                    rs.getDouble("rel_score"),
-                    rs.getBoolean("rel_diff")),
-                    scanId, h.refId(), h.relType());
+                    """, rs -> {
+                long relRefId = rs.getLong("rel_ref_id");
+                String relType = rs.getString("rel_type");
+                CleaningDtos.RelationMemberItem member = new CleaningDtos.RelationMemberItem(
+                        mapFileRow(rs, folderById),
+                        relType,
+                        rs.getDouble("rel_score"),
+                        rs.getBoolean("rel_diff"));
+                membersByKey.computeIfAbsent(relRefId + ":" + relType, k -> new ArrayList<>()).add(member);
+            }, scanId, (Object) refIds);
 
-            items.add(new CleaningDtos.RelationGroupItem(
-                    h.refId(), h.relType(), refFile, h.hasDiff(), h.maxScore(), members));
+            for (RelGroupHeader h : pageHeaders) {
+                CleaningDtos.FileItem refFile = refById.get(h.refId());
+                if (refFile == null) continue;
+                List<CleaningDtos.RelationMemberItem> members = membersByKey.getOrDefault(h.refId() + ":" + h.relType(), List.of());
+                items.add(new CleaningDtos.RelationGroupItem(
+                        h.refId(), h.relType(), refFile, h.hasDiff(), h.maxScore(), members));
+            }
         }
 
-        String nextCursor = hasMore ? encodeCursor(offset + safeLimit, "", 0L) : null;
+        String nextCursor = null;
+        if (hasMore && !pageHeaders.isEmpty()) {
+            RelGroupHeader last = pageHeaders.get(pageHeaders.size() - 1);
+            nextCursor = encodeRelCursor(last.hasDiff() ? 1 : 0, last.maxScore(), last.refId(), last.relType());
+        }
         return new CleaningDtos.CursorPage<>(items, nextCursor, null, totalCount);
     }
 
@@ -473,6 +548,29 @@ public class CleaningQueryService {
     }
 
     private record CursorKey(long numVal, String strVal, long id) {}
+
+    private record RelCursorKey(int hasDiff, double maxScore, long refId, String relType) {}
+
+    private static String encodeRelCursor(int hasDiff, double maxScore, long refId, String relType) {
+        String raw = hasDiff + "\t" + Double.doubleToLongBits(maxScore) + "\t" + refId + "\t" + (relType != null ? relType : "");
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static RelCursorKey decodeRelCursor(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            String[] parts = raw.split("\t", 4);
+            if (parts.length < 4) return null;
+            return new RelCursorKey(
+                    Integer.parseInt(parts[0]),
+                    Double.longBitsToDouble(Long.parseLong(parts[1])),
+                    Long.parseLong(parts[2]),
+                    parts[3]);
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     private static String encodeCursor(long numVal, String strVal, long id) {
         String raw = numVal + "\t" + id + "\t" + (strVal != null ? strVal : "");

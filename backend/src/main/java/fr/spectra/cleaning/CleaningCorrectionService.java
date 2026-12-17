@@ -3,9 +3,11 @@ package fr.spectra.cleaning;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -110,6 +112,11 @@ public class CleaningCorrectionService {
         t.setDaemon(true);
         return t;
     });
+
+    @PreDestroy
+    void shutdown() {
+        bulkExecutor.shutdownNow();
+    }
 
     public CleaningCorrectionService(CleaningScanRepository scanRepo,
                                      CleaningScanFolderRepository folderRepo,
@@ -590,10 +597,22 @@ public class CleaningCorrectionService {
         long recVal = reclaimable != null ? reclaimable : 0L;
         long remVal = removableCopies != null ? removableCopies : 0L;
 
+        long[] split = {0L, 0L};
+        jdbcTemplate.query("""
+                SELECT sf.source_type, COALESCE(SUM(f.size_bytes), 0)
+                FROM cleaning_files f
+                JOIN cleaning_scan_folders sf ON sf.id = f.folder_id
+                WHERE f.scan_id = ? AND f.suggestion = 'REMOVE_CANDIDATE'
+                GROUP BY sf.source_type
+                """, rs -> {
+            if (CleaningModels.SourceType.SHAREPOINT.name().equals(rs.getString(1))) split[1] += rs.getLong(2);
+            else split[0] += rs.getLong(2);
+        }, scanId);
+
         CleaningScanEntity scan = scanRepo.findById(scanId).orElseThrow();
         CleaningDtos.ScanSummary prev = queryService.parseSummary(scan);
         if (prev != null) {
-            CleaningDtos.ScanSummary updated = prev.withRemovable(remVal, recVal)
+            CleaningDtos.ScanSummary updated = prev.withRemovable(remVal, recVal, split[0], split[1])
                     .withValidatedFiles(countValidatedFiles(scanId));
             try {
                 scan.setSummaryJson(mapper.writeValueAsString(updated));
@@ -658,7 +677,8 @@ public class CleaningCorrectionService {
         }
     }
 
-    private void purgeFinishedBulkJobs() {
+    @Scheduled(fixedDelay = 3_600_000L)
+    void purgeFinishedBulkJobs() {
         long cutoff = System.currentTimeMillis() - FINISHED_JOB_RETENTION_MS;
         bulkJobs.values().removeIf(j -> j.finishedAtMillis > 0 && j.finishedAtMillis < cutoff);
     }

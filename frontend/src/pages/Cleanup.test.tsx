@@ -20,20 +20,28 @@ const mockCompareFiles = vi.fn();
 const mockRequestLlmAssist = vi.fn();
 const mockStartExportJob = vi.fn();
 const mockGetExportJob = vi.fn();
+const mockListFolders = vi.fn();
+const mockListFiles = vi.fn();
+const mockStartScan = vi.fn();
+const mockTestSharePointConnection = vi.fn();
+const mockDownloadBlob = vi.fn();
 
 vi.mock('../services/cleaningApi', () => ({
   cleaningApi: {
     getCapabilities: () => mockGetCapabilities(),
     listScans: () => mockListScans(),
     getScan: (...args: unknown[]) => mockGetScan(...args),
+    startScan: (...args: unknown[]) => mockStartScan(...args),
+    testSharePointConnection: (...args: unknown[]) => mockTestSharePointConnection(...args),
     listGroups: (...args: unknown[]) => mockListGroups(...args),
     listRelationGroups: (...args: unknown[]) => mockListRelationGroups(...args),
     listVersionFamilies: (...args: unknown[]) => mockListVersionFamilies(...args),
     listArchive: (...args: unknown[]) => mockListArchive(...args),
     archiveXlsxUrl: (id: string) => `/api/ged/cleaning/scans/${id}/archive.xlsx`,
+    downloadBlob: (...args: unknown[]) => mockDownloadBlob(...args),
     listGroupFiles: (...args: unknown[]) => mockListGroupFiles(...args),
-    listFiles: vi.fn().mockResolvedValue({ data: { items: [], nextCursor: null, previousCursor: null, total: 0 } }),
-    listFolders: vi.fn().mockResolvedValue({ data: { folders: [], truncated: false, totalDirectChildren: 0 } }),
+    listFiles: (...args: unknown[]) => mockListFiles(...args),
+    listFolders: (...args: unknown[]) => mockListFolders(...args),
     exportUrl: vi.fn().mockReturnValue('/api/ged/cleaning/scans/s1/export?format=xlsx&scope=removable'),
     patchGroup: (...args: unknown[]) => mockPatchGroup(...args),
     executeBulk: (...args: unknown[]) => mockExecuteBulk(...args),
@@ -49,6 +57,9 @@ vi.mock('../services/cleaningApi', () => ({
 describe('Cleanup page (Lot 2)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockListFiles.mockResolvedValue({ data: { items: [], nextCursor: null, previousCursor: null, total: 0 } });
+    mockListFolders.mockResolvedValue({ data: { folders: [], truncated: false, totalDirectChildren: 0 } });
+    mockDownloadBlob.mockResolvedValue(undefined);
   });
 
   it('shows disabled state when module is disabled', async () => {
@@ -380,8 +391,11 @@ describe('Cleanup page (Lot 2)', () => {
     );
 
     expect(await screen.findByText('\\\\srv\\a\\RH\\Procedure_v3.docx')).toBeInTheDocument();
-    const downloadLink = await screen.findByRole('link', { name: /Télécharger le fichier Excel|Download Excel file/i });
-    expect(downloadLink).toHaveAttribute('href', '/api/ged/cleaning/scans/scan-l6/archive.xlsx');
+    const downloadBtn = await screen.findByRole('button', { name: /Télécharger le fichier Excel|Download Excel file/i });
+    fireEvent.click(downloadBtn);
+    await waitFor(() => {
+      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-l6/archive.xlsx', expect.stringContaining('.xlsx'));
+    });
   });
 
   it('renders Lot 3 SharePoint source breakdown, synced OneDrive warning, retention badge and Open in SharePoint link', async () => {
@@ -628,5 +642,288 @@ describe('Cleanup page (Lot 2)', () => {
     );
 
     expect(await screen.findByText(/(Préparation du plan : 25 %|Preparing plan: 25%)/)).toBeInTheDocument();
+  });
+
+  it('Vague 2: allows selecting and testing a SharePoint source and launching a SharePoint scan', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true,
+        activeScanId: null,
+        roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: {
+          local: { enabled: false, available: false },
+          sharepoint: {
+            enabled: true,
+            configured: true,
+            connections: [{ id: 'sp-main', label: 'Tenant Corp', sites: [{ url: 'https://corp.sharepoint.com/sites/docs', label: 'Docs' }] }],
+          },
+        },
+      },
+    });
+    mockListScans.mockResolvedValue({ data: { content: [], page: 0, size: 50, totalElements: 0, totalPages: 0 } });
+    mockTestSharePointConnection.mockResolvedValue({
+      data: { status: 'OK', message: 'Connexion vérifiée', siteId: 'site-1', driveCount: 2 },
+    });
+    mockListFolders.mockImplementation((params: { source?: string; parent?: string }) => {
+      if (params?.source === 'SHAREPOINT' && !params?.parent) {
+        return Promise.resolve({
+          data: {
+            folders: [{ path: 'site:https://corp.sharepoint.com/sites/docs', name: 'Docs', label: 'Docs', hasChildren: true }],
+            truncated: false,
+            totalDirectChildren: 1,
+          },
+        });
+      }
+      if (params?.source === 'SHAREPOINT' && params?.parent === 'site:https://corp.sharepoint.com/sites/docs') {
+        return Promise.resolve({
+          data: {
+            folders: [{ path: 'drive:drv-123', name: 'Documents', label: 'Documents', hasChildren: true }],
+            truncated: false,
+            totalDirectChildren: 1,
+          },
+        });
+      }
+      return Promise.resolve({ data: { folders: [], truncated: false, totalDirectChildren: 0 } });
+    });
+    mockStartScan.mockResolvedValue({ data: { id: 'scan-sp-1' } });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-sp-1', label: 'SharePoint', status: 'RUNNING', phase: 'INVENTORY',
+        filesSeen: 0, filesFailed: 0, bytesSeen: 0, phaseDone: 0, phaseTotal: 0,
+        algorithmVersion: '1.0.0', error: null, createdAt: '2026-12-17T10:00:00Z', completedAt: null,
+        folders: [], summary: null,
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const startButtons = await screen.findAllByRole('button', { name: /Analyser des dossiers|Analyze folders/i });
+    fireEvent.click(startButtons[0]);
+
+    // Test connection button
+    const testBtn = await screen.findByRole('button', { name: /Tester la connexion|Test connection/i });
+    fireEvent.click(testBtn);
+    await waitFor(() => {
+      expect(mockTestSharePointConnection).toHaveBeenCalledWith({ connectionId: 'sp-main', siteUrl: undefined });
+    });
+
+    // Drill into site -> select drive -> launch
+    const drillBtn = await screen.findByRole('button', { name: '→' });
+    fireEvent.click(drillBtn);
+    const driveCheckbox = await screen.findByRole('checkbox', { name: /Documents/i });
+    fireEvent.click(driveCheckbox);
+
+    const analyzeBtn = screen.getByRole('button', { name: /^Analyser$|^Analyze$/i });
+    fireEvent.click(analyzeBtn);
+    await waitFor(() => {
+      expect(mockStartScan).toHaveBeenCalledWith(expect.objectContaining({
+        folders: [expect.objectContaining({
+          source: 'SHAREPOINT',
+          connectionId: 'sp-main',
+          driveId: 'drv-123',
+          siteUrl: 'https://corp.sharepoint.com/sites/docs',
+        })],
+      }));
+    });
+  });
+
+  it('Vague 2: renders pagination on versions, archive, and incomplete tabs and closes export modal on Escape', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null, roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-v2', label: 'Scan V2', status: 'COMPLETED', phase: null,
+        filesSeen: 100, filesFailed: 0, bytesSeen: 100_000, phaseDone: 100, phaseTotal: 100,
+        algorithmVersion: '1.1.0', error: null, createdAt: '2026-12-17T10:00:00Z', completedAt: '2026-12-17T10:01:00Z',
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'Docs', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 100, bytesSeen: 100_000 }],
+        summary: {
+          totalFiles: 100, totalBytes: 100_000, hashedFiles: 100, exactGroups: 1, exactCopiesRemovable: 1,
+          reclaimableBytes: 1000, acrossFolderGroups: 0, hardLinkFiles: 0, versionFamiliesTotal: 60, archiveCount: 60, archiveBytes: 60_000,
+          issueCounts: { UNREADABLE: 60 }, folders: [], folderOverlaps: [], duplicateMountWarnings: [],
+          absorbedFolders: [], incompleteFolders: [], maxFilesReached: false, durationMs: 100, algorithmVersion: '1.1.0',
+        },
+      },
+    });
+    mockListVersionFamilies.mockResolvedValue({
+      data: {
+        items: [{
+          id: 1, label: 'Contrat', membership: 'CONFIRMED_BY_RULE', orderStatus: 'ESTABLISHED',
+          userStatus: 'PENDING', hasGedOld: false, gedAlertPriority: false, memberCount: 2,
+          contradictionNote: null, members: [], proposedNewCurrentFileId: null,
+        }],
+        nextCursor: 'next-ver', previousCursor: null, total: 60,
+      },
+    });
+    mockListArchive.mockResolvedValue({
+      data: {
+        totalCount: 60, totalBytes: 60_000, displayedCount: 60, pendingFamiliesCount: 0,
+        items: [{
+          file: {
+            id: 50, folderId: 1, folderLabel: 'Docs', sourceType: 'LOCAL',
+            relativePath: 'old_v1.pdf', displayPath: '/srv/old_v1.pdf',
+            sizeBytes: 1000, modifiedAt: '2026-12-16T10:00:00Z', extension: 'pdf',
+            sha256: 's50', issue: null, suggestion: 'TO_ARCHIVE', reason: 'OLD_VERSION_CONFIRMED',
+            referenceFileId: null, choiceSource: 'USER', gedKnown: false, gedLifecycle: null,
+            groupSize: 0, reclaimableBytes: 0,
+          },
+          origin: 'VERSION_FAMILY', familyId: 1, currentVersionName: 'new_v2.pdf', currentVersionPath: '/srv/new_v2.pdf', gedActive: false,
+        }],
+        nextCursor: 'next-arch',
+      },
+    });
+    mockListFiles.mockResolvedValue({
+      data: {
+        items: [{
+          id: 90, folderId: 1, folderLabel: 'Docs', sourceType: 'LOCAL',
+          relativePath: 'broken.bin', displayPath: '/srv/broken.bin',
+          sizeBytes: 500, modifiedAt: '2026-12-16T10:00:00Z', extension: 'bin',
+          sha256: null, issue: 'UNREADABLE', suggestion: 'NOT_ASSESSED', reason: null,
+          referenceFileId: null, choiceSource: 'RULE', gedKnown: false, gedLifecycle: null,
+          groupSize: 0, reclaimableBytes: 0,
+        }],
+        nextCursor: 'next-inc', previousCursor: null, total: 60,
+      },
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-v2&view=versions']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // Versions pagination
+    expect(await screen.findByRole('button', { name: /Suivant|Next/i })).toBeEnabled();
+
+    // Open export modal and press Escape to close
+    fireEvent.click(screen.getByRole('button', { name: /Exporter le plan|Export plan/i }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Switch to incomplete tab -> pagination visible
+    fireEvent.click(screen.getByRole('tab', { name: /Analyse incomplète|Incomplete/i }));
+    expect(await screen.findByRole('button', { name: /Suivant|Next/i })).toBeEnabled();
+
+    // Switch to archive view -> pagination visible & authenticated blob download button
+    fireEvent.click(screen.getByRole('button', { name: /À archiver|To archive/i }));
+    expect(await screen.findByRole('button', { name: /Suivant|Next/i })).toBeEnabled();
+    const archiveDlBtn = screen.getByRole('button', { name: /Télécharger le fichier Excel|Download Excel file/i });
+    fireEvent.click(archiveDlBtn);
+    await waitFor(() => {
+      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-v2/archive.xlsx', expect.stringContaining('.xlsx'));
+    });
+  });
+
+  it('Vague 2: displays per-file decisionStatus badges and fetches full scan config on relaunch', async () => {
+    mockGetCapabilities.mockResolvedValue({
+      data: {
+        enabled: true, activeScanId: null, roots: [],
+        limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000 },
+        sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+      },
+    });
+    mockListScans.mockResolvedValue({
+      data: {
+        content: [{
+          id: 'scan-hist', label: 'Historique', status: 'COMPLETED', phase: null,
+          filesSeen: 2, filesFailed: 0, bytesSeen: 2000, phaseDone: 2, phaseTotal: 2,
+          algorithmVersion: '1.1.0', error: null, createdAt: '2026-12-17T10:00:00Z', completedAt: '2026-12-17T10:01:00Z',
+          summary: null, // list endpoint omits configJson
+        }],
+        page: 0, size: 50, totalElements: 1, totalPages: 1,
+      },
+    });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 'scan-hist', label: 'Historique', status: 'COMPLETED', phase: null,
+        filesSeen: 2, filesFailed: 0, bytesSeen: 2000, phaseDone: 2, phaseTotal: 2,
+        algorithmVersion: '1.1.0', error: null, createdAt: '2026-12-17T10:00:00Z', completedAt: '2026-12-17T10:01:00Z',
+        configJson: JSON.stringify({
+          label: 'Historique',
+          folders: [{ source: 'LOCAL', path: '/srv/docs', label: 'Docs', preferredRank: 1 }],
+        }),
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'Docs', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 2, bytesSeen: 2000 }],
+        summary: {
+          totalFiles: 2, totalBytes: 2000, hashedFiles: 2, exactGroups: 1, exactCopiesRemovable: 1,
+          reclaimableBytes: 1000, acrossFolderGroups: 0, hardLinkFiles: 0, issueCounts: {},
+          folders: [], folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 50, algorithmVersion: '1.1.0',
+        },
+      },
+    });
+    mockListGroups.mockResolvedValue({
+      data: {
+        items: [{
+          sha256: 'sha-badge',
+          referenceFile: {
+            id: 1, folderId: 1, folderLabel: 'Docs', sourceType: 'LOCAL',
+            relativePath: 'ref.pdf', displayPath: '/srv/docs/ref.pdf',
+            sizeBytes: 1000, modifiedAt: '2026-12-16T10:00:00Z', extension: 'pdf',
+            sha256: 'sha-badge', issue: null, suggestion: 'KEEP', reason: 'USER_CHOICE',
+            referenceFileId: 1, choiceSource: 'USER', gedKnown: false, gedLifecycle: null,
+            groupSize: 2, reclaimableBytes: 1000, decisionStatus: 'CARRIED_OVER',
+          },
+          fileCount: 2, distinctPhysicalCount: 2, reclaimableBytes: 1000, acrossFolders: false,
+          sampleCopies: [{
+            id: 2, folderId: 1, folderLabel: 'Docs', sourceType: 'LOCAL',
+            relativePath: 'copy.pdf', displayPath: '/srv/docs/copy.pdf',
+            sizeBytes: 1000, modifiedAt: '2026-12-16T10:00:00Z', extension: 'pdf',
+            sha256: 'sha-badge', issue: null, suggestion: 'REMOVE_CANDIDATE', reason: 'EXACT_COPY',
+            referenceFileId: 1, choiceSource: 'USER', gedKnown: false, gedLifecycle: null,
+            groupSize: 2, reclaimableBytes: 0, decisionStatus: 'NEEDS_REVIEW',
+          }],
+          remainingCount: 0,
+        }],
+        nextCursor: null, previousCursor: null, total: 1,
+      },
+    });
+
+    // 1. Verify per-file decisionStatus badges in exact view
+    const qc1 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={qc1}>
+        <MemoryRouter initialEntries={['/cleanup?scan=scan-hist&view=exact']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/Décision reprise|Carried over/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Modifié — à revoir|Modified — review/i)).toBeInTheDocument();
+    unmount();
+
+    // 2. Verify relaunch fetches full scan configJson when absent from list
+    mockGetScan.mockClear();
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc2}>
+        <MemoryRouter initialEntries={['/cleanup']}>
+          <Cleanup />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const relaunchBtn = await screen.findByRole('button', { name: /Relancer|Relaunch/i });
+    fireEvent.click(relaunchBtn);
+    await waitFor(() => {
+      expect(mockGetScan).toHaveBeenCalledWith('scan-hist');
+    });
+    expect(await screen.findByText('Docs')).toBeInTheDocument();
   });
 });

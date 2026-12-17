@@ -146,6 +146,12 @@ public final class CleaningDtos {
 
         /** Copie avec copies retirables / volume récupérable recalculés ; tous les autres compteurs sont conservés. */
         public ScanSummary withRemovable(long exactCopiesRemovable, long reclaimableBytes) {
+            return withRemovable(exactCopiesRemovable, reclaimableBytes, reclaimableBytesLocal, reclaimableBytesSharePoint);
+        }
+
+        /** Copie avec copies retirables et répartition local / SharePoint recalculées ; tous les autres compteurs sont conservés. */
+        public ScanSummary withRemovable(long exactCopiesRemovable, long reclaimableBytes,
+                                         long reclaimableBytesLocal, long reclaimableBytesSharePoint) {
             return new ScanSummary(totalFiles, totalBytes, hashedFiles, exactGroups, exactCopiesRemovable, reclaimableBytes,
                     reclaimableBytesLocal, reclaimableBytesSharePoint, acrossFolderGroups, hardLinkFiles,
                     textComparedFiles, sameTextGroups, sameOfficeContentGroups, nearCopyGroups, differentValuesAlerts,

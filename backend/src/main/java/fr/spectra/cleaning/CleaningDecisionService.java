@@ -674,18 +674,40 @@ public class CleaningDecisionService {
         List<CleaningVersionFamilyEntity> families = familyRepo.findByScanId(scanId);
         if (families.isEmpty()) return new long[]{0L, 0L};
 
+        // Batch-load all members & files across all families for this scan to avoid N+1 findById queries
+        Map<Long, List<CleaningVersionMemberEntity>> membersByFamily = new HashMap<>(families.size());
+        Set<Long> allMemberFileIds = new LinkedHashSet<>();
         for (CleaningVersionFamilyEntity family : families) {
-            List<CleaningVersionMemberEntity> members = memberRepo.findByFamilyIdOrderByVersionRankAscIdAsc(family.getId());
-            if (members.size() < 2) continue;
+            List<CleaningVersionMemberEntity> mList = memberRepo.findByFamilyIdOrderByVersionRankAscIdAsc(family.getId());
+            if (mList.size() >= 2) {
+                membersByFamily.put(family.getId(), mList);
+                for (CleaningVersionMemberEntity m : mList) allMemberFileIds.add(m.getFileId());
+            }
+        }
+        if (allMemberFileIds.isEmpty()) return new long[]{0L, 0L};
 
-            Map<Long, CleaningFileEntity> fileById = new HashMap<>();
-            Map<Long, String> cpByFileId = new HashMap<>();
+        Map<Long, CleaningFileEntity> allFilesById = new HashMap<>(allMemberFileIds.size());
+        for (CleaningFileEntity f : fileRepo.findAllById(allMemberFileIds)) {
+            allFilesById.put(f.getId(), f);
+        }
+
+        BatchWriter writer = new BatchWriter();
+        List<CleaningVersionFamilyEntity> modifiedFamilies = new ArrayList<>();
+        List<CleaningVersionMemberEntity> modifiedMembers = new ArrayList<>();
+
+        for (CleaningVersionFamilyEntity family : families) {
+            List<CleaningVersionMemberEntity> members = membersByFamily.get(family.getId());
+            if (members == null || members.size() < 2) continue;
+
+            Map<Long, CleaningFileEntity> fileById = new HashMap<>(members.size());
+            Map<Long, String> cpByFileId = new HashMap<>(members.size());
             for (CleaningVersionMemberEntity m : members) {
-                fileRepo.findById(m.getFileId()).ifPresent(f -> {
+                CleaningFileEntity f = allFilesById.get(m.getFileId());
+                if (f != null) {
                     fileById.put(f.getId(), f);
                     String cp = canonicalPath(f.getRealPath(), f.getExternalId(), folderById.get(f.getFolderId()));
                     if (cp != null) cpByFileId.put(f.getId(), cp);
-                });
+                }
             }
 
             // Check NOT_A_VERSION rejections first
@@ -750,7 +772,7 @@ public class CleaningDecisionService {
                 family.setProposedNewCurrentFileId(newerCandidate.getFileId());
                 family.setUserStatus(CleaningModels.FamilyUserStatus.PENDING);
                 family.setContradictionNote("Nouvelle version détectée proposée en tête de famille — confirmation requise avant de remplacer la version en vigueur.");
-                familyRepo.save(family);
+                modifiedFamilies.add(family);
 
                 // Keep previously confirmed current as CURRENT; mark newerCandidate as UNORDERED pending confirmation
                 for (CleaningVersionMemberEntity m : members) {
@@ -760,30 +782,30 @@ public class CleaningDecisionService {
                         m.setRole(CleaningModels.VersionRole.UNORDERED);
                     }
                 }
-                memberRepo.saveAll(members);
-                jdbcTemplate.update("UPDATE cleaning_files SET decision_status = ? WHERE id = ? AND scan_id = ?",
-                        CleaningModels.DecisionCarryStatus.NEEDS_REVIEW.name(), newerCandidate.getFileId(), scanId);
+                modifiedMembers.addAll(members);
+                writer.add("UPDATE cleaning_files SET decision_status = ? WHERE id = ? AND scan_id = ?",
+                        new Object[]{CleaningModels.DecisionCarryStatus.NEEDS_REVIEW.name(), newerCandidate.getFileId(), scanId});
                 review++;
             } else {
                 // All confirmed members unchanged and no newer version appeared -> carry forward CONFIRMED family!
                 family.setUserStatus(CleaningModels.FamilyUserStatus.CONFIRMED);
                 family.setProposedNewCurrentFileId(null);
-                familyRepo.save(family);
+                modifiedFamilies.add(family);
 
                 for (CleaningVersionMemberEntity m : members) {
                     if (Objects.equals(m.getFileId(), prevCurrent.getFileId())) {
                         m.setRole(CleaningModels.VersionRole.CURRENT);
                         m.setChoiceSource(CleaningModels.ChoiceSource.USER);
-                        jdbcTemplate.update("""
+                        writer.add("""
                                 UPDATE cleaning_files
                                 SET decision_status = ?, decision_actor = ?, choice_source = 'USER'
                                 WHERE id = ? AND scan_id = ?
-                                """, CleaningModels.DecisionCarryStatus.CARRIED_OVER.name(), confirmedActor, m.getFileId(), scanId);
+                                """, new Object[]{CleaningModels.DecisionCarryStatus.CARRIED_OVER.name(), confirmedActor, m.getFileId(), scanId});
                         carried++;
                     } else if (matchedOldDecisions.containsKey(m.getFileId())) {
                         m.setRole(CleaningModels.VersionRole.OLD);
                         m.setChoiceSource(CleaningModels.ChoiceSource.USER);
-                        jdbcTemplate.update("""
+                        writer.add("""
                                 UPDATE cleaning_files
                                 SET suggestion = CASE WHEN suggestion = 'REMOVE_CANDIDATE' THEN suggestion ELSE 'TO_ARCHIVE' END,
                                     reason = CASE WHEN suggestion = 'REMOVE_CANDIDATE' THEN reason ELSE 'OLD_VERSION_CONFIRMED' END,
@@ -791,13 +813,16 @@ public class CleaningDecisionService {
                                     decision_status = ?,
                                     decision_actor = ?
                                 WHERE id = ? AND scan_id = ?
-                                """, CleaningModels.DecisionCarryStatus.CARRIED_OVER.name(), confirmedActor, m.getFileId(), scanId);
+                                """, new Object[]{CleaningModels.DecisionCarryStatus.CARRIED_OVER.name(), confirmedActor, m.getFileId(), scanId});
                         carried++;
                     }
                 }
-                memberRepo.saveAll(members);
+                modifiedMembers.addAll(members);
             }
         }
+        if (!modifiedFamilies.isEmpty()) familyRepo.saveAll(modifiedFamilies);
+        if (!modifiedMembers.isEmpty()) memberRepo.saveAll(modifiedMembers);
+        writer.flush(jdbcTemplate);
         return new long[]{carried, review};
     }
 

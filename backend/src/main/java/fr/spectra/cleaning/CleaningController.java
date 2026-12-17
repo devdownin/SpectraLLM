@@ -262,13 +262,14 @@ public class CleaningController {
             @PathVariable String id,
             @RequestParam(required = false) String issue,
             @RequestParam(required = false) String suggestion,
+            @RequestParam(required = false) String reason,
             @RequestParam(required = false) Long folderId,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "id") String sort,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit) {
         try {
-            return ResponseEntity.ok(queryService.listFiles(id, issue, suggestion, folderId, q, sort, cursor, limit));
+            return ResponseEntity.ok(queryService.listFiles(id, issue, suggestion, reason, folderId, q, sort, cursor, limit));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         }

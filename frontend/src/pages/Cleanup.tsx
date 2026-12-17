@@ -8,6 +8,7 @@ import { Badge, Button, EmptyState, PageHeader, StatusBadge } from '../component
 import { DetailPanel } from '../components/ui/DetailPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Skeleton from '../components/Skeleton';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cleaningApi } from '../services/cleaningApi';
 import { apiErrorMessage } from '../lib/apiError';
 import type {
@@ -46,6 +47,28 @@ function truncateMiddle(path: string, maxLen = 72): string {
 /** Échecs réseau consécutifs tolérés avant d'abandonner le suivi d'une tâche d'export ou en masse. */
 const JOB_POLL_MAX_FAILURES = 5;
 
+interface SelectedFolderItem {
+  key: string;
+  source: 'LOCAL' | 'SHAREPOINT';
+  path: string;
+  label: string;
+  connectionId?: string;
+  siteUrl?: string;
+  driveId?: string;
+  itemId?: string;
+}
+
+function parseSharePointNode(path: string): { kind: 'site' | 'drive' | 'item' | 'other'; driveId?: string; itemId?: string; siteUrl?: string } {
+  if (path.startsWith('site:')) return { kind: 'site', siteUrl: path.slice('site:'.length) };
+  if (path.startsWith('drive:')) return { kind: 'drive', driveId: path.slice('drive:'.length) };
+  if (path.startsWith('item:')) {
+    const rest = path.slice('item:'.length);
+    const sep = rest.indexOf(':');
+    if (sep > 0) return { kind: 'item', driveId: rest.slice(0, sep), itemId: rest.slice(sep + 1) };
+  }
+  return { kind: 'other' };
+}
+
 const Cleanup: FC = () => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -70,7 +93,12 @@ const Cleanup: FC = () => {
   const cursorParam = searchParams.get('cursor') ?? undefined;
 
   const [showLaunchForm, setShowLaunchForm] = useState(false);
-  const [selectedFolders, setSelectedFolders] = useState<Array<{ path: string; label: string }>>([]);
+  const [launchSource, setLaunchSource] = useState<'LOCAL' | 'SHAREPOINT'>('LOCAL');
+  const [spConnectionId, setSpConnectionId] = useState<string>('');
+  const [spCurrentSiteUrl, setSpCurrentSiteUrl] = useState<string | undefined>(undefined);
+  const [spTesting, setSpTesting] = useState(false);
+  const [spTestResult, setSpTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [selectedFolders, setSelectedFolders] = useState<SelectedFolderItem[]>([]);
   const [preferredPaths, setPreferredPaths] = useState<string[]>([]);
   const [groupLabel, setGroupLabel] = useState('');
   const [excludeText, setExcludeText] = useState('');
@@ -81,10 +109,12 @@ const Cleanup: FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [browseParent, setBrowseParent] = useState<string | undefined>(undefined);
   const [browseSearch, setBrowseSearch] = useState('');
+  const [debouncedBrowseSearch, setDebouncedBrowseSearch] = useState('');
   const [searchInput, setSearchInput] = useState(qParam);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [extraCopies, setExtraCopies] = useState<Record<string, { items: CleaningFileItem[]; nextCursor: string | null }>>({});
+  const [loadingMoreSha, setLoadingMoreSha] = useState<string | null>(null);
   const [detailFile, setDetailFile] = useState<CleaningFileItem | null>(null);
   const [comparePair, setComparePair] = useState<{
     referenceFile: CleaningFileItem;
@@ -128,6 +158,45 @@ const Cleanup: FC = () => {
     setSelectAllMatching(false);
     setExcludedShas(new Set());
   }, [qParam, folderIdParam, acrossParam, sortParam, viewParam, scanIdParam]);
+
+  // Clear cached expanded groups & extra copies when switching scans
+  useEffect(() => {
+    setExpandedGroups({});
+    setExtraCopies({});
+  }, [scanIdParam]);
+
+  // Debounce folder picker search (250ms)
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedBrowseSearch(browseSearch.trim()), 250);
+    return () => clearTimeout(handle);
+  }, [browseSearch]);
+
+  const exportModalRef = useFocusTrap<HTMLDivElement>(showExportModal, () => setShowExportModal(false));
+  const textCompareModalRef = useFocusTrap<HTMLDivElement>(Boolean(textCompare), () => setTextCompare(null));
+  const llmModalRef = useFocusTrap<HTMLDivElement>(Boolean(llmAssistResult && !comparePair), () => setLlmAssistResult(null));
+
+  const copyToClipboard = async (text: string) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      toast.success(t('cleanup.pathCopied'));
+    } catch {
+      toast.error(t('cleanup.pathCopyFailed'));
+    }
+  };
+
+  const renderDecisionStatusBadge = (status?: string | null) => {
+    if (status === 'CARRIED_OVER') {
+      return <Badge tone="success">{t('cleanup.p2BadgeCarriedOver')}</Badge>;
+    }
+    if (status === 'NEEDS_REVIEW') {
+      return <Badge tone="warning">⚠ {t('cleanup.p2BadgeNeedsReview')}</Badge>;
+    }
+    if (status === 'VALIDATED') {
+      return <Badge tone="secondary">{t('cleanup.p2BadgeValidated')}</Badge>;
+    }
+    return null;
+  };
 
   const openTextCompare = async (leftFileId: number, rightFileId: number) => {
     if (!scanIdParam) return;
@@ -196,10 +265,28 @@ const Cleanup: FC = () => {
     },
   });
 
+  // Default SharePoint source/connection when local roots are unavailable or SharePoint is configured
+  useEffect(() => {
+    if (!capabilities) return;
+    const spConns = capabilities.sources?.sharepoint?.connections ?? [];
+    if (!capabilities.sources.local.available && capabilities.sources.sharepoint?.configured) {
+      setLaunchSource('SHAREPOINT');
+    }
+    if (!spConnectionId && spConns.length > 0) {
+      setSpConnectionId(spConns[0].id);
+    }
+  }, [capabilities, spConnectionId]);
+
   const { data: folderList } = useQuery({
-    queryKey: ['cleaning-folders', browseParent, browseSearch],
-    queryFn: () => cleaningApi.listFolders({ source: 'LOCAL', parent: browseParent, q: browseSearch || undefined, limit: 100 }).then(r => r.data),
-    enabled: showLaunchForm && capabilities?.enabled === true,
+    queryKey: ['cleaning-folders', launchSource, launchSource === 'SHAREPOINT' ? spConnectionId : undefined, browseParent, debouncedBrowseSearch],
+    queryFn: () => cleaningApi.listFolders({
+      source: launchSource,
+      connectionId: launchSource === 'SHAREPOINT' ? spConnectionId : undefined,
+      parent: browseParent,
+      q: debouncedBrowseSearch || undefined,
+      limit: 100,
+    }).then(r => r.data),
+    enabled: showLaunchForm && capabilities?.enabled === true && (launchSource === 'LOCAL' || Boolean(spConnectionId)),
   });
 
   const { data: currentScan, isLoading: loadingCurrentScan } = useQuery({
@@ -248,6 +335,7 @@ const Cleanup: FC = () => {
     queryFn: () => cleaningApi.listFiles(scanIdParam!, {
       issue: motifParam === 'EMPTY' || motifParam === 'TEMPORARY' ? motifParam : undefined,
       suggestion: motifParam === 'HARD_LINK' ? 'REVIEW' : undefined,
+      reason: motifParam === 'HARD_LINK' ? 'HARD_LINK' : undefined,
       folderId: folderIdParam,
       q: qParam || undefined,
       cursor: cursorParam,
@@ -312,7 +400,10 @@ const Cleanup: FC = () => {
         setExportJob(res.data);
         if (res.data.status === 'COMPLETED') {
           setExportedOnce(true);
-          window.location.assign(cleaningApi.downloadExportJobUrl(res.data.jobId));
+          const fallbackName = res.data.fileName || `cleaning-export-${res.data.jobId}.${res.data.format || 'xlsx'}`;
+          void cleaningApi.downloadBlob(cleaningApi.downloadExportJobUrl(res.data.jobId), fallbackName).catch(err => {
+            toast.error(t('cleanup.exportDownloadFailed', { error: apiErrorMessage(err) }));
+          });
         } else if (res.data.status === 'FAILED') {
           toast.error(t('cleanup.exportFailed', { error: res.data.error ?? '' }));
         }
@@ -331,6 +422,7 @@ const Cleanup: FC = () => {
   }, [exportJob, t]);
 
   const refreshAfterCorrection = () => {
+    setExtraCopies({});
     queryClient.invalidateQueries({ queryKey: ['cleaning-scan', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-groups', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-versions', scanIdParam] });
@@ -517,10 +609,14 @@ const Cleanup: FC = () => {
       return cleaningApi.startScan({
         label: groupLabel.trim() || undefined,
         folders: selectedFolders.map(f => ({
-          source: 'LOCAL' as const,
+          source: f.source,
           path: f.path,
           label: f.label,
-          preferredRank: preferredPaths.includes(f.path) ? preferredPaths.indexOf(f.path) + 1 : null,
+          connectionId: f.connectionId,
+          siteUrl: f.siteUrl,
+          driveId: f.driveId,
+          itemId: f.itemId,
+          preferredRank: preferredPaths.includes(f.key) ? preferredPaths.indexOf(f.key) + 1 : null,
         })),
         excludePatterns: excludes,
         nearCopies,
@@ -561,16 +657,71 @@ const Cleanup: FC = () => {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
+  const removeSelectedFolder = (key: string) => {
+    setFormError(null);
+    setPreferredPaths(pp => pp.filter(p => p !== key));
+    setSelectedFolders(prev => prev.filter(f => f.key !== key));
+  };
+
   const toggleFolderSelection = (entry: CleaningFolderEntry) => {
     setFormError(null);
+    if (launchSource === 'SHAREPOINT') {
+      const parsed = parseSharePointNode(entry.path);
+      if (parsed.kind !== 'drive' && parsed.kind !== 'item') return;
+      const key = `SHAREPOINT:${spConnectionId}:${entry.path}`;
+      setSelectedFolders(prev => {
+        if (prev.some(f => f.key === key)) {
+          setPreferredPaths(pp => pp.filter(p => p !== key));
+          return prev.filter(f => f.key !== key);
+        }
+        return [...prev, {
+          key,
+          source: 'SHAREPOINT',
+          path: entry.path,
+          label: entry.label,
+          connectionId: spConnectionId,
+          siteUrl: spCurrentSiteUrl,
+          driveId: parsed.driveId,
+          itemId: parsed.itemId,
+        }];
+      });
+      return;
+    }
+    const key = entry.path;
     setSelectedFolders(prev => {
-      const exists = prev.some(f => f.path === entry.path);
-      if (exists) {
-        setPreferredPaths(pp => pp.filter(p => p !== entry.path));
-        return prev.filter(f => f.path !== entry.path);
+      if (prev.some(f => f.key === key)) {
+        setPreferredPaths(pp => pp.filter(p => p !== key));
+        return prev.filter(f => f.key !== key);
       }
-      return [...prev, { path: entry.path, label: entry.label }];
+      return [...prev, { key, source: 'LOCAL', path: entry.path, label: entry.label }];
     });
+  };
+
+  const handleTestSharePointConnection = async () => {
+    if (!spConnectionId) return;
+    setSpTesting(true);
+    setSpTestResult(null);
+    try {
+      const { data } = await cleaningApi.testSharePointConnection({
+        connectionId: spConnectionId,
+        siteUrl: spCurrentSiteUrl,
+      });
+      if (data.status === 'OK') {
+        const msg = t('cleanup.sharePointTestOk', { drives: data.driveCount ?? 0 });
+        setSpTestResult({ ok: true, message: msg });
+        toast.success(msg);
+      } else {
+        const msg = t('cleanup.sharePointTestFailed', { message: data.message });
+        setSpTestResult({ ok: false, message: msg });
+        toast.error(msg);
+      }
+    } catch (e) {
+      const msg = t('cleanup.sharePointTestFailed', { message: apiErrorMessage(e) });
+      setSpTestResult({ ok: false, message: msg });
+      toast.error(msg);
+    } finally {
+      setSpTesting(false);
+    }
   };
 
   const togglePreferred = (path: string) => {
@@ -589,57 +740,105 @@ const Cleanup: FC = () => {
   };
 
   const loadMoreGroupCopies = async (group: CleaningExactGroup) => {
-    if (!scanIdParam) return;
-    const state = extraCopies[group.sha256];
-    const currentCursor = state?.nextCursor ?? undefined;
-    const res = await cleaningApi.listGroupFiles(scanIdParam, group.sha256, { cursor: currentCursor, limit: 20 });
-    const filtered = res.data.items.filter(
-      f => f.id !== group.referenceFile.id && !group.sampleCopies.some(s => s.id === f.id),
-    );
-    setExtraCopies(prev => {
-      const existing = prev[group.sha256]?.items ?? [];
-      const merged = [...existing, ...filtered.filter(f => !existing.some(e => e.id === f.id))];
-      return { ...prev, [group.sha256]: { items: merged, nextCursor: res.data.nextCursor } };
-    });
+    if (!scanIdParam || loadingMoreSha === group.sha256) return;
+    setLoadingMoreSha(group.sha256);
+    try {
+      const state = extraCopies[group.sha256];
+      const currentCursor = state?.nextCursor ?? undefined;
+      const res = await cleaningApi.listGroupFiles(scanIdParam, group.sha256, { cursor: currentCursor, limit: 20 });
+      const filtered = res.data.items.filter(
+        f => f.id !== group.referenceFile.id && !group.sampleCopies.some(s => s.id === f.id),
+      );
+      setExtraCopies(prev => {
+        const existing = prev[group.sha256]?.items ?? [];
+        const merged = [...existing, ...filtered.filter(f => !existing.some(e => e.id === f.id))];
+        return { ...prev, [group.sha256]: { items: merged, nextCursor: res.data.nextCursor } };
+      });
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      setLoadingMoreSha(null);
+    }
   };
 
   const triggerExport = async () => {
     if (!currentScan) return;
     const totalRows = exportScope === 'removable'
       ? (currentScan.summary?.exactCopiesRemovable ?? 0)
-      : (currentScan.summary?.totalFiles ?? 0);
+      : exportScope === 'validated'
+        ? (currentScan.summary?.validatedFiles ?? 0)
+        : (currentScan.summary?.totalFiles ?? 0);
     const threshold = capabilities?.limits.asyncExportThreshold ?? 5000;
-    if (totalRows > threshold) {
-      const res = await cleaningApi.startExportJob(currentScan.id, {
-        format: exportFormat,
-        scope: exportScope,
-        separator: exportSeparator,
-      });
-      setExportJob(res.data);
-    } else {
-      const url = cleaningApi.exportUrl(currentScan.id, {
-        format: exportFormat,
-        scope: exportScope,
-        separator: exportSeparator,
-      });
-      window.location.assign(url);
-      setExportedOnce(true);
+    try {
+      if (totalRows > threshold) {
+        const res = await cleaningApi.startExportJob(currentScan.id, {
+          format: exportFormat,
+          scope: exportScope,
+          separator: exportSeparator,
+        });
+        setExportJob(res.data);
+      } else {
+        const url = cleaningApi.exportUrl(currentScan.id, {
+          format: exportFormat,
+          scope: exportScope,
+          separator: exportSeparator,
+        });
+        await cleaningApi.downloadBlob(url, `cleaning-${currentScan.id.slice(0, 8)}-${exportScope}.${exportFormat}`);
+        setExportedOnce(true);
+      }
+    } catch (err) {
+      toast.error(t('cleanup.exportDownloadFailed', { error: apiErrorMessage(err) }));
     }
   };
 
-  const relaunchScan = (scan: CleaningScan) => {
-    if (scan.configJson) {
+  const relaunchScan = async (scan: CleaningScan) => {
+    let configJson = scan.configJson;
+    if (!configJson) {
       try {
-        const parsed = JSON.parse(scan.configJson);
+        const full = await cleaningApi.getScan(scan.id);
+        configJson = full.data.configJson;
+      } catch {
+        // fallback to empty form
+      }
+    }
+    if (configJson) {
+      try {
+        const parsed = JSON.parse(configJson);
         if (Array.isArray(parsed.folders)) {
-          setSelectedFolders(parsed.folders.map((f: { path: string; label?: string }) => ({
-            path: f.path,
-            label: f.label ?? f.path,
-          })));
+          const restored: SelectedFolderItem[] = parsed.folders.map((f: {
+            source?: 'LOCAL' | 'SHAREPOINT';
+            path?: string;
+            label?: string;
+            connectionId?: string;
+            siteUrl?: string;
+            driveId?: string;
+            itemId?: string;
+          }) => {
+            const src: 'LOCAL' | 'SHAREPOINT' = f.source === 'SHAREPOINT' ? 'SHAREPOINT' : 'LOCAL';
+            const path = f.path ?? (f.driveId ? (f.itemId ? `item:${f.driveId}:${f.itemId}` : `drive:${f.driveId}`) : '');
+            const key = src === 'SHAREPOINT' ? `SHAREPOINT:${f.connectionId ?? ''}:${path}` : path;
+            return {
+              key,
+              source: src,
+              path,
+              label: f.label ?? path,
+              connectionId: f.connectionId,
+              siteUrl: f.siteUrl,
+              driveId: f.driveId,
+              itemId: f.itemId,
+            };
+          }).filter((f: SelectedFolderItem) => Boolean(f.path));
+          setSelectedFolders(restored);
           setPreferredPaths(parsed.folders
+            .map((f: { source?: 'LOCAL' | 'SHAREPOINT'; path?: string; connectionId?: string; driveId?: string; itemId?: string; preferredRank?: number | null }) => {
+              const src = f.source === 'SHAREPOINT' ? 'SHAREPOINT' : 'LOCAL';
+              const path = f.path ?? (f.driveId ? (f.itemId ? `item:${f.driveId}:${f.itemId}` : `drive:${f.driveId}`) : '');
+              const key = src === 'SHAREPOINT' ? `SHAREPOINT:${f.connectionId ?? ''}:${path}` : path;
+              return { key, preferredRank: f.preferredRank };
+            })
             .filter((f: { preferredRank?: number | null }) => f.preferredRank != null)
             .sort((a: { preferredRank: number }, b: { preferredRank: number }) => a.preferredRank - b.preferredRank)
-            .map((f: { path: string }) => f.path));
+            .map((f: { key: string }) => f.key));
         }
         setGroupLabel(parsed.label ?? '');
         setExcludeText(Array.isArray(parsed.excludePatterns) ? parsed.excludePatterns.join('\n') : '');
@@ -652,6 +851,37 @@ const Cleanup: FC = () => {
     }
     setSearchParams(new URLSearchParams());
     setShowLaunchForm(true);
+  };
+
+  const renderCursorPagination = (nextCursor?: string | null) => {
+    if (cursorHistory.length === 0 && !nextCursor) return null;
+    return (
+      <div className="flex justify-between pt-2">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={cursorHistory.length === 0}
+          onClick={() => {
+            const prev = cursorHistory[cursorHistory.length - 1];
+            setCursorHistory(h => h.slice(0, -1));
+            updateUrlParams({ cursor: prev });
+          }}
+        >
+          {t('cleanup.prevPage')}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!nextCursor}
+          onClick={() => {
+            setCursorHistory(h => [...h, cursorParam]);
+            updateUrlParams({ cursor: nextCursor ?? undefined });
+          }}
+        >
+          {t('cleanup.nextPage')}
+        </Button>
+      </div>
+    );
   };
 
   const activeScanId = capabilities?.activeScanId
@@ -703,7 +933,7 @@ const Cleanup: FC = () => {
       )}
 
       {/* No roots available */}
-      {capabilities?.enabled && !capabilities.sources.local.available && (
+      {capabilities?.enabled && !capabilities.sources.local.available && !capabilities.sources.sharepoint?.configured && (
         <div className="p-6 bg-surface-container border-l-4 border-warning space-y-2">
           <h2 className="font-headline font-bold text-base">{t('cleanup.noRootsTitle')}</h2>
           <p className="text-sm text-on-surface-variant">{t('cleanup.noRootsDesc')}</p>
@@ -721,16 +951,55 @@ const Cleanup: FC = () => {
             </label>
             <p className="text-xs text-on-surface-variant">{t('cleanup.foldersHint')}</p>
 
+            {/* Source switcher (Local vs SharePoint) */}
+            {capabilities?.sources?.sharepoint?.configured && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!capabilities.sources.local.available}
+                  onClick={() => {
+                    setLaunchSource('LOCAL');
+                    setBrowseParent(undefined);
+                    setBrowseSearch('');
+                    setSpCurrentSiteUrl(undefined);
+                  }}
+                  className={`px-3 py-1.5 text-xs border min-h-[36px] ${
+                    launchSource === 'LOCAL'
+                      ? 'border-primary bg-primary/10 text-primary font-bold'
+                      : 'border-outline-variant/30 text-on-surface-variant'
+                  } disabled:opacity-50`}
+                >
+                  {t('cleanup.launchSourceLocal')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLaunchSource('SHAREPOINT');
+                    setBrowseParent(undefined);
+                    setBrowseSearch('');
+                    setSpCurrentSiteUrl(undefined);
+                  }}
+                  className={`px-3 py-1.5 text-xs border min-h-[36px] ${
+                    launchSource === 'SHAREPOINT'
+                      ? 'border-primary bg-primary/10 text-primary font-bold'
+                      : 'border-outline-variant/30 text-on-surface-variant'
+                  }`}
+                >
+                  {t('cleanup.launchSourceSharePoint')}
+                </button>
+              </div>
+            )}
+
             {/* Selected chips */}
             {selectedFolders.length > 0 && (
               <div className="flex flex-wrap gap-2 py-1">
                 {selectedFolders.map(f => (
-                  <span key={f.path} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/30 text-xs">
-                    {f.label}
+                  <span key={f.key} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/30 text-xs">
+                    {f.source === 'SHAREPOINT' ? `[SP] ${f.label}` : f.label}
                     <button
                       type="button"
                       aria-label={`${t('cleanup.cancel')} ${f.label}`}
-                      onClick={() => toggleFolderSelection({ path: f.path, name: f.label, label: f.label, hasChildren: false })}
+                      onClick={() => removeSelectedFolder(f.key)}
                       className="min-w-[24px] min-h-[24px] text-primary hover:text-error"
                     >
                       ×
@@ -740,11 +1009,59 @@ const Cleanup: FC = () => {
               </div>
             )}
 
+            {/* SharePoint connection selector & test button */}
+            {launchSource === 'SHAREPOINT' && capabilities?.sources?.sharepoint?.configured && (
+              <div className="p-3 bg-surface-container-lowest border border-outline-variant/20 space-y-2 text-xs">
+                <p className="text-on-surface-variant">{t('cleanup.sharePointReadOnlyLimit')}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="sp-connection-select" className="sr-only">{t('cleanup.sharePointConnectionLabel')}</label>
+                  <select
+                    id="sp-connection-select"
+                    value={spConnectionId}
+                    onChange={e => {
+                      setSpConnectionId(e.target.value);
+                      setBrowseParent(undefined);
+                      setSpCurrentSiteUrl(undefined);
+                      setSpTestResult(null);
+                    }}
+                    className="px-3 py-2 bg-surface-container border border-outline-variant/30 text-sm min-h-[40px]"
+                  >
+                    <option value="">{t('cleanup.sharePointSelectConnection')}</option>
+                    {(capabilities.sources.sharepoint.connections ?? []).map(conn => (
+                      <option key={conn.id} value={conn.id}>
+                        {conn.label} ({conn.sites.map(s => s.label).join(', ')})
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!spConnectionId || spTesting}
+                    onClick={() => { void handleTestSharePointConnection(); }}
+                  >
+                    {spTesting ? t('cleanup.sharePointTesting') : t('cleanup.sharePointTestConnection')}
+                  </Button>
+                </div>
+                {spTestResult && (
+                  <p role="status" className={spTestResult.ok ? 'text-success' : 'text-error'}>
+                    {spTestResult.message}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Folder tree picker */}
             <div className="border border-outline-variant/30 bg-surface-container-lowest p-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 {browseParent && (
-                  <Button size="sm" variant="outline" onClick={() => setBrowseParent(undefined)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setBrowseParent(undefined);
+                      if (launchSource === 'SHAREPOINT') setSpCurrentSiteUrl(undefined);
+                    }}
+                  >
                     ← {t('cleanup.foldersToCompare')}
                   </Button>
                 )}
@@ -761,25 +1078,47 @@ const Cleanup: FC = () => {
               )}
               <ul className="divide-y divide-outline-variant/10 max-h-64 overflow-y-auto">
                 {(folderList?.folders ?? []).map(entry => {
-                  const checked = selectedFolders.some(f => f.path === entry.path);
-                  const coveredByParent = !checked && selectedFolders.some(f => entry.path.startsWith(f.path + '/') || entry.path.startsWith(f.path + '\\'));
+                  const spParsed = launchSource === 'SHAREPOINT' ? parseSharePointNode(entry.path) : null;
+                  const isSpSiteOnly = spParsed?.kind === 'site';
+                  const entryKey = launchSource === 'SHAREPOINT' ? `SHAREPOINT:${spConnectionId}:${entry.path}` : entry.path;
+                  const checked = selectedFolders.some(f => f.key === entryKey);
+                  const coveredByParent = launchSource === 'LOCAL'
+                    && !checked
+                    && selectedFolders.some(f => f.source === 'LOCAL' && (entry.path.startsWith(f.path + '/') || entry.path.startsWith(f.path + '\\')));
                   return (
-                    <li key={entry.path} className="flex items-center justify-between gap-2 py-2 px-1">
-                      <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer flex-1 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={checked || coveredByParent}
-                          disabled={coveredByParent}
-                          onChange={() => toggleFolderSelection(entry)}
-                          className="w-4 h-4"
-                        />
-                        <span className="text-sm truncate">{entry.label}</span>
-                        {coveredByParent && (
-                          <span className="text-[11px] text-on-surface-variant italic">({t('cleanup.includedByParent')})</span>
-                        )}
-                      </label>
+                    <li key={entryKey} className="flex items-center justify-between gap-2 py-2 px-1">
+                      {isSpSiteOnly ? (
+                        <div className="flex items-center gap-2.5 min-h-[44px] flex-1 min-w-0">
+                          <span className="text-sm font-medium truncate">{entry.label}</span>
+                          <span className="text-[11px] text-on-surface-variant italic">({t('cleanup.sharePointOpenSiteHint')})</span>
+                        </div>
+                      ) : (
+                        <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer flex-1 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked || coveredByParent}
+                            disabled={coveredByParent}
+                            onChange={() => toggleFolderSelection(entry)}
+                            className="w-4 h-4"
+                          />
+                          <span className="text-sm truncate">{entry.label}</span>
+                          {coveredByParent && (
+                            <span className="text-[11px] text-on-surface-variant italic">({t('cleanup.includedByParent')})</span>
+                          )}
+                        </label>
+                      )}
                       {entry.hasChildren && (
-                        <Button size="sm" variant="outline" onClick={() => { setBrowseParent(entry.path); setBrowseSearch(''); }}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (spParsed?.kind === 'site' && spParsed.siteUrl) {
+                              setSpCurrentSiteUrl(spParsed.siteUrl);
+                            }
+                            setBrowseParent(entry.path);
+                            setBrowseSearch('');
+                          }}
+                        >
                           →
                         </Button>
                       )}
@@ -790,27 +1129,16 @@ const Cleanup: FC = () => {
             </div>
           </div>
 
-          {/* SharePoint source section in launch form (L3-7 — §4.12.5) */}
-          <div className="p-3 bg-surface-container-lowest border border-outline-variant/20 space-y-1.5 text-xs">
-            <p className="font-bold uppercase tracking-widest text-on-surface-variant">{t('cleanup.sourceSharePoint')}</p>
-            {capabilities?.sources?.sharepoint?.configured ? (
-              <div className="space-y-1">
-                <p className="text-on-surface-variant">{t('cleanup.sharePointReadOnlyLimit')}</p>
-                <ul className="space-y-1">
-                  {(capabilities.sources.sharepoint.connections ?? []).map(conn => (
-                    <li key={conn.id} className="text-on-surface">
-                      <strong>{conn.label}</strong> ({conn.sites.map(s => s.label).join(', ')})
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
+          {/* SharePoint notice when not configured */}
+          {!capabilities?.sources?.sharepoint?.configured && (
+            <div className="p-3 bg-surface-container-lowest border border-outline-variant/20 space-y-1.5 text-xs">
+              <p className="font-bold uppercase tracking-widest text-on-surface-variant">{t('cleanup.sourceSharePoint')}</p>
               <p className="text-on-surface-variant">
                 {t('cleanup.sharePointNotConfigured')}{' '}
                 <Link to="/documentation" className="underline text-primary">{t('nav.documentation')}</Link>
               </p>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Preferred folders ordering */}
           {selectedFolders.length > 1 && (
@@ -820,16 +1148,16 @@ const Cleanup: FC = () => {
               </p>
               <div className="flex flex-wrap gap-2">
                 {selectedFolders.map(f => {
-                  const rank = preferredPaths.indexOf(f.path);
+                  const rank = preferredPaths.indexOf(f.key);
                   return (
-                    <div key={f.path} className="flex items-center gap-1 border border-outline-variant/30 px-2.5 py-1.5 text-xs">
-                      <button type="button" onClick={() => togglePreferred(f.path)} className="min-h-[36px]">
+                    <div key={f.key} className="flex items-center gap-1 border border-outline-variant/30 px-2.5 py-1.5 text-xs">
+                      <button type="button" onClick={() => togglePreferred(f.key)} className="min-h-[36px]">
                         {rank >= 0 ? `${rank + 1}. ${f.label}` : `+ ${f.label}`}
                       </button>
                       {rank >= 0 && (
                         <>
-                          <button type="button" aria-label={t('cleanup.moveUp')} onClick={() => movePreferred(f.path, -1)} className="px-1">↑</button>
-                          <button type="button" aria-label={t('cleanup.moveDown')} onClick={() => movePreferred(f.path, 1)} className="px-1">↓</button>
+                          <button type="button" aria-label={t('cleanup.moveUp')} onClick={() => movePreferred(f.key, -1)} className="px-1">↑</button>
+                          <button type="button" aria-label={t('cleanup.moveDown')} onClick={() => movePreferred(f.key, 1)} className="px-1">↓</button>
                         </>
                       )}
                     </div>
@@ -956,7 +1284,7 @@ const Cleanup: FC = () => {
             icon="cleaning_services"
             title={t('cleanup.emptyTitle')}
             description={t('cleanup.emptyDesc')}
-            action={capabilities.sources.local.available ? (
+            action={(capabilities.sources.local.available || capabilities.sources.sharepoint?.configured) ? (
               <Button onClick={() => setShowLaunchForm(true)}>{t('cleanup.startNew')}</Button>
             ) : undefined}
           />
@@ -980,7 +1308,7 @@ const Cleanup: FC = () => {
                     <Button size="sm" onClick={() => updateUrlParams({ scan: scan.id, view: 'exact' })}>
                       {t('cleanup.openScan')}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => relaunchScan(scan)}>
+                    <Button size="sm" variant="outline" onClick={() => { void relaunchScan(scan); }}>
                       {t('cleanup.relaunch')}
                     </Button>
                     {scan.status !== 'PENDING' && scan.status !== 'RUNNING' && (
@@ -1080,7 +1408,7 @@ const Cleanup: FC = () => {
                     ? t('cleanup.status.cancelledBanner')
                     : currentScan.error ?? t('cleanup.status.failedBanner')}
               </p>
-              <Button onClick={() => relaunchScan(currentScan)}>{t('cleanup.relaunch')}</Button>
+              <Button onClick={() => { void relaunchScan(currentScan); }}>{t('cleanup.relaunch')}</Button>
             </div>
           ) : (
             /* Screen 4: Results (COMPLETED or PARTIAL) */
@@ -1135,7 +1463,7 @@ const Cleanup: FC = () => {
                 {isStale && (
                   <div className="p-3 bg-surface-container-lowest border-l-2 border-secondary text-xs flex items-center justify-between gap-2 flex-wrap">
                     <span>{t('cleanup.status.staleBanner')}</span>
-                    <Button size="sm" variant="outline" onClick={() => relaunchScan(currentScan)}>{t('cleanup.relaunch')}</Button>
+                    <Button size="sm" variant="outline" onClick={() => { void relaunchScan(currentScan); }}>{t('cleanup.relaunch')}</Button>
                   </div>
                 )}
                 {(currentScan.summary?.duplicateMountWarnings ?? []).map((w, idx) => (
@@ -1167,12 +1495,20 @@ const Cleanup: FC = () => {
                         )}
                       </div>
                       {(archivePage?.totalCount ?? 0) > 0 && (
-                        <a
-                          href={cleaningApi.archiveXlsxUrl(currentScan.id)}
-                          className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-primary text-on-primary text-xs font-bold uppercase tracking-widest hover:opacity-90"
+                        <Button
+                          onClick={() => {
+                            void cleaningApi
+                              .downloadBlob(
+                                cleaningApi.archiveXlsxUrl(currentScan.id),
+                                `archive-${currentScan.id.slice(0, 8)}.xlsx`,
+                              )
+                              .catch(err => {
+                                toast.error(t('cleanup.exportDownloadFailed', { error: apiErrorMessage(err) }));
+                              });
+                          }}
                         >
                           {t('cleanup.archiveDownloadXlsx')}
-                        </a>
+                        </Button>
                       )}
                     </div>
                     <p className="text-xs text-on-surface-variant border-l-2 border-secondary pl-3">
@@ -1281,10 +1617,7 @@ const Cleanup: FC = () => {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => {
-                                  void navigator.clipboard?.writeText(item.file.displayPath);
-                                  toast.success(t('cleanup.pathCopied'));
-                                }}
+                                onClick={() => { void copyToClipboard(item.file.displayPath); }}
                               >
                                 {t('cleanup.copyPath')}
                               </Button>
@@ -1302,6 +1635,7 @@ const Cleanup: FC = () => {
                       ))}
                     </div>
                   )}
+                  {archivePage && renderCursorPagination(archivePage.nextCursor)}
                 </div>
               ) : (
               <>
@@ -1650,6 +1984,7 @@ const Cleanup: FC = () => {
                                           <Badge tone={file.suggestion === 'KEEP' ? 'success' : file.suggestion === 'REMOVE_CANDIDATE' ? 'primary' : 'warning'}>
                                             {t(`cleanup.badge.${file.suggestion ?? 'NO_ACTION'}`)}
                                           </Badge>
+                                          {renderDecisionStatusBadge(file.decisionStatus)}
                                           <button
                                             type="button"
                                             title={file.displayPath}
@@ -1716,7 +2051,12 @@ const Cleanup: FC = () => {
                                       )}
                                     </div>
                                     {remaining > 0 && (
-                                      <Button size="sm" variant="outline" onClick={() => void loadMoreGroupCopies(group)}>
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={loadingMoreSha === group.sha256}
+                                        onClick={() => void loadMoreGroupCopies(group)}
+                                      >
                                         {t('cleanup.showMoreCopies', { remaining })}
                                       </Button>
                                     )}
@@ -1729,33 +2069,7 @@ const Cleanup: FC = () => {
                       </div>
 
                       {/* Cursor Pagination */}
-                      {(cursorHistory.length > 0 || groupsPage.nextCursor) && (
-                        <div className="flex justify-between pt-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={cursorHistory.length === 0}
-                            onClick={() => {
-                              const prev = cursorHistory[cursorHistory.length - 1];
-                              setCursorHistory(h => h.slice(0, -1));
-                              updateUrlParams({ cursor: prev });
-                            }}
-                          >
-                            {t('cleanup.prevPage')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={!groupsPage.nextCursor}
-                            onClick={() => {
-                              setCursorHistory(h => [...h, cursorParam]);
-                              updateUrlParams({ cursor: groupsPage.nextCursor ?? undefined });
-                            }}
-                          >
-                            {t('cleanup.nextPage')}
-                          </Button>
-                        </div>
-                      )}
+                      {renderCursorPagination(groupsPage.nextCursor)}
                     </>
                   )}
                 </div>
@@ -1846,6 +2160,7 @@ const Cleanup: FC = () => {
                                   <Badge tone={m.role === 'CURRENT' ? 'success' : m.role === 'OLD' ? 'secondary' : 'warning'}>
                                     {t(`cleanup.versionRole.${m.role}`)}
                                   </Badge>
+                                  {renderDecisionStatusBadge(m.file.decisionStatus)}
                                   <button type="button" onClick={() => setDetailFile(m.file)} className="font-mono hover:underline truncate text-left">
                                     {truncateMiddle(`${m.file.folderLabel}/${m.file.relativePath}`)}
                                   </button>
@@ -1925,6 +2240,7 @@ const Cleanup: FC = () => {
                           </div>
                         </div>
                       ))}
+                      {renderCursorPagination(versionsPage.nextCursor)}
                     </div>
                   )}
                 </div>
@@ -1979,6 +2295,7 @@ const Cleanup: FC = () => {
                                     <div className="min-w-0 flex-1 space-y-0.5">
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <Badge tone="warning">{t('cleanup.badge.REVIEW')}</Badge>
+                                        {renderDecisionStatusBadge(m.file.decisionStatus)}
                                         {m.differentValues && (
                                           <Badge tone="warning">⚠ {t('cleanup.badge.DIFFERENT_VALUES')}</Badge>
                                         )}
@@ -2027,33 +2344,7 @@ const Cleanup: FC = () => {
                             </div>
                           );
                         })}
-                        {(cursorHistory.length > 0 || reviewRelationsPage.nextCursor) && (
-                          <div className="flex justify-between pt-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={cursorHistory.length === 0}
-                              onClick={() => {
-                                const prev = cursorHistory[cursorHistory.length - 1];
-                                setCursorHistory(h => h.slice(0, -1));
-                                updateUrlParams({ cursor: prev });
-                              }}
-                            >
-                              {t('cleanup.prevPage')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={!reviewRelationsPage.nextCursor}
-                              onClick={() => {
-                                setCursorHistory(h => [...h, cursorParam]);
-                                updateUrlParams({ cursor: reviewRelationsPage.nextCursor ?? undefined });
-                              }}
-                            >
-                              {t('cleanup.nextPage')}
-                            </Button>
-                          </div>
-                        )}
+                        {renderCursorPagination(reviewRelationsPage.nextCursor)}
                       </div>
                     )
                   ) : (
@@ -2062,14 +2353,15 @@ const Cleanup: FC = () => {
                     ) : !reviewFilesPage || reviewFilesPage.items.length === 0 ? (
                       <p className="text-sm text-on-surface-variant py-8 text-center">{t('cleanup.noResults')}</p>
                     ) : (
-                      <div className="divide-y divide-outline-variant/20 bg-surface-container border border-outline-variant/20">
-                        {reviewFilesPage.items
-                          .filter(f => motifParam !== 'HARD_LINK' || f.reason === 'HARD_LINK')
-                          .map(file => (
+                      <div className="space-y-3">
+                        <p className="text-xs text-on-surface-variant">{t('cleanup.totalResults', { count: reviewFilesPage.total })}</p>
+                        <div className="divide-y divide-outline-variant/20 bg-surface-container border border-outline-variant/20">
+                          {reviewFilesPage.items.map(file => (
                             <div key={file.id} className="p-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs">
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <Badge tone="warning">{t('cleanup.badge.REVIEW')}</Badge>
+                                  {renderDecisionStatusBadge(file.decisionStatus)}
                                   <button type="button" onClick={() => setDetailFile(file)} className="font-mono hover:underline truncate">
                                     {truncateMiddle(`${file.folderLabel}/${file.relativePath}`)}
                                   </button>
@@ -2081,6 +2373,8 @@ const Cleanup: FC = () => {
                               <span className="font-mono text-on-surface-variant">{formatBytes(file.sizeBytes, i18n.language)}</span>
                             </div>
                           ))}
+                        </div>
+                        {renderCursorPagination(reviewFilesPage.nextCursor)}
                       </div>
                     )
                   )}
@@ -2115,6 +2409,7 @@ const Cleanup: FC = () => {
                         </div>
                       ))}
                     </div>
+                    {renderCursorPagination(incompletePage.nextCursor)}
                   </div>
                 )
               )}
@@ -2162,10 +2457,7 @@ const Cleanup: FC = () => {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(f.displayPath);
-                        toast.success(t('cleanup.pathCopied'));
-                      }}
+                      onClick={() => { void copyToClipboard(f.displayPath); }}
                     >
                       {t('cleanup.copyPath')}
                     </Button>
@@ -2243,10 +2535,20 @@ const Cleanup: FC = () => {
 
       {/* P2 (§6): Standalone LLM assist result panel (when triggered from Version Families tab) */}
       {llmAssistResult && !comparePair && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cleanup-llm-modal-title"
+          onClick={e => { if (e.target === e.currentTarget) setLlmAssistResult(null); }}
+        >
+          <div
+            ref={llmModalRef}
+            tabIndex={-1}
+            className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-3 shadow-2xl text-xs focus:outline-none"
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline font-bold text-base">{t('cleanup.p2LlmAssistTitle')}</h2>
+              <h2 id="cleanup-llm-modal-title" className="font-headline font-bold text-base">{t('cleanup.p2LlmAssistTitle')}</h2>
               <Badge tone={llmAssistResult.rejected ? 'warning' : 'secondary'}>{llmAssistResult.verdict}</Badge>
             </div>
             {llmAssistResult.rejected ? (
@@ -2273,10 +2575,20 @@ const Cleanup: FC = () => {
 
       {/* P2 (§6): On-demand text diff modal (extracted on demand, never stored) */}
       {textCompare && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-surface-container-high border border-outline-variant/30 max-w-4xl w-full max-h-[85vh] flex flex-col p-6 space-y-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cleanup-diff-modal-title"
+          onClick={e => { if (e.target === e.currentTarget) setTextCompare(null); }}
+        >
+          <div
+            ref={textCompareModalRef}
+            tabIndex={-1}
+            className="bg-surface-container-high border border-outline-variant/30 max-w-4xl w-full max-h-[85vh] flex flex-col p-6 space-y-4 shadow-2xl focus:outline-none"
+          >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="font-headline font-bold text-lg">{t('cleanup.p2CompareTextTitle')}</h2>
+              <h2 id="cleanup-diff-modal-title" className="font-headline font-bold text-lg">{t('cleanup.p2CompareTextTitle')}</h2>
               <Badge tone="neutral">{Math.round(textCompare.similarityEstimate * 100)}%</Badge>
             </div>
             <p className="text-xs text-on-surface-variant">
@@ -2353,10 +2665,7 @@ const Cleanup: FC = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(detailFile.displayPath);
-                      toast.success(t('cleanup.pathCopied'));
-                    }}
+                    onClick={() => { void copyToClipboard(detailFile.displayPath); }}
                   >
                     {t('cleanup.copyPath')}
                   </Button>
@@ -2374,7 +2683,11 @@ const Cleanup: FC = () => {
                 </summary>
                 <div className="mt-2 space-y-1 font-mono text-[11px] text-on-surface-variant">
                   {detailFile.sha256 && <p className="break-all">SHA-256: {detailFile.sha256}</p>}
-                  {detailFile.modifiedAt && <p>Modifié: {detailFile.modifiedAt}</p>}
+                  {detailFile.modifiedAt && (
+                    <p>
+                      {t('cleanup.detailModifiedAt')}: {new Date(detailFile.modifiedAt).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </p>
+                  )}
                 </div>
               </details>
             </div>
@@ -2398,9 +2711,19 @@ const Cleanup: FC = () => {
 
       {/* Screen 5: Export modal */}
       {showExportModal && currentScan && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <h2 className="font-headline font-bold text-lg">{t('cleanup.exportTitle')}</h2>
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cleanup-export-modal-title"
+          onClick={e => { if (e.target === e.currentTarget) setShowExportModal(false); }}
+        >
+          <div
+            ref={exportModalRef}
+            tabIndex={-1}
+            className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-4 shadow-2xl focus:outline-none"
+          >
+            <h2 id="cleanup-export-modal-title" className="font-headline font-bold text-lg">{t('cleanup.exportTitle')}</h2>
 
             <div className="space-y-3 text-sm">
               <div>

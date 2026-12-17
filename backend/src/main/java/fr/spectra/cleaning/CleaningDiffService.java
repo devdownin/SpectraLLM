@@ -3,6 +3,7 @@ package fr.spectra.cleaning;
 import fr.spectra.model.ExtractedDocument;
 import fr.spectra.service.extraction.DocumentExtractor;
 import fr.spectra.service.extraction.DocumentExtractorFactory;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -57,6 +58,11 @@ public class CleaningDiffService {
         t.setDaemon(true);
         return t;
     });
+
+    @PreDestroy
+    void shutdown() {
+        extractExecutor.shutdownNow();
+    }
 
     public CleaningDiffService(CleaningProperties properties,
                                CleaningFileRepository fileRepo,
