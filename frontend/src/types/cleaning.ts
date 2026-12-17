@@ -109,6 +109,9 @@ export interface CleaningScanSummary {
   sharePointSkippedShortcuts?: number;
   sharePointSkippedOneNote?: number;
   sharePointBytesDownloaded?: number;
+  sharePointVersionedFiles?: number;
+  sharePointOldVersionsBytes?: number;
+  sharePointVersionAlerts?: number;
   issueCounts: Record<string, number>;
   folders: CleaningFolderSummary[];
   folderOverlaps: CleaningFolderOverlap[];
@@ -178,6 +181,8 @@ export interface CleaningFileItem {
   webUrl?: string | null;
   retentionLabel?: string | null;
   nativeVersionCount?: number | null;
+  nativeVersionsBytes?: number | null;
+  nativeVersionAlert?: boolean;
   decisionStatus?: 'CARRIED_OVER' | 'NEEDS_REVIEW' | 'VALIDATED' | null;
   decisionActor?: string | null;
 }

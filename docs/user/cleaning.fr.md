@@ -91,6 +91,7 @@ L’interface suit un parcours guidé en 4 étapes :
 - **Dernier fichier protégé** : il est impossible de marquer tous les fichiers d’un même groupe comme candidats à la suppression.
 - **Dossiers OneDrive / SharePoint synchronisés** : lorsqu’un dossier local synchronisé avec un site SharePoint analysé est détecté, le statut `REMOVE_CANDIDATE` est bloqué pour éviter toute suppression en cascade.
 - **Étiquettes de rétention M365** : un fichier SharePoint portant une étiquette de rétention active ne peut pas être marqué `REMOVE_CANDIDATE`.
+- **Versions natives SharePoint** : pour les fichiers SharePoint membres d’une famille de versions, le module lit l’historique de versions (Microsoft Graph `/versions`, pagination suivie) et affiche le nombre de versions et le volume des **versions antérieures**. Ce volume est présenté à part dans la synthèse, l’export (`Versions SharePoint`, `Volume anciennes versions SharePoint (octets)`, `Alerte versions`) et l’onglet « À lire » d’`archive.xlsx` ; il n’est **pas** ajouté au volume récupérable, car il se gère dans l’historique SharePoint ou par la limite de versions de la bibliothèque. Au-delà de `SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD` versions (100 par défaut, `0` = désactivé), le fichier est signalé `TROP_DE_VERSIONS`. Aucune version n’est jamais supprimée.
 - **Révocation d’accès en cours d’analyse** : un retour `403` Microsoft Graph en cours de scan bascule proprement le dossier concerné en erreur sans perdre les résultats déjà collectés (`PARTIAL`).
 
 ---

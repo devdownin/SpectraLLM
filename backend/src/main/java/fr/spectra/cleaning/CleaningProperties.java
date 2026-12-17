@@ -92,6 +92,8 @@ public class CleaningProperties {
         private String graphBaseUrl = "https://graph.microsoft.com/v1.0";
         private String tokenEndpointTemplate = "https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token";
         private long retryBaseDelayMs = 1000L;
+        /** Seuil d'alerte : nombre de versions natives SharePoint à partir duquel un fichier est signalé (0 = désactivé). */
+        private int versionAlertThreshold = 100;
         private List<SharePointConnectionConfig> connections = List.of();
 
         public boolean isEnabled() { return enabled; }
@@ -106,6 +108,8 @@ public class CleaningProperties {
         public void setTokenEndpointTemplate(String tokenEndpointTemplate) { this.tokenEndpointTemplate = tokenEndpointTemplate; }
         public long getRetryBaseDelayMs() { return Math.max(0L, retryBaseDelayMs); }
         public void setRetryBaseDelayMs(long retryBaseDelayMs) { this.retryBaseDelayMs = retryBaseDelayMs; }
+        public int getVersionAlertThreshold() { return Math.max(0, versionAlertThreshold); }
+        public void setVersionAlertThreshold(int versionAlertThreshold) { this.versionAlertThreshold = versionAlertThreshold; }
         public List<SharePointConnectionConfig> getConnections() { return connections != null ? connections : List.of(); }
         public void setConnections(List<SharePointConnectionConfig> connections) { this.connections = connections; }
     }

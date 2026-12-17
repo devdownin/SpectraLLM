@@ -23,7 +23,7 @@ L'inférence repose sur [llama-cpp-turboquant](https://github.com/TheTom/llama-c
 | Inférence LLM (chat) | llama-cpp-turboquant (`llama-server`) | master | API OpenAI-compatible `/v1/chat/completions` |
 | Inférence LLM (embeddings) | llama-cpp-turboquant (`llama-server`) | master | API OpenAI-compatible `/v1/embeddings` |
 | Format modèle | GGUF | v3 | Standard llama.cpp, quantization Q4–Q8 |
-| Base vectorielle | Qdrant | v1.16.3 | API REST |
+| Base vectorielle | Qdrant | v1.20.3 | API REST |
 | Extraction PDF | `pdftotext` (poppler-utils) | — | Sous-processus, hors heap JVM |
 | Extraction DOCX | Apache POI (XWPF) | — | `.docx` uniquement |
 | Extraction HTML | jsoup 1.18.1 | — | Parsing DOM, suppression éléments non-contenu |

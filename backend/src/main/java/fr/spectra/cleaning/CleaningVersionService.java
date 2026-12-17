@@ -374,14 +374,15 @@ public class CleaningVersionService {
                 String extId = rs.getString(3);
                 if (folder != null && folder.getSourceType() == CleaningModels.SourceType.SHAREPOINT && extId.contains(":")) {
                     int sep = extId.indexOf(':');
-                    Integer count = sharePointSource.fetchNativeVersionCount(
+                    SharePointCleaningSource.NativeVersions nv = sharePointSource.fetchNativeVersions(
                             folder.getConnectionId(), extId.substring(0, sep), extId.substring(sep + 1));
-                    if (count != null) nativeUpdates.add(new Object[]{count, fid});
+                    if (nv != null) nativeUpdates.add(new Object[]{nv.count(), nv.olderVersionsBytes(), fid});
                 }
             }, scanId, (Object) famIdsArr);
             if (!nativeUpdates.isEmpty()) {
                 txTemplate.executeWithoutResult(st -> jdbcTemplate.batchUpdate(
-                        "UPDATE cleaning_files SET native_version_count = ? WHERE id = ?", nativeUpdates));
+                        "UPDATE cleaning_files SET native_version_count = ?, native_versions_bytes = ? WHERE id = ?",
+                        nativeUpdates));
             }
 
             txTemplate.executeWithoutResult(st -> jdbcTemplate.update("""
@@ -950,20 +951,7 @@ public class CleaningVersionService {
         CleaningScanEntity scan = scanRepo.findById(scanId).orElseThrow();
         CleaningDtos.ScanSummary prev = queryService.parseSummary(scan);
         if (prev != null) {
-            CleaningDtos.ScanSummary updated = new CleaningDtos.ScanSummary(
-                    prev.totalFiles(), prev.totalBytes(), prev.hashedFiles(),
-                    prev.exactGroups(), prev.exactCopiesRemovable(), prev.reclaimableBytes(),
-                    prev.reclaimableBytesLocal(), prev.reclaimableBytesSharePoint(),
-                    prev.acrossFolderGroups(), prev.hardLinkFiles(),
-                    prev.textComparedFiles(), prev.sameTextGroups(), prev.sameOfficeContentGroups(), prev.nearCopyGroups(),
-                    prev.differentValuesAlerts(), prev.reviewCount(),
-                    prev.versionFamiliesTotal(), prev.versionFamiliesEstablished(),
-                    prev.versionFamiliesProbable(), prev.versionFamiliesUnknown(),
-                    pendingVal, archiveCount, archiveBytes, prev.oldVersionsInGed(),
-                    prev.sharePointSkippedShortcuts(), prev.sharePointSkippedOneNote(), prev.sharePointBytesDownloaded(),
-                    prev.issueCounts(), prev.folders(), prev.folderOverlaps(),
-                    prev.duplicateMountWarnings(), prev.absorbedFolders(), prev.incompleteFolders(),
-                    prev.maxFilesReached(), prev.durationMs(), prev.algorithmVersion());
+            CleaningDtos.ScanSummary updated = prev.withArchive(pendingVal, archiveCount, archiveBytes);
             try {
                 scan.setSummaryJson(mapper.writeValueAsString(updated));
                 scanRepo.save(scan);
