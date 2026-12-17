@@ -15,6 +15,12 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Qdrant : TurboQuant, RRF pondéré, plafond de classement
+
+- `SPECTRA_QDRANT_QUANTIZATION` (`none`, `int8`, `turbo8`, `turbo4`, `turbo2`) pour les collections créées ou réindexées : TurboQuant garde les originaux sur disque et la copie compressée en RAM ; `turbo4` compresse ×8 contre ×4 pour l'INT8. Vide : suit `SPECTRA_QDRANT_INT8`.
+- `SPECTRA_QDRANT_RRF_WEIGHTS` (`dense,lexical`, par exemple `2,1`) pondère la fusion RRF de l'hybride natif. Vide : poids égaux.
+- Banc : plafond de classement `ceiling@k` (les mêmes candidats parfaitement ordonnés) dans les rapports, série du reranker à 10 candidats, overlays `index-turbo4.env` et `native-rrf-dense2.env`.
+
 ### Modifié — cache KV du chat compressé en `q8_0` par défaut
 
 - `llm-chat` passe toujours `--cache-type-k` / `--cache-type-v` (`-ctk` / `-ctv`) à llama-server, en
