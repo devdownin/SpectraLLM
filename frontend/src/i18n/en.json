@@ -1555,7 +1555,7 @@
   "cleanup": {
     "kicker": "Read-only · Cleanup Plan",
     "title": "Cleanup",
-    "subtitle": "Find duplicates across one or more folders. Nothing is imported into SpectraLLM and no file is modified.",
+    "subtitle": "Find copies and old versions, then get the list of documents to archive. Nothing is imported into SpectraLLM and no file is modified.",
     "disabledTitle": "The Cleanup module is disabled on this server",
     "disabledDesc": "Enable spectra.cleaning.enabled=true (SPECTRA_CLEANING_ENABLED=true) and configure read-only allowed roots in the documentation.",
     "noRootsTitle": "No folders are accessible",
@@ -1724,7 +1724,6 @@
     "sideBySideFolder": "Folder",
     "noTextExactOnly": "Compared by exact match only",
     "tabVersions": "Old versions ({{count}})",
-    "toArchiveButton": "To archive ({{count}})",
     "archiveVolumeSub": "{{size}} of confirmed old versions and documents to archive (separate from reclaimable space)",
     "versionsLatestNote": "The “current” version is the most recent one found in the analyzed folders.",
     "versionsConfirmEstablished": "Confirm {{count}} established families",
@@ -1756,8 +1755,6 @@
     "versionsReject": "Not versions",
     "versionsConfirmedToast": "Family confirmed: old versions added to archive list",
     "versionsRejectedToast": "Family dismissed (manual additions remain in the archive list)",
-    "archiveTitle": "Documents to archive",
-    "archiveTotals": "{{count}} document(s) · {{size}} total",
     "archiveDisplayed": "{{displayed}} shown with current filters",
     "archivePendingLink": "{{count}} old-version family/families still await your review",
     "archiveDownloadXlsx": "Download Excel file",
@@ -1778,7 +1775,6 @@
     "archiveRemovedToast": "Document removed from archive list (family unchanged)",
     "archiveAdd": "To archive",
     "archiveAddedToast": "Document added to archive list",
-    "archiveBackToTabs": "Back to tabs",
     "sourceLocal": "Server folders",
     "sourceSharePoint": "SharePoint",
     "sharePointNotConfigured": "SharePoint is not configured on this server. You can analyze server folders normally; see the documentation to connect SharePoint Online (read-only, Sites.Selected).",
@@ -1834,6 +1830,16 @@
     "sharePointOpenSiteHint": "Open the site (→) to select a library or folder",
     "pathCopyFailed": "Unable to copy path to clipboard.",
     "exportDownloadFailed": "Export download failed: {{error}}",
-    "detailModifiedAt": "Modified"
+    "detailModifiedAt": "Modified",
+    "tabArchive": "To archive ({{count}})",
+    "tabsLabel": "Sorting steps",
+    "archiveHeadline": "{{size}} to archive",
+    "archiveHeadlineSub": "{{count}} document(s) in the list",
+    "archiveDownloadFiltered": "Download filtered list",
+    "archiveFilterOriginLabel": "Origin",
+    "archiveFilterGedLabel": "Use in SpectraLLM",
+    "filterFolderLabel": "Folder",
+    "sortLabel": "Sort by",
+    "serverPathsWarning": "Locations in these folders are server paths and cannot be opened from a workstation: {{folders}}. An administrator can declare their network path (display-path)."
   }
 }

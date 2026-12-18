@@ -35,7 +35,7 @@ spectra:
         display-path: \\serveur-fichiers\commun
 ```
 
-Si `display-path` est absent, un avertissement est journalisé au démarrage et affiché dans l’interface avant export.
+Si `display-path` est absent, un avertissement est journalisé au démarrage et affiché avant l’export, avec les dossiers concernés. Les emplacements sont alors les chemins complets du serveur : ils ne s’ouvrent pas depuis un poste.
 
 ### 2. SharePoint Online (Microsoft Graph, lecture seule)
 
@@ -114,7 +114,7 @@ L’interface suit un parcours guidé en 4 étapes :
    - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement une correction ou un lot (bouton **Annuler**, jeton `undoToken`). L’annulation restaure aussi les décisions enregistrées ; les 20 dernières corrections de chaque analyse sont conservées en base et restent annulables après un redémarrage du serveur.
 4. **Exporter** :
    - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes — incluant le **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé (avec rappel que l’acteur reste indicatif sans authentification).
-   - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : synthèse des gains par source, onglets détaillés, liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
+   - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : liste de l’onglet **À archiver**, limitée à la recherche et aux filtres affichés (la feuille « À lire » le signale), avec l’emplacement exact de chaque document, des liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
 
 ---
 

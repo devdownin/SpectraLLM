@@ -37,7 +37,7 @@ vi.mock('../services/cleaningApi', () => ({
     listRelationGroups: (...args: unknown[]) => mockListRelationGroups(...args),
     listVersionFamilies: (...args: unknown[]) => mockListVersionFamilies(...args),
     listArchive: (...args: unknown[]) => mockListArchive(...args),
-    archiveXlsxUrl: (id: string) => `/api/ged/cleaning/scans/${id}/archive.xlsx`,
+    archiveXlsxUrl: (id: string, filter: object) => `/api/ged/cleaning/scans/${id}/archive.xlsx?${JSON.stringify(filter)}`,
     downloadBlob: (...args: unknown[]) => mockDownloadBlob(...args),
     listGroupFiles: (...args: unknown[]) => mockListGroupFiles(...args),
     listFiles: (...args: unknown[]) => mockListFiles(...args),
@@ -349,7 +349,7 @@ describe('Cleanup page (Lot 2)', () => {
         id: 'scan-l6', label: 'Analyse Lot 6', status: 'COMPLETED', phase: null,
         filesSeen: 5, filesFailed: 0, bytesSeen: 10000, phaseDone: 5, phaseTotal: 5,
         algorithmVersion: '1.2.0', error: null, createdAt: '2026-12-16T10:00:00Z', completedAt: '2026-12-16T10:01:00Z',
-        folders: [{ id: 1, sourceType: 'LOCAL', label: 'RH', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 5, bytesSeen: 10000 }],
+        folders: [{ id: 1, sourceType: 'LOCAL', label: 'RH', position: 0, preferredRank: 1, status: 'COMPLETED', error: null, filesSeen: 5, bytesSeen: 10000, serverPathsOnly: true }],
         summary: {
           totalFiles: 5, totalBytes: 10000, hashedFiles: 5, exactGroups: 0, exactCopiesRemovable: 0,
           reclaimableBytes: 0, acrossFolderGroups: 0, hardLinkFiles: 0,
@@ -394,8 +394,33 @@ describe('Cleanup page (Lot 2)', () => {
     const downloadBtn = await screen.findByRole('button', { name: /Télécharger le fichier Excel|Download Excel file/i });
     fireEvent.click(downloadBtn);
     await waitFor(() => {
-      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-l6/archive.xlsx', expect.stringContaining('.xlsx'));
+      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-l6/archive.xlsx?{}', expect.stringContaining('.xlsx'));
     });
+
+    // Server-path warning, shown before exporting
+    expect(screen.getByRole('note')).toHaveTextContent('RH');
+
+    // Search and filters drive both the list and the Excel file
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'proc' } });
+    await waitFor(() => {
+      expect(mockListArchive).toHaveBeenLastCalledWith('scan-l6', expect.objectContaining({ q: 'proc' }));
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: /^Origine?$/ }), { target: { value: 'MANUAL' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: /liste filtrée|filtered list/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: /liste filtrée|filtered list/i }));
+    await waitFor(() => {
+      expect(mockDownloadBlob).toHaveBeenLastCalledWith(
+        '/api/ged/cleaning/scans/scan-l6/archive.xlsx?{"origin":"MANUAL","q":"proc"}', expect.stringContaining('.xlsx'));
+    });
+
+    // Every list has a name, and arrows move between tabs
+    for (const list of screen.getAllByRole('combobox')) expect(list).toHaveAccessibleName();
+    fireEvent.keyDown(screen.getByRole('tab', { selected: true }), { key: 'ArrowRight' });
+    const incomplete = screen.getByRole('tab', { name: /Analyse incomplète|Incomplete/i });
+    expect(incomplete).toHaveFocus();
+    expect(incomplete).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(incomplete, { key: 'Home' });
+    expect(screen.getAllByRole('tab')[0]).toHaveAttribute('aria-selected', 'true');
   });
 
   it('renders Lot 3 SharePoint source breakdown, synced OneDrive warning, retention badge and Open in SharePoint link', async () => {
@@ -823,12 +848,12 @@ describe('Cleanup page (Lot 2)', () => {
     expect(await screen.findByRole('button', { name: /Suivant|Next/i })).toBeEnabled();
 
     // Switch to archive view -> pagination visible & authenticated blob download button
-    fireEvent.click(screen.getByRole('button', { name: /À archiver|To archive/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /À archiver|To archive/i }));
     expect(await screen.findByRole('button', { name: /Suivant|Next/i })).toBeEnabled();
     const archiveDlBtn = screen.getByRole('button', { name: /Télécharger le fichier Excel|Download Excel file/i });
     fireEvent.click(archiveDlBtn);
     await waitFor(() => {
-      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-v2/archive.xlsx', expect.stringContaining('.xlsx'));
+      expect(mockDownloadBlob).toHaveBeenCalledWith('/api/ged/cleaning/scans/scan-v2/archive.xlsx?{}', expect.stringContaining('.xlsx'));
     });
   });
 

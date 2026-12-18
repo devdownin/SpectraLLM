@@ -341,8 +341,7 @@ public class CleaningDiffService {
         String sourceType = folder != null ? folder.getSourceType().name() : "LOCAL";
         String displayPath = "SHAREPOINT".equalsIgnoreCase(sourceType) && f.getWebUrl() != null && !f.getWebUrl().isBlank()
                 ? f.getWebUrl()
-                : localSource.resolveDisplayPath(f.getRealPath())
-                        .orElse(folderLabel.isEmpty() ? f.getRelativePath() : folderLabel + "/" + f.getRelativePath());
+                : localSource.locationOf(f.getRealPath(), folderLabel, f.getRelativePath());
         return new CleaningDtos.FileItem(
                 f.getId(), f.getFolderId(), folderLabel, sourceType, f.getRelativePath(), displayPath,
                 f.getSizeBytes(), f.getModifiedAt(), f.getExtension(), f.getSha256(),

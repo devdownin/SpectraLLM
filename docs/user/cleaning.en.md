@@ -35,7 +35,7 @@ spectra:
         display-path: \\fileserver\shared
 ```
 
-If `display-path` is missing, Spectra logs a startup warning and displays a banner before export.
+If `display-path` is missing, Spectra logs a startup warning and shows a notice before export, naming the affected folders. Locations are then full server paths, which cannot be opened from a workstation.
 
 ### 2. SharePoint Online (Microsoft Graph, read-only)
 
@@ -114,7 +114,7 @@ The UI guides users through 4 steps:
    - **Corrections & undo**: set **preferred reference folders**, decide per group (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), run **bulk actions** (asynchronous via SSE above 1,000 groups), and revert any correction or batch atomically (**Undo** button, `undoToken`). Undo also restores saved decisions; the last 20 corrections of each scan are stored in the database and can still be undone after a server restart.
 4. **Export**:
    - **CSV** (with spreadsheet formula-injection neutralization) and **XLSX** group exports — including a distinct **Validated plan** (`scope=validated`, `plan-valide-YYYY-MM-DD.*`) containing only human-validated decisions (with indicative-actor and non-legal disclaimers).
-   - **`archive.xlsx`** (streaming `SXSSFWorkbook`): reclaimable volume summary by source, detailed review sheets, clickable **Open** links for SharePoint items, and a **Retention label** column.
+   - **`archive.xlsx`** (streaming `SXSSFWorkbook`): the **To archive** tab, limited to the search and filters on screen (noted in the « À lire » sheet), with the exact location of each document, clickable **Open** links for SharePoint items, and a **Retention label** column.
 
 ---
 

@@ -1555,7 +1555,7 @@
   "cleanup": {
     "kicker": "Lecture seule · Plan de nettoyage",
     "title": "Désherber",
-    "subtitle": "Trouvez les doublons dans un ou plusieurs dossiers. Rien n'est importé dans SpectraLLM et aucun fichier n'est modifié.",
+    "subtitle": "Repérez les copies et les anciennes versions, puis obtenez la liste des documents à archiver. Rien n'est importé dans SpectraLLM et aucun fichier n'est modifié.",
     "disabledTitle": "Le module Désherber est désactivé sur ce serveur",
     "disabledDesc": "Activez spectra.cleaning.enabled=true (SPECTRA_CLEANING_ENABLED=true) et configurez vos racines autorisées en lecture seule dans la documentation.",
     "noRootsTitle": "Aucun dossier n'est accessible",
@@ -1724,7 +1724,6 @@
     "sideBySideFolder": "Dossier",
     "noTextExactOnly": "Comparé à l'identique seulement",
     "tabVersions": "Anciennes versions ({{count}})",
-    "toArchiveButton": "À archiver ({{count}})",
     "archiveVolumeSub": "{{size}} d'anciennes versions et documents confirmés à archiver (hors volume récupérable)",
     "versionsLatestNote": "La version dite « en vigueur » est la plus récente trouvée dans les dossiers analysés.",
     "versionsConfirmEstablished": "Confirmer les {{count}} familles à l'ordre établi",
@@ -1756,8 +1755,6 @@
     "versionsReject": "Ce ne sont pas des versions",
     "versionsConfirmedToast": "Famille confirmée : anciennes versions ajoutées à la liste À archiver",
     "versionsRejectedToast": "Famille écartée (les ajouts manuels restent dans la liste)",
-    "archiveTitle": "Documents à archiver",
-    "archiveTotals": "{{count}} document(s) · {{size}} au total",
     "archiveDisplayed": "{{displayed}} affiché(s) avec ces filtres",
     "archivePendingLink": "{{count}} famille(s) d'anciennes versions attendent encore votre avis",
     "archiveDownloadXlsx": "Télécharger le fichier Excel",
@@ -1778,7 +1775,6 @@
     "archiveRemovedToast": "Document retiré de la liste (la famille reste inchangée)",
     "archiveAdd": "À archiver",
     "archiveAddedToast": "Document ajouté à la liste À archiver",
-    "archiveBackToTabs": "Retour aux onglets",
     "sourceLocal": "Dossiers du serveur",
     "sourceSharePoint": "SharePoint",
     "sharePointNotConfigured": "SharePoint n'est pas configuré sur ce serveur. Vous pouvez analyser vos dossiers du serveur normalement ; consultez la documentation pour connecter SharePoint Online (lecture seule, Sites.Selected).",
@@ -1834,6 +1830,16 @@
     "sharePointOpenSiteHint": "Ouvrez le site (→) pour sélectionner une bibliothèque ou un dossier",
     "pathCopyFailed": "Impossible de copier le chemin dans le presse-papiers.",
     "exportDownloadFailed": "Le téléchargement de l'export a échoué : {{error}}",
-    "detailModifiedAt": "Modifié"
+    "detailModifiedAt": "Modifié",
+    "tabArchive": "À archiver ({{count}})",
+    "tabsLabel": "Étapes du tri",
+    "archiveHeadline": "{{size}} à archiver",
+    "archiveHeadlineSub": "{{count}} document(s) dans la liste",
+    "archiveDownloadFiltered": "Télécharger la liste filtrée",
+    "archiveFilterOriginLabel": "Origine",
+    "archiveFilterGedLabel": "Utilisation dans SpectraLLM",
+    "filterFolderLabel": "Dossier",
+    "sortLabel": "Trier par",
+    "serverPathsWarning": "Les emplacements de ces dossiers sont des chemins du serveur ; ils ne s'ouvrent pas depuis un poste : {{folders}}. Un administrateur peut déclarer leur chemin réseau (display-path)."
   }
 }

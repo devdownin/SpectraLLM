@@ -825,8 +825,43 @@ public class CleaningVersionService {
         return new CleaningDtos.BatchConfirmResult(targets.size(), archivedNow[0], totals[0], totals[1]);
     }
 
+    /** Filtres de la liste « À archiver », partagés par l'écran et l'export Excel. */
+    public record ArchiveFilter(Long folderId, String origin, Boolean ged, String q) {
+
+        public static final ArchiveFilter NONE = new ArchiveFilter(null, null, null, null);
+
+        public boolean active() {
+            return folderId != null || (origin != null && !origin.isBlank()) || ged != null
+                    || (q != null && !q.isBlank());
+        }
+
+        /** Conditions sur {@code cleaning_files f}. */
+        void appendTo(StringBuilder where, List<Object> params) {
+            if (folderId != null) {
+                where.append(" AND f.folder_id = ? ");
+                params.add(folderId);
+            }
+            if ("MANUAL".equalsIgnoreCase(origin)) {
+                where.append(" AND f.reason = 'USER_ARCHIVE' ");
+            } else if ("VERSION_FAMILY".equalsIgnoreCase(origin)) {
+                where.append(" AND (f.reason IS NULL OR f.reason <> 'USER_ARCHIVE') ");
+            }
+            if (Boolean.TRUE.equals(ged)) {
+                where.append(" AND f.ged_known = TRUE AND (f.ged_lifecycle IS NULL OR f.ged_lifecycle <> 'ARCHIVED') ");
+            } else if (Boolean.FALSE.equals(ged)) {
+                where.append(" AND (f.ged_known = FALSE OR f.ged_lifecycle = 'ARCHIVED') ");
+            }
+            if (q != null && !q.isBlank()) {
+                String like = "%" + CleaningQueryService.escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+                where.append(" AND (f.file_name_lower LIKE ? ESCAPE '\\' OR f.relative_path_lower LIKE ? ESCAPE '\\') ");
+                params.add(like);
+                params.add(like);
+            }
+        }
+    }
+
     public CleaningDtos.ArchiveListResponse listArchive(
-            String scanId, Long folderId, String origin, Boolean ged, String sort, String cursor, int limit) {
+            String scanId, ArchiveFilter filter, String sort, String cursor, int limit) {
         if (!scanRepo.existsById(scanId)) {
             throw new NoSuchElementException("Analyse introuvable : " + scanId);
         }
@@ -853,22 +888,7 @@ public class CleaningVersionService {
         List<Object> params = new ArrayList<>();
         params.add(scanId);
 
-        if (folderId != null) {
-            where.append(" AND f.folder_id = ? ");
-            params.add(folderId);
-        }
-        if (origin != null && !origin.isBlank()) {
-            if ("MANUAL".equalsIgnoreCase(origin)) {
-                where.append(" AND f.reason = 'USER_ARCHIVE' ");
-            } else if ("VERSION_FAMILY".equalsIgnoreCase(origin)) {
-                where.append(" AND (f.reason IS NULL OR f.reason <> 'USER_ARCHIVE') ");
-            }
-        }
-        if (Boolean.TRUE.equals(ged)) {
-            where.append(" AND f.ged_known = TRUE AND (f.ged_lifecycle IS NULL OR f.ged_lifecycle <> 'ARCHIVED') ");
-        } else if (Boolean.FALSE.equals(ged)) {
-            where.append(" AND (f.ged_known = FALSE OR f.ged_lifecycle = 'ARCHIVED') ");
-        }
+        filter.appendTo(where, params);
 
         Long displayed = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM cleaning_files f" + where, Long.class, params.toArray());

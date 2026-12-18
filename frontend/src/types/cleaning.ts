@@ -60,6 +60,8 @@ export interface CleaningFolderSummary {
   bytesSeen: number;
   removableCopies?: number;
   reclaimableBytes?: number;
+  /** Aucun display-path : les emplacements affichés sont ceux du serveur. */
+  serverPathsOnly?: boolean;
 }
 
 export interface CleaningFolderOverlap {
@@ -286,6 +288,13 @@ export interface CleaningArchiveItem {
   currentVersionName: string | null;
   currentVersionDisplayPath: string | null;
   gedActive: boolean;
+}
+
+export interface CleaningArchiveFilter {
+  folderId?: number;
+  origin?: string;
+  ged?: boolean;
+  q?: string;
 }
 
 export interface CleaningArchiveResponse {
