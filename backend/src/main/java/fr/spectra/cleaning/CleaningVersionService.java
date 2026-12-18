@@ -264,6 +264,30 @@ public class CleaningVersionService {
             }
         }
 
+        // 3c. Éditions annuelles (Budget_2023, Budget_2024_final) : même nom à l'année près ET texte proche.
+        // Réservé aux fichiers sans autre lien, pour ne pas affaiblir une famille déjà ordonnée.
+        Map<Integer, Integer> yearBySlot = new HashMap<>();
+        Map<String, List<Integer>> byYearBase = new LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            if (edges.containsKey(i) || slots.get(i).minhash() == null) continue;
+            CleaningVersionSignals.YearEdition ed = CleaningVersionSignals.parseYearEdition(slots.get(i).nameKey());
+            if (ed == null) continue;
+            yearBySlot.put(i, ed.year());
+            byYearBase.computeIfAbsent(ed.baseKey(), k -> new ArrayList<>()).add(i);
+        }
+        for (List<Integer> group : byYearBase.values()) {
+            for (int i = 0; i < group.size() && !cancelled.get(); i++) {
+                for (int j = i + 1; j < group.size(); j++) {
+                    int u = group.get(i);
+                    int v = group.get(j);
+                    if (yearBySlot.get(u).equals(yearBySlot.get(v))
+                            || similarityWithContainment(slots.get(u), slots.get(v)) < simThreshold) continue;
+                    edges.computeIfAbsent(u, k -> new HashMap<>()).put(v, true);
+                    edges.computeIfAbsent(v, k -> new HashMap<>()).put(u, true);
+                }
+            }
+        }
+
         if (edges.isEmpty() || cancelled.get()) {
             return new VersionsPhaseStats(0, 0, 0, 0, 0, 0);
         }
@@ -306,7 +330,10 @@ public class CleaningVersionService {
                     : CleaningModels.FamilyMembership.POSSIBLE;
 
             List<FileSlot> members = comp.stream().map(slots::get).toList();
-            OrderResult orderResult = classifyOrder(members);
+            // Un fichier daté n'a de lien que par l'année (3c) : toute sa famille est faite d'éditions annuelles.
+            OrderResult orderResult = yearBySlot.containsKey(comp.get(0))
+                    ? orderByYear(comp, slots, yearBySlot)
+                    : classifyOrder(members);
 
             String label = pickFamilyLabel(members);
             if (comp.size() > maxFamilySize) {
@@ -506,6 +533,22 @@ public class CleaningVersionService {
         // 4. WEAK signals only (file mtime, status word, archive folder) -> NEVER mark as OLD (§4.15.2)!
         for (FileSlot s : members) evidence.put(s.id(), buildEvidenceLabel(s));
         return new OrderResult(CleaningModels.OrderStatus.UNKNOWN, members, evidence, null);
+    }
+
+    /**
+     * Ordre des éditions annuelles, jamais ESTABLISHED : l'édition précédente peut rester à conserver,
+     * chaque famille demande donc une confirmation individuelle.
+     */
+    private static OrderResult orderByYear(List<Integer> comp, List<FileSlot> slots, Map<Integer, Integer> yearBySlot) {
+        List<Integer> sorted = new ArrayList<>(comp);
+        sorted.sort(Comparator.comparing((Integer i) -> yearBySlot.get(i)).reversed());
+        Map<Long, String> evidence = new HashMap<>();
+        for (int i : sorted) evidence.put(slots.get(i).id(), "Année " + yearBySlot.get(i) + " dans le nom");
+        boolean distinctYears = sorted.stream().map(yearBySlot::get).distinct().count() == sorted.size();
+        return new OrderResult(
+                distinctYears ? CleaningModels.OrderStatus.PROBABLE : CleaningModels.OrderStatus.UNKNOWN,
+                sorted.stream().map(slots::get).toList(), evidence,
+                "Éditions annuelles : vérifiez que les années précédentes ne sont plus à conserver.");
     }
 
     private static int compareStrong(FileSlot a, FileSlot b) {
@@ -821,6 +864,12 @@ public class CleaningVersionService {
             }
         });
 
+        // Comme une confirmation individuelle : reprise dans les analyses suivantes.
+        for (CleaningVersionFamilyEntity f : targets) {
+            decisionService.persistVersionFamilyDecision(scanId, f,
+                    memberRepo.findByFamilyIdOrderByVersionRankAscIdAsc(f.getId()), "CONFIRM", null);
+        }
+
         long[] totals = recomputeVersionAndArchiveSummary(scanId);
         return new CleaningDtos.BatchConfirmResult(targets.size(), archivedNow[0], totals[0], totals[1]);
     }
@@ -862,6 +911,12 @@ public class CleaningVersionService {
 
     public CleaningDtos.ArchiveListResponse listArchive(
             String scanId, ArchiveFilter filter, String sort, String cursor, int limit) {
+        return listArchive(scanId, filter, sort, null, cursor, limit);
+    }
+
+    /** {@code dir} : « asc » ou « desc » ; sinon l'ordre habituel de la colonne (taille décroissante). */
+    public CleaningDtos.ArchiveListResponse listArchive(
+            String scanId, ArchiveFilter filter, String sort, String dir, String cursor, int limit) {
         if (!scanRepo.existsById(scanId)) {
             throw new NoSuchElementException("Analyse introuvable : " + scanId);
         }
@@ -894,12 +949,15 @@ public class CleaningVersionService {
                 "SELECT COUNT(*) FROM cleaning_files f" + where, Long.class, params.toArray());
         long displayedCount = displayed != null ? displayed : 0L;
 
-        String orderBy = switch (sort != null ? sort.toLowerCase(Locale.ROOT) : "folder") {
-            case "name" -> " ORDER BY f.file_name_lower ASC, f.id ASC ";
-            case "date" -> " ORDER BY f.modified_at ASC, f.id ASC ";
-            case "size" -> " ORDER BY f.size_bytes DESC, f.id ASC ";
-            default -> " ORDER BY f.folder_id ASC, f.relative_path_lower ASC, f.id ASC ";
-        };
+        String column = sort != null ? sort.toLowerCase(Locale.ROOT) : "folder";
+        boolean desc = "desc".equalsIgnoreCase(dir) || (!"asc".equalsIgnoreCase(dir) && "size".equals(column));
+        String way = desc ? " DESC" : " ASC";
+        String orderBy = " ORDER BY " + switch (column) {
+            case "name" -> "f.file_name_lower" + way;
+            case "date" -> "f.modified_at" + way + " NULLS LAST";
+            case "size" -> "f.size_bytes" + way;
+            default -> "f.folder_id" + way + ", f.relative_path_lower" + way;
+        } + ", f.id ASC ";
 
         long offset = decodeOffset(cursor);
         List<Object> pageParams = new ArrayList<>(params);
@@ -959,6 +1017,65 @@ public class CleaningVersionService {
 
         long[] totals = recomputeVersionAndArchiveSummary(scanId);
         return Map.of("scanId", scanId, "fileId", fileId, "archiveCount", totals[0], "archiveBytes", totals[1]);
+    }
+
+    public static final int MAX_BULK_IDS = 1_000;
+
+    /**
+     * Ajoute ou retire plusieurs documents : soit les {@code fileIds} cochés, soit tous ceux des critères
+     * (documents anciens pour ADD, filtres de la liste pour REMOVE). {@code expectedCount} est le nombre
+     * affiché à l'écran : s'il a changé, rien n'est modifié.
+     */
+    public CleaningDtos.ArchiveBulkResult bulkArchive(String scanId, CleaningDtos.ArchiveBulkRequest req) {
+        requireEditableScan(scanId);
+        boolean add = "ADD".equalsIgnoreCase(req.action());
+        if (!add && !"REMOVE".equalsIgnoreCase(req.action())) {
+            throw new IllegalArgumentException("Action attendue : ADD ou REMOVE.");
+        }
+        StringBuilder where = new StringBuilder(" WHERE f.scan_id = ? ");
+        List<Object> params = new ArrayList<>();
+        params.add(scanId);
+        // Une copie exacte en trop ne s'archive pas : c'est l'exemplaire à garder qui compte (§4.15.3).
+        where.append(add
+                ? " AND (f.suggestion IS NULL OR f.suggestion NOT IN ('REMOVE_CANDIDATE', 'TO_ARCHIVE')) "
+                : " AND f.suggestion = 'TO_ARCHIVE' ");
+        boolean byIds = req.fileIds() != null;
+        if (byIds) {
+            List<Long> ids = req.fileIds().stream().filter(Objects::nonNull).distinct().toList();
+            if (ids.isEmpty() || ids.size() > MAX_BULK_IDS) {
+                throw new IllegalArgumentException("Sélectionnez entre 1 et " + MAX_BULK_IDS + " documents.");
+            }
+            where.append(" AND f.id IN (").append(String.join(", ", Collections.nCopies(ids.size(), "?"))).append(") ");
+            params.addAll(ids);
+        } else {
+            if (req.expectedCount() == null) {
+                throw new IllegalArgumentException("expectedCount est requis pour une action sur toute la liste.");
+            }
+            if (add) {
+                if (req.olderThanYears() == null) {
+                    throw new IllegalArgumentException("olderThanYears est requis pour ajouter sans sélection.");
+                }
+                CleaningQueryService.appendNotModifiedSince(where, params, req.olderThanYears());
+            }
+            new ArchiveFilter(req.folderId(), add ? null : req.origin(), add ? null : req.ged(), req.q())
+                    .appendTo(where, params);
+        }
+        String update = add
+                ? "UPDATE cleaning_files f SET suggestion = 'TO_ARCHIVE', reason = 'USER_ARCHIVE', choice_source = 'USER'"
+                : "UPDATE cleaning_files f SET suggestion = 'NO_ACTION', reason = NULL, choice_source = 'USER'";
+        Integer changed = txTemplate.execute(st -> {
+            int count = jdbcTemplate.update(update + where, params.toArray());
+            if (!byIds && count != req.expectedCount()) {
+                throw new IllegalStateException("La liste a changé (" + count + " documents au lieu de "
+                        + req.expectedCount() + "). Rechargez-la avant de recommencer.");
+            }
+            return count;
+        });
+        long done = changed != null ? changed : 0L;
+        long[] totals = recomputeVersionAndArchiveSummary(scanId);
+        return new CleaningDtos.ArchiveBulkResult(done,
+                byIds ? req.fileIds().stream().filter(Objects::nonNull).distinct().count() - done : 0L,
+                totals[0], totals[1]);
     }
 
     /**

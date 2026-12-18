@@ -25,6 +25,10 @@ const mockListFiles = vi.fn();
 const mockStartScan = vi.fn();
 const mockTestSharePointConnection = vi.fn();
 const mockDownloadBlob = vi.fn();
+const mockBulkArchive = vi.fn();
+const mockImportArchive = vi.fn();
+const mockListDecisions = vi.fn();
+const mockDeleteDecision = vi.fn();
 
 vi.mock('../services/cleaningApi', () => ({
   cleaningApi: {
@@ -38,6 +42,10 @@ vi.mock('../services/cleaningApi', () => ({
     listVersionFamilies: (...args: unknown[]) => mockListVersionFamilies(...args),
     listArchive: (...args: unknown[]) => mockListArchive(...args),
     archiveXlsxUrl: (id: string, filter: object) => `/api/ged/cleaning/scans/${id}/archive.xlsx?${JSON.stringify(filter)}`,
+    bulkArchive: (...args: unknown[]) => mockBulkArchive(...args),
+    importArchive: (...args: unknown[]) => mockImportArchive(...args),
+    listDecisions: (...args: unknown[]) => mockListDecisions(...args),
+    deleteDecision: (...args: unknown[]) => mockDeleteDecision(...args),
     downloadBlob: (...args: unknown[]) => mockDownloadBlob(...args),
     listGroupFiles: (...args: unknown[]) => mockListGroupFiles(...args),
     listFiles: (...args: unknown[]) => mockListFiles(...args),
@@ -323,7 +331,7 @@ describe('Cleanup page (Lot 2)', () => {
     );
 
     // Reclaimable space remains 0 despite similarities
-    expect(await screen.findByText(/0 o/i)).toBeInTheDocument();
+    expect(await screen.findByText(/0 (o|B)\b/i)).toBeInTheDocument();
     // DIFFERENT_VALUES warning badge is displayed
     expect((await screen.findAllByText(/Montants, nombres ou dates différents|Different amounts, numbers or dates/i)).length).toBeGreaterThan(0);
 
@@ -390,7 +398,7 @@ describe('Cleanup page (Lot 2)', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('\\\\srv\\a\\RH\\Procedure_v3.docx')).toBeInTheDocument();
+    expect((await screen.findAllByText('\\\\srv\\a\\RH\\Procedure_v3.docx'))[0]).toBeInTheDocument();
     const downloadBtn = await screen.findByRole('button', { name: /Télécharger le fichier Excel|Download Excel file/i });
     fireEvent.click(downloadBtn);
     await waitFor(() => {
@@ -950,5 +958,117 @@ describe('Cleanup page (Lot 2)', () => {
       expect(mockGetScan).toHaveBeenCalledWith('scan-hist');
     });
     expect(await screen.findByText('Docs')).toBeInTheDocument();
+  });
+
+  const enabledCaps = {
+    data: {
+      enabled: true, activeScanId: null, roots: [],
+      limits: { maxFolders: 20, maxFiles: 200000, concurrency: 2, maxSubfoldersPerLevel: 100, asyncExportThreshold: 5000, similarityThreshold: 0.85 },
+      sources: { local: { enabled: true, available: true }, sharepoint: { enabled: false, configured: false } },
+    },
+  };
+  const file = (id: number) => ({
+    id, folderId: 1, folderLabel: 'RH', sourceType: 'LOCAL', relativePath: `doc-${id}.txt`, displayPath: `/srv/rh/doc-${id}.txt`,
+    sizeBytes: 100 * id, modifiedAt: '2018-03-12T10:00:00Z', extension: 'txt', sha256: `sha-${id}`, issue: null,
+    suggestion: 'NO_ACTION', reason: null, referenceFileId: null, choiceSource: null, gedKnown: false, gedLifecycle: null,
+    groupSize: 0, reclaimableBytes: 0,
+  });
+  const open = (url: string) => {
+    mockGetCapabilities.mockResolvedValue(enabledCaps);
+    mockListScans.mockResolvedValue({ data: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } });
+    mockGetScan.mockResolvedValue({
+      data: {
+        id: 's1', label: 'Lots B et C', status: 'COMPLETED', phase: null, filesSeen: 3, filesFailed: 0, bytesSeen: 1,
+        phaseDone: 3, phaseTotal: 3, algorithmVersion: '2.0.0', error: null, createdAt: '2026-12-16T10:00:00Z',
+        completedAt: '2026-12-16T10:01:00Z', folders: [],
+        summary: {
+          totalFiles: 3, totalBytes: 1, hashedFiles: 3, exactGroups: 0, exactCopiesRemovable: 0, reclaimableBytes: 0,
+          acrossFolderGroups: 0, hardLinkFiles: 0, archiveCount: 120, archiveBytes: 10, issueCounts: {}, folders: [],
+          folderOverlaps: [], duplicateMountWarnings: [], absorbedFolders: [], incompleteFolders: [],
+          maxFilesReached: false, durationMs: 1, algorithmVersion: '2.0.0',
+        },
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[url]}><Cleanup /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+
+  it('Lot B: sorts the archive table, removes picked documents, and shows the page number', async () => {
+    mockListArchive.mockResolvedValue({
+      data: {
+        totalCount: 120, totalBytes: 10, displayedCount: 120, pendingFamiliesCount: 0, nextCursor: 'c2',
+        items: [1, 2].map(id => ({ origin: 'MANUAL', familyId: null, currentVersionName: null, currentVersionDisplayPath: null, gedActive: false, file: file(id) })),
+      },
+    });
+    mockBulkArchive.mockResolvedValue({ data: { changed: 1, skipped: 0, archiveCount: 119, archiveBytes: 9 } });
+    open('/cleanup?scan=s1&view=archive');
+
+    expect(await screen.findByText(/Page 1 (sur|of) 3/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^(Taille|Size)$/ }));
+    await waitFor(() => expect(mockListArchive).toHaveBeenLastCalledWith('s1', expect.objectContaining({ sort: 'size', dir: 'desc' })));
+    expect(await screen.findByRole('columnheader', { name: /^(Taille|Size)$/ })).toHaveAttribute('aria-sort', 'descending');
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /doc-2\.txt/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Retirer de la liste|Remove from list/ }));
+    await waitFor(() => expect(mockBulkArchive).toHaveBeenCalledWith('s1', { action: 'REMOVE', fileIds: [2] }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /doc-2\.txt/ })).not.toBeChecked());
+  });
+
+  it('Lot B: adds every matching old document after confirmation', async () => {
+    mockListFiles.mockResolvedValue({ data: { items: [file(1), file(2)], nextCursor: 'c2', previousCursor: null, total: 80 } });
+    mockBulkArchive.mockResolvedValue({ data: { changed: 80, skipped: 0, archiveCount: 80, archiveBytes: 9 } });
+    open('/cleanup?scan=s1&view=review&motif=STALE&years=10');
+
+    await waitFor(() => expect(mockListFiles).toHaveBeenCalledWith('s1', expect.objectContaining({ olderThanYears: 10 })));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Sélectionner la page|Select page/i }));
+    fireEvent.click(screen.getByRole('button', { name: /les 80 documents|all 80 matching/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ajouter à la liste|Add to the/ }));
+    expect(mockBulkArchive).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Confirmer|Confirm)$/ }));
+    await waitFor(() => expect(mockBulkArchive).toHaveBeenCalledWith('s1',
+      { action: 'ADD', folderId: undefined, q: undefined, expectedCount: 80, olderThanYears: 10 }));
+  });
+
+  it('Lot C: previews the completed Excel file before archiving', async () => {
+    const rows = [{ row: 2, fileName: 'a.txt', location: '/srv/a.txt', archivedOn: '2026-01-15', newLocation: '/coffre/a.txt', status: 'READY', detail: null }];
+    mockImportArchive
+      .mockResolvedValueOnce({ data: { applied: false, filledRows: 1, counts: { READY: 1 }, rows, truncated: false } })
+      .mockResolvedValueOnce({ data: { applied: true, filledRows: 1, counts: { ARCHIVED: 1 }, rows: [{ ...rows[0], status: 'ARCHIVED' }], truncated: false } });
+    open('/cleanup?scan=s1&view=archive');
+    mockListArchive.mockResolvedValue({ data: { totalCount: 0, totalBytes: 0, displayedCount: 0, pendingFamiliesCount: 0, items: [], nextCursor: null } });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Importer l'Excel|Import completed/ }));
+    const xlsx = new File(['x'], 'liste.xlsx');
+    fireEvent.change(screen.getByLabelText(/Fichier Excel complété|Completed Excel file \(/), { target: { files: [xlsx] } });
+    const apply = await screen.findByRole('button', { name: /Archiver 1 document|Archive 1 document/ });
+    expect(mockImportArchive).toHaveBeenCalledTimes(1);
+    expect(mockImportArchive).toHaveBeenCalledWith(xlsx, false);
+    fireEvent.click(apply);
+    expect(await screen.findByText(/1 document\(s\) (archivé\(s\)|archived) (dans|in) SpectraLLM/)).toBeInTheDocument();
+    expect(mockImportArchive).toHaveBeenLastCalledWith(xlsx, true);
+    expect(screen.queryByRole('button', { name: /Archiver 1 document|Archive 1 document/ })).not.toBeInTheDocument();
+  });
+
+  it('Lot C: lists, searches and deletes saved decisions', async () => {
+    mockListDecisions.mockResolvedValue({
+      data: {
+        totalElements: 1, actorNotice: '',
+        content: [{ id: 7, sha256: 's', realPath: '/srv/note.txt', decision: 'KEEP', targetSha256: null, targetRealPath: null,
+          familyLabel: null, reason: null, actor: 'api', decidedAt: '2026-12-01T10:00:00Z', sourceScanId: null }],
+      },
+    });
+    mockDeleteDecision.mockResolvedValue({});
+    open('/cleanup?decisions=1');
+
+    expect(await screen.findByText('/srv/note.txt')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'note' } });
+    await waitFor(() => expect(mockListDecisions).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'note', page: 0 })));
+    fireEvent.click(await screen.findByRole('button', { name: /note\.txt/ }));
+    expect(mockDeleteDecision).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^(Supprimer la décision|Delete decision)$/ }));
+    await waitFor(() => expect(mockDeleteDecision).toHaveBeenCalledWith(7));
   });
 });

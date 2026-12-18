@@ -40,23 +40,9 @@ local**. La trajectoire vise trois choses :
 
 ### Désherber
 
-> Livrés : copies exactes, quasi-copies, familles de versions, SharePoint, liste à archiver avec
-> emplacement exact, recherche, filtres et export Excel — voir le [CHANGELOG](../CHANGELOG.md).
-
-**Traiter de gros volumes (lot B)**
-
-- Tableau dense et triable, avec en-tête fixe, à la place des fiches.
-- Ajout et retrait en lot dans la liste à archiver.
-- Repérage des documents non modifiés depuis un nombre d'années choisi.
-- Regroupement des versions nommées par année : `Budget_2023` et `Budget_2024_final` sont
-  aujourd'hui de simples quasi-copies.
-- Numéro de page dans les listes, et suppression d'une analyse rangée dans un menu.
-
-**Boucler l'archivage (lot C)**
-
-- Réimport de l'Excel complété (« Archivé le », « Nouvel emplacement »), qui passe les documents en
-  `ARCHIVED` dans la GED après confirmation.
-- Écran des décisions passées, pour les relire et les annuler (l'API existe).
+> Livrés : copies exactes, quasi-copies, familles de versions (éditions annuelles comprises),
+> SharePoint, documents anciens, liste à archiver triable avec actions en lot, export Excel puis
+> réimport vers la GED, décisions enregistrées — voir le [CHANGELOG](../CHANGELOG.md).
 
 **À éprouver** : locataire SharePoint réel, grands volumes, scripts `start.bat` et `stop.bat`.
 

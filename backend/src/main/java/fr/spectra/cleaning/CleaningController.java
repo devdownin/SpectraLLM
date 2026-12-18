@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
@@ -38,6 +39,7 @@ public class CleaningController {
     private final CleaningDecisionService decisionService;
     private final CleaningDiffService diffService;
     private final CleaningLlmAssistService llmAssistService;
+    private final CleaningArchiveImportService archiveImportService;
 
     public CleaningController(CleaningProperties properties,
                               LocalCleaningSource localSource,
@@ -50,7 +52,8 @@ public class CleaningController {
                               CleaningArchiveExportService archiveExportService,
                               CleaningDecisionService decisionService,
                               CleaningDiffService diffService,
-                              CleaningLlmAssistService llmAssistService) {
+                              CleaningLlmAssistService llmAssistService,
+                              CleaningArchiveImportService archiveImportService) {
         this.properties = properties;
         this.localSource = localSource;
         this.sharePointSource = sharePointSource;
@@ -63,6 +66,7 @@ public class CleaningController {
         this.decisionService = decisionService;
         this.diffService = diffService;
         this.llmAssistService = llmAssistService;
+        this.archiveImportService = archiveImportService;
     }
 
     @GetMapping("/capabilities")
@@ -265,13 +269,17 @@ public class CleaningController {
             @RequestParam(required = false) String reason,
             @RequestParam(required = false) Long folderId,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer olderThanYears,
             @RequestParam(defaultValue = "id") String sort,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit) {
         try {
-            return ResponseEntity.ok(queryService.listFiles(id, issue, suggestion, reason, folderId, q, sort, cursor, limit));
+            return ResponseEntity.ok(queryService.listFiles(
+                    id, issue, suggestion, reason, folderId, q, olderThanYears, sort, cursor, limit));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
@@ -504,13 +512,49 @@ public class CleaningController {
             @RequestParam(required = false) Boolean ged,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "folder") String sort,
+            @RequestParam(required = false) String dir,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit) {
         try {
             return ResponseEntity.ok(versionService.listArchive(id,
-                    new CleaningVersionService.ArchiveFilter(folderId, origin, ged, q), sort, cursor, limit));
+                    new CleaningVersionService.ArchiveFilter(folderId, origin, ged, q), sort, dir, cursor, limit));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PostMapping("/scans/{id}/archive/bulk")
+    @Operation(summary = "Ajoute ou retire plusieurs documents de la liste À archiver (sélection ou critères)")
+    public ResponseEntity<?> bulkArchive(@PathVariable String id, @RequestBody CleaningDtos.ArchiveBulkRequest request) {
+        try {
+            return ResponseEntity.ok(versionService.bulkArchive(id, request));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping(value = "/archive-import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Relit un archive.xlsx complété ; avec apply=true, passe les documents archivés en ARCHIVED dans la GED")
+    public ResponseEntity<?> importArchive(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean apply,
+            @RequestParam(defaultValue = "api") String actor) {
+        if (!properties.isEnabled()) {
+            return ResponseEntity.status(409).body(Map.of("error", "Le module Désherber est désactivé."));
+        }
+        if (file.getSize() > CleaningArchiveImportService.MAX_BYTES) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Fichier trop volumineux (20 Mo au plus)."));
+        }
+        try (var in = file.getInputStream()) {
+            return ResponseEntity.ok(archiveImportService.importWorkbook(in, apply, actor));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Fichier Excel illisible."));
         }
     }
 

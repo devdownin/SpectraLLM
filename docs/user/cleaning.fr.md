@@ -8,7 +8,7 @@ La page **Désherber** (`/cleanup`) permet d’analyser des dossiers locaux du s
 
 ## Principes et garanties (V1)
 
-- **100 % lecture seule** : le module ne supprime, ne déplace et ne modifie jamais aucun fichier source ni aucune fiche GED. Toutes les décisions restent des propositions jusqu’à l’export et l’action manuelle de l’utilisateur ou de l’administrateur.
+- **100 % lecture seule** : le module ne supprime, ne déplace et ne modifie jamais aucun fichier source. Seules deux actions, toujours confirmées par l’utilisateur, mettent à jour la GED : appliquer une famille de versions et importer l’Excel complété. Toutes les autres décisions restent des propositions jusqu’à l’export et l’action manuelle de l’utilisateur ou de l’administrateur.
 - **Désactivé par défaut** : activer explicitement `SPECTRA_CLEANING_ENABLED=true`.
 - **Confidentialité stricte** :
   - Aucun texte brut de document n’est stocké en base de données, dans les journaux ni dans les exports (seules des empreintes SHA-256, QuickXorHash, empreintes de contenu Office et signatures MinHash sont conservées).
@@ -103,7 +103,7 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 
 ## Parcours utilisateur (`/cleanup`)
 
-L’interface suit un parcours guidé en 4 étapes :
+L’interface suit un parcours guidé en 5 étapes :
 
 1. **Choisir les dossiers** : sélectionner un ou plusieurs dossiers locaux autorisés et/ou bibliothèques SharePoint Online (jusqu’à 20 dossiers et 200 000 fichiers par défaut). Un bouton **Tester la connexion** vérifie l’accès Entra ID / Microsoft Graph avant de lancer l’analyse.
 2. **Analyser** : suivre l’avancement en temps réel dans le **Centre de tâches** (SSE) et sur la page : nombre de fichiers trouvés pendant l’inventaire, volume comparé pendant le hachage, puis pourcentage pour la comparaison des textes, la recherche des anciennes versions et la préparation du plan. Les fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`, `Thumbs.db`), les raccourcis SharePoint (`remoteItem`) et les carnets OneNote sont ignorés et comptabilisés.
@@ -111,16 +111,19 @@ L’interface suit un parcours guidé en 4 étapes :
    - **Copies exactes** : détectées par empreinte binaire (`SHA-256` local, `QuickXorHash` SharePoint, comparaison croisée local ↔ SharePoint) ainsi que par empreinte de contenu Office (`SAME_OFFICE_CONTENT` pour DOCX/XLSX/PPTX dont seules les métadonnées diffèrent).
    - **Quasi-copies texte** : extraction texte bornée en taille et en temps, normalisation, indexation **MinHash LSH** (`seuil = 0,85` par défaut), distinction entre `SAME_TEXT` (même texte dans un autre format) et `DIFFERENT_VALUES` (formulaires/factures à montants ou dates divergents, protégés).
    - **Anciennes versions** : regroupement en familles (nomenclature de version, dates, références `supersedes`, similarité texte) et classement `VERSION_LATEST` / `VERSION_OLDER`.
+   - **Éditions annuelles** : `Budget_2023` et `Budget_2024_final` sont regroupés si leurs textes sont proches. L’ordre reste « probable » : chaque famille se confirme individuellement, car l’année précédente peut devoir être conservée.
+   - **Documents anciens** : dans « À vérifier », le motif **Non modifiés depuis longtemps** liste les documents sans modification depuis 2, 3, 5 ou 10 ans. Cochez-les, ou sélectionnez toute la liste, pour les ajouter à « À archiver ». La date est celle du fichier : une copie récente peut la fausser.
    - **Corrections et annulation** : définir des **dossiers préférés** de référence, décider par groupe (`KEEP_THIS`, `KEEP_ALL`, `IGNORE_GROUP`), appliquer des **actions en lot** (asynchrones au-delà de 1 000 groupes via SSE) et annuler atomiquement une correction ou un lot (bouton **Annuler**, jeton `undoToken`). L’annulation restaure aussi les décisions enregistrées ; les 20 dernières corrections de chaque analyse sont conservées en base et restent annulables après un redémarrage du serveur.
 4. **Exporter** :
    - **CSV** (avec protection anti-formules Excel) et **XLSX** des groupes — incluant le **plan validé** (`scope=validated`, `plan-valide-AAAA-MM-JJ.*`) distinct du plan proposé (avec rappel que l’acteur reste indicatif sans authentification).
    - **`archive.xlsx`** (génération streaming `SXSSFWorkbook`) : liste de l’onglet **À archiver**, limitée à la recherche et aux filtres affichés (la feuille « À lire » le signale), avec l’emplacement exact de chaque document, des liens cliquables **« Ouvrir »** pour SharePoint et colonne **étiquette de rétention**.
+5. **Signaler ce qui est archivé** : après avoir déplacé les fichiers avec vos outils, remplissez « Archivé le » (et « Nouvel emplacement » si besoin), puis **Importer l’Excel complété**. Un aperçu indique le sort de chaque ligne. Après confirmation, les documents connus de SpectraLLM passent en `ARCHIVED` : ils ne servent plus aux réponses ni aux nouveaux datasets. La date et le nouvel emplacement figurent dans le journal d’audit du document. Le rapprochement se fait par l’empreinte SHA-256 : ne modifiez pas cette colonne.
 
 ---
 
 ## Revue humaine avancée (P2)
 
-- **Décisions conservées d’un scan à l’autre (`cleaning_decisions`)** : les décisions (`KEEP`, `REMOVE_PLANNED`, `IGNORE_GROUP`, `VERSION_OF`, `NOT_A_VERSION`) sont automatiquement reprises au scan suivant dès que le chemin réel et l’empreinte SHA-256 sont inchangés, même dans un autre groupe de dossiers. Si un fichier a été modifié depuis la décision précédente, il est marqué **« Modifié — à revoir »** (`NEEDS_REVIEW`).
+- **Décisions conservées d’un scan à l’autre (`cleaning_decisions`)** : les décisions (`KEEP`, `REMOVE_PLANNED`, `IGNORE_GROUP`, `VERSION_OF`, `NOT_A_VERSION`) sont automatiquement reprises au scan suivant dès que le chemin réel et l’empreinte SHA-256 sont inchangés, même dans un autre groupe de dossiers. Si un fichier a été modifié depuis la décision précédente, il est marqué **« Modifié — à revoir »** (`NEEDS_REVIEW`). Le menu **Autres actions › Décisions enregistrées** permet de les chercher et de les supprimer.
 - **Familles confirmées et nouvelles versions** : une famille confirmée est reprise automatiquement ; si une version plus récente apparaît, elle est **proposée en tête de famille** sans remplacer la version en vigueur tant que l’utilisateur n’a pas confirmé.
 - **Comparaison de texte à la demande** : le bouton **Comparer le texte** extrait le texte à la volée, affiche les passages différents et ne stocke jamais le texte brut.
 - **Aide facultative du modèle (LLM)** : désactivée par défaut (`SPECTRA_CLEANING_LLM_ASSIST_ENABLED=false`) et réservée aux cas ambigus (familles « possibles » ou à l’ordre inconnu, copies proches non résolues — jamais sur les familles à l’ordre établi). Les extraits sont traités comme données non fiables, chaque citation est vérifiée dans le texte source côté serveur (sinon la réponse est rejetée), et le résultat s’affiche **« Suggestion du modèle »** sans jamais confirmer automatiquement une famille. Le module reste 100 % utilisable sans LLM.
