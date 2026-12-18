@@ -1,6 +1,8 @@
 package fr.spectra.controller;
 
+import fr.spectra.config.ApiKeyFilter;
 import fr.spectra.config.SseAuthService;
+import fr.spectra.config.UiSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -8,7 +10,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,9 +30,54 @@ import java.util.Map;
 public class AuthController {
 
     private final SseAuthService sseAuthService;
+    private final UiSessionService uiSessions;
+    private final ApiKeyFilter apiKeyFilter;
 
-    public AuthController(SseAuthService sseAuthService) {
+    public AuthController(SseAuthService sseAuthService, UiSessionService uiSessions, ApiKeyFilter apiKeyFilter) {
         this.sseAuthService = sseAuthService;
+        this.uiSessions = uiSessions;
+        this.apiKeyFilter = apiKeyFilter;
+    }
+
+    public record AuthStatus(boolean required, boolean authenticated) {}
+
+    @GetMapping("/status")
+    @Operation(summary = "Indique si une clé API est exigée et si le navigateur a une session valide (public)")
+    public AuthStatus status(@CookieValue(name = UiSessionService.COOKIE_NAME, required = false) String session) {
+        boolean required = apiKeyFilter.isKeyRequired();
+        return new AuthStatus(required, !required || uiSessions.isValid(session));
+    }
+
+    @PostMapping("/session")
+    @Operation(summary = "Ouvre une session de l'interface web (en-tête X-API-Key exigé)")
+    public ResponseEntity<Map<String, Object>> openSession(HttpServletRequest request) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, uiCookie(request, uiSessions.open(), uiSessions.ttlSeconds()))
+                .body(Map.of("expiresInSeconds", uiSessions.ttlSeconds()));
+    }
+
+    @DeleteMapping("/session")
+    @Operation(summary = "Ferme la session de l'interface web")
+    public ResponseEntity<Void> closeSession(
+            @CookieValue(name = UiSessionService.COOKIE_NAME, required = false) String session,
+            HttpServletRequest request) {
+        uiSessions.close(session);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, uiCookie(request, "", 0))
+                .build();
+    }
+
+    private static String uiCookie(HttpServletRequest request, String value, long maxAgeSeconds) {
+        // TLS terminé par un proxy : la requête arrive en HTTP, seul cet en-tête dit ce que voit le navigateur.
+        boolean https = request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+        return ResponseCookie.from(UiSessionService.COOKIE_NAME, value)
+                .httpOnly(true)
+                .secure(https)
+                .sameSite("Strict")
+                .path("/api")
+                .maxAge(maxAgeSeconds)
+                .build()
+                .toString();
     }
 
     @PostMapping("/sse-session")

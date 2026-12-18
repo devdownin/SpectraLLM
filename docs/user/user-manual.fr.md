@@ -89,6 +89,12 @@ Exemple de réponse résumée :
 
 ---
 
+### Protéger l'accès par une clé
+
+Avec `SPECTRA_API_KEY` dans `.env`, l'API et l'interface exigent cette clé (obligatoire avec le profil `prod`). L'écran de connexion la demande une fois, puis garde une session de 12 h (`SPECTRA_UI_SESSION_TTL_SECONDS`). L'icône de l'en-tête permet de se déconnecter. Il n'y a qu'une clé, sans comptes : toute personne connectée a tous les droits.
+
+Si l'interface n'est pas ouverte sur `localhost` et passe par HTTPS ou par un port autre que 80, déclarer son adresse : `SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS=https://spectra.exemple.fr`. Sans cela, la connexion est refusée (403).
+
 ### Installation cloisonnée (air-gapped)
 
 Le principe tient en une phrase : **la construction des images a besoin du réseau, l'exécution

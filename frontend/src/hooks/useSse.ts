@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { onSessionRestored } from '../lib/session';
 
 export type SseStatus = 'connecting' | 'open' | 'closed';
 
@@ -82,8 +83,18 @@ export function useSse<T>(url: string, options?: SseOptions<T>) {
 
     connect();
 
+    // Session expirée : les tentatives s'épuisent en 401. Reprendre après la reconnexion.
+    const unsubscribe = onSessionRestored(() => {
+      if (es?.readyState === EventSource.OPEN) return;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      es?.close();
+      retriesRef.current = 0;
+      connect();
+    });
+
     return () => {
       closedByUs = true;
+      unsubscribe();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       es?.close();
     };

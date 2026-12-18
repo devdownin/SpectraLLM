@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Écran de connexion de l'interface web
+
+- **Connexion par clé API :** avec `SPECTRA_API_KEY`, l'interface recevait des 401 partout. Elle demande maintenant la clé et l'échange (`POST /api/auth/session`) contre un cookie `HttpOnly` de 12 h (`SPECTRA_UI_SESSION_TTL_SECONDS`) ; la clé n'est pas conservée dans le navigateur. À l'expiration, la page et la saisie en cours sont gardées. Bouton de déconnexion dans l'en-tête. Sans clé configurée, rien ne change.
+- **CORS sans cookies :** `allowCredentials` repasse à `false` ; une page servie sur un autre port de localhost aurait pu agir avec la session ouverte. `SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS` est transmis par Compose : à renseigner derrière HTTPS ou sur un port autre que 80.
+
 ### Ajouté — Désherber avec Docker Compose
 
 - **Overlay `docker-compose.cleaning.yml` :** active le module, monte le dossier à analyser et le fichier `data/config/cleaning.yml` (modèle : `deploy/docker/cleaning.example.yml`) en lecture seule, et transmet le secret Entra ID `SPECTRA_SP_SECRET`. `start` et `stop` (`.sh` et `.bat`) l'incluent dès que `SPECTRA_CLEANING_ENABLED=true` et que le fichier existe. Les racines nommées et SharePoint demandaient une surcharge manuelle.

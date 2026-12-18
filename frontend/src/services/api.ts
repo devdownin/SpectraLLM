@@ -1,15 +1,25 @@
 import axios from 'axios';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '../lib/apiError';
+import { notifyUnauthorized } from '../lib/session';
 import type { RankingSignals } from '../types/api';
+
+/**
+ * Exigé par l'API pour toute écriture authentifiée par le cookie de session : un autre site ne peut
+ * pas poser cet en-tête, donc pas agir au nom de l'utilisateur.
+ */
+const UI_HEADER = { 'X-Requested-With': 'SpectraUI' };
 
 const api = axios.create({
   baseURL: '/api',
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    ...UI_HEADER,
   },
 });
+
+const LOGIN_PATH = '/auth/session';
 
 // Gestion globale des erreurs : signale les pannes réseau et les erreurs serveur
 // (5xx) que les pages ne gèrent généralement pas. Les 4xx restent traitées
@@ -26,6 +36,8 @@ api.interceptors.response.use(
         id: 'api-network-error',
         description: 'The Spectra service is unreachable.',
       });
+    } else if (status === 401 && error.config?.url !== LOGIN_PATH) {
+      notifyUnauthorized();
     } else if (status >= 500) {
       toast.error('Server error', { id: 'api-server-error', description: message });
     }
@@ -34,6 +46,11 @@ api.interceptors.response.use(
 );
 
 export const authApi = {
+  getStatus: () => api.get<{ required: boolean; authenticated: boolean }>('/auth/status'),
+  /** Échange la clé contre un cookie HttpOnly ; la clé ne part que dans cette requête. */
+  login: (apiKey: string) =>
+    api.post<{ expiresInSeconds: number }>(LOGIN_PATH, undefined, { headers: { 'X-API-Key': apiKey } }),
+  logout: () => api.delete<void>(LOGIN_PATH),
   createSseSession: () =>
     api.post<{ token: string; expiresInSeconds: number; sessionTtlSeconds: number; cookieSet: boolean }>('/auth/sse-session'),
   clearSseSession: () => api.delete<{ cleared: boolean }>('/auth/sse-session'),
@@ -355,10 +372,11 @@ export const queryApi = {
     }
     const response = await fetch('/api/query/stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...UI_HEADER },
       body: JSON.stringify(body),
       signal,
     });
+    if (response.status === 401) notifyUnauthorized();
 
     if (!response.ok || !response.body) {
       throw new Error(`HTTP ${response.status}`);

@@ -43,7 +43,9 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .exposedHeaders("Content-Type", "X-Requested-With")
-                .allowCredentials(true)
+                // Pas de cookies entre origines : l'interface et l'API partagent la même (nginx, proxy Vite).
+                // Les accepter laisserait toute page servie sur localhost agir avec la session ouverte.
+                .allowCredentials(false)
                 .maxAge(3600);
     }
 }

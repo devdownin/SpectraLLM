@@ -443,6 +443,8 @@ spectra:
   auth:
     sse-token-ttl-seconds: ${SPECTRA_SSE_TOKEN_TTL_SECONDS:60}
     sse-session-ttl-seconds: ${SPECTRA_SSE_SESSION_TTL_SECONDS:900}
+    # Session de l'interface web, ouverte par l'écran de connexion (12 h, sans prolongation).
+    ui-session-ttl-seconds: ${SPECTRA_UI_SESSION_TTL_SECONDS:43200}
 
   # R8 — Classification automatique des documents par le LLM.
   # Le modèle lit des extraits représentatifs de chaque document et lui attribue les

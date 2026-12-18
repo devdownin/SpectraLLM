@@ -23,6 +23,19 @@
     "help": "Help for this page",
     "activeModelHint": "Active model — open the Playground to switch"
   },
+  "auth": {
+    "title": "Sign in",
+    "hint": "This instance is protected by an API key.",
+    "expiredTitle": "Session expired",
+    "expiredHint": "Sign in again to continue. Your page and unsaved input are kept.",
+    "key": "API key",
+    "keyHint": "The value of SPECTRA_API_KEY, provided by your administrator. It is not kept in the browser.",
+    "submit": "Sign in",
+    "logout": "Sign out",
+    "invalid": "Key rejected. Check the value you entered.",
+    "originRefused": "The API refused this address: your administrator must add it to SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS.",
+    "failed": "Could not sign in. Check that the API is running, then try again."
+  },
   "taskCenter": {
     "title": "Activity",
     "open": "Background tasks",

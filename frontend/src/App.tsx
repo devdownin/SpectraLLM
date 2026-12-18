@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Layout from './components/Layout';
 import ErrorBoundary from './components/ErrorBoundary';
 import { StartupOverlay } from './components/StartupOverlay';
+import SessionGate from './components/SessionGate';
 import { LEGACY_ROUTE_REDIRECTS } from './navigation';
 
 // Suggestion 4: Lazy Loading for code splitting
@@ -49,31 +50,33 @@ function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <Router basename="/">
-          <StartupOverlay />
-          <Layout>
-            <Suspense fallback={<LoadingState />}>
-              <Routes>
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/activity" element={<Activity />} />
-                <Route path="/ingestion" element={<Ingestion />} />
-                <Route path="/sources" element={<Sources />} />
-                <Route path="/documents" element={<Documents />} />
-                <Route path="/cleanup" element={<Cleanup />} />
-                <Route path="/fine-tuning" element={<FineTuning />} />
-                <Route path="/playground" element={<Playground />} />
-                <Route path="/comparison" element={<Comparison />} />
-                <Route path="/optimization" element={<Optimization />} />
-                <Route path="/model-hub" element={<ModelHub />} />
-                <Route path="/documentation" element={<Documentation />} />
-                {Object.entries(LEGACY_ROUTE_REDIRECTS).map(([from, to]) => (
-                  <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
-                ))}
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
-          </Layout>
-        </Router>
+        <SessionGate>
+          <Router basename="/">
+            <StartupOverlay />
+            <Layout>
+              <Suspense fallback={<LoadingState />}>
+                <Routes>
+                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/activity" element={<Activity />} />
+                  <Route path="/ingestion" element={<Ingestion />} />
+                  <Route path="/sources" element={<Sources />} />
+                  <Route path="/documents" element={<Documents />} />
+                  <Route path="/cleanup" element={<Cleanup />} />
+                  <Route path="/fine-tuning" element={<FineTuning />} />
+                  <Route path="/playground" element={<Playground />} />
+                  <Route path="/comparison" element={<Comparison />} />
+                  <Route path="/optimization" element={<Optimization />} />
+                  <Route path="/model-hub" element={<ModelHub />} />
+                  <Route path="/documentation" element={<Documentation />} />
+                  {Object.entries(LEGACY_ROUTE_REDIRECTS).map(([from, to]) => (
+                    <Route key={from} path={from} element={<LegacyRedirect to={to} />} />
+                  ))}
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </Layout>
+          </Router>
+        </SessionGate>
       </QueryClientProvider>
     </ErrorBoundary>
   );

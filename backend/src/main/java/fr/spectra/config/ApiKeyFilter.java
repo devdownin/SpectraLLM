@@ -31,7 +31,11 @@ import java.util.Set;
  * <ul>
  *   <li>{@code /actuator/**} — healthchecks Docker et sondes d'orchestrateur</li>
  *   <li>{@code /swagger-ui/**} et {@code /api-docs/**} — documentation OpenAPI</li>
+ *   <li>{@code GET /api/auth/status} — dit à l'interface s'il faut demander la clé</li>
  * </ul>
+ *
+ * <p>L'interface web échange la clé contre une session ({@link UiSessionService}) : son cookie ouvre
+ * {@code /api/**}, sauf l'ouverture de session elle-même, qui exige toujours la clé.</p>
  *
  * <p><b>Sources de la clé.</b> La clé est lue, dans l'ordre, depuis le header {@code X-API-Key},
  * puis le paramètre de requête {@code apiKey}, puis le cookie {@code X-API-Key}. Le header reste
@@ -54,6 +58,23 @@ public class ApiKeyFilter extends OncePerRequestFilter {
 
     private final String expectedKey;
     private final SseAuthService sseAuthService;
+    private UiSessionService uiSessions;
+
+    /** En-tête exigé des écritures authentifiées par cookie : un autre site ne peut pas le poser. */
+    private static final String UI_HEADER = "X-Requested-With";
+    private static final String UI_HEADER_VALUE = "SpectraUI";
+    private static final String UI_LOGIN_PATH = "/api/auth/session";
+    private static final String AUTH_STATUS_PATH = "/api/auth/status";
+
+    @Autowired(required = false)
+    void setUiSessionService(UiSessionService uiSessions) {
+        this.uiSessions = uiSessions;
+    }
+
+    /** Une clé est configurée : l'API n'est pas ouverte. */
+    public boolean isKeyRequired() {
+        return expectedKey != null;
+    }
 
     /** Constructeur de commodité (tests unitaires sans Environment ni SseAuthService). */
     public ApiKeyFilter(String apiKey) {
@@ -91,7 +112,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return fr.spectra.mcp.McpRequiresApiKeyFilter.hasAuthenticatedScopedCaller(request)
                 || isPublicActuatorHealthProbe(path)
                 || path.startsWith("/swagger-ui")
-                || path.startsWith("/api-docs");
+                || path.startsWith("/api-docs")
+                || ("GET".equalsIgnoreCase(request.getMethod()) && AUTH_STATUS_PATH.equals(path));
     }
 
     /** Seules les sondes de santé (/actuator/health, liveness, readiness) restent publiques. */
@@ -138,6 +160,9 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         if (header != null && !header.isBlank() && constantTimeEquals(expectedKey, header)) {
             return true;
         }
+        if (hasUiSession(request)) {
+            return true;
+        }
         // Cookie de session et jeton court : flux SSE uniquement. Ils n'ouvrent ni l'API REST, ni
         // POST /api/auth/sse-session (sinon une session se renouvellerait sans jamais présenter la clé).
         if (sseAuthService != null && isSseRequest(request)) {
@@ -157,7 +182,19 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return constantTimeEquals(expectedKey, provided);
     }
 
-    private static String readCookie(HttpServletRequest request, String name) {
+    private boolean hasUiSession(HttpServletRequest request) {
+        if (uiSessions == null) return false;
+        String path = request.getRequestURI();
+        String method = request.getMethod();
+        // Sans quoi une session se renouvellerait indéfiniment sans la clé.
+        boolean login = "POST".equalsIgnoreCase(method) && UI_LOGIN_PATH.equals(path);
+        if (!path.startsWith("/api/") || login) return false;
+        boolean readOnly = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+        return (readOnly || UI_HEADER_VALUE.equals(request.getHeader(UI_HEADER)))
+                && uiSessions.isValid(readCookie(request, UiSessionService.COOKIE_NAME));
+    }
+
+    static String readCookie(HttpServletRequest request, String name) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) return null;
         for (Cookie cookie : cookies) {
