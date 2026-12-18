@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FC } from 'react';
+import type { FC, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -69,6 +69,10 @@ function parseSharePointNode(path: string): { kind: 'site' | 'drive' | 'item' | 
   return { kind: 'other' };
 }
 
+/** Ordre du parcours : on tranche les copies et les versions, puis on relit la liste à archiver. */
+const VIEWS = ['exact', 'versions', 'review', 'archive', 'incomplete'] as const;
+type CleanupView = (typeof VIEWS)[number];
+
 const Cleanup: FC = () => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -76,7 +80,7 @@ const Cleanup: FC = () => {
 
   const scanIdParam = searchParams.get('scan');
   const rawView = searchParams.get('view');
-  const viewParam: 'exact' | 'versions' | 'review' | 'incomplete' | 'archive' =
+  const viewParam: CleanupView =
     rawView === 'incomplete' ? 'incomplete'
       : rawView === 'review' ? 'review'
       : rawView === 'versions' ? 'versions'
@@ -356,11 +360,12 @@ const Cleanup: FC = () => {
   });
 
   const { data: archivePage, isLoading: loadingArchive } = useQuery({
-    queryKey: ['cleaning-archive', scanIdParam, folderIdParam, archiveOriginParam, archiveGedParam, archiveSortParam, cursorParam],
+    queryKey: ['cleaning-archive', scanIdParam, folderIdParam, archiveOriginParam, archiveGedParam, archiveSortParam, qParam, cursorParam],
     queryFn: () => cleaningApi.listArchive(scanIdParam!, {
       folderId: folderIdParam,
       origin: archiveOriginParam || undefined,
       ged: archiveGedParam,
+      q: qParam || undefined,
       sort: archiveSortParam,
       cursor: cursorParam,
       limit: 50,
@@ -853,6 +858,51 @@ const Cleanup: FC = () => {
     setShowLaunchForm(true);
   };
 
+  const archiveFiltered = Boolean(folderIdParam || archiveOriginParam || archiveGedParam || qParam);
+
+  const changeView = (view: CleanupView) => {
+    updateUrlParams({ view, cursor: undefined });
+    setCursorHistory([]);
+  };
+
+  const tabLabel = (view: CleanupView) => {
+    const summary = currentScan?.summary;
+    switch (view) {
+      case 'exact': return t('cleanup.tabExact', { count: summary?.exactGroups ?? 0 });
+      case 'versions': return t('cleanup.tabVersions', { count: summary?.versionFamiliesTotal ?? 0 });
+      case 'review': return t('cleanup.tabReview', {
+        count: summary?.reviewCount
+          ?? ((summary?.sameTextGroups ?? 0) + (summary?.nearCopyGroups ?? 0) + (summary?.hardLinkFiles ?? 0)),
+      });
+      case 'archive': return t('cleanup.tabArchive', { count: summary?.archiveCount ?? 0 });
+      case 'incomplete': return t('cleanup.tabIncomplete', { count: totalIssues });
+    }
+  };
+
+  const onTabsKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const current = VIEWS.indexOf(viewParam);
+    const target = e.key === 'ArrowRight' ? (current + 1) % VIEWS.length
+      : e.key === 'ArrowLeft' ? (current - 1 + VIEWS.length) % VIEWS.length
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? VIEWS.length - 1
+      : -1;
+    if (target < 0) return;
+    e.preventDefault();
+    changeView(VIEWS[target]);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus();
+  };
+
+  /** Sans display-path, les emplacements exportés ne s'ouvrent que depuis le serveur. */
+  const renderServerPathsWarning = () => {
+    const labels = (currentScan?.folders ?? []).filter(f => f.serverPathsOnly).map(f => f.label);
+    if (labels.length === 0) return null;
+    return (
+      <p role="note" className="p-3 bg-warning/10 border-l-2 border-warning text-xs text-on-surface">
+        {t('cleanup.serverPathsWarning', { folders: labels.join(', ') })}
+      </p>
+    );
+  };
+
   const renderCursorPagination = (nextCursor?: string | null) => {
     if (cursorHistory.length === 0 && !nextCursor) return null;
     return (
@@ -1333,20 +1383,33 @@ const Cleanup: FC = () => {
             </Button>
             {isScanReadyForResults && (
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant={viewParam === 'archive' ? 'primary' : 'outline'}
-                  onClick={() => {
-                    updateUrlParams({ view: viewParam === 'archive' ? 'exact' : 'archive', cursor: undefined });
-                    setCursorHistory([]);
-                  }}
-                >
-                  {viewParam === 'archive'
-                    ? t('cleanup.archiveBackToTabs')
-                    : t('cleanup.toArchiveButton', { count: currentScan.summary?.archiveCount ?? 0 })}
-                </Button>
+                {viewParam === 'archive' ? (
+                  <Button
+                    icon="download"
+                    disabled={!archivePage || archivePage.displayedCount === 0}
+                    onClick={() => {
+                      void cleaningApi
+                        .downloadBlob(
+                          cleaningApi.archiveXlsxUrl(currentScan.id, {
+                            folderId: folderIdParam,
+                            origin: archiveOriginParam || undefined,
+                            ged: archiveGedParam,
+                            q: qParam || undefined,
+                          }),
+                          `archive-${currentScan.id.slice(0, 8)}.xlsx`,
+                        )
+                        .catch(err => {
+                          toast.error(t('cleanup.exportDownloadFailed', { error: apiErrorMessage(err) }));
+                        });
+                    }}
+                  >
+                    {t(archiveFiltered ? 'cleanup.archiveDownloadFiltered' : 'cleanup.archiveDownloadXlsx')}
+                  </Button>
+                ) : (
                 <Button icon="download" onClick={() => { setShowExportModal(true); setExportedOnce(false); setExportJob(null); }}>
                   {t('cleanup.exportPlan')}
                 </Button>
+                )}
               </div>
             )}
           </div>
@@ -1419,6 +1482,18 @@ const Cleanup: FC = () => {
                   <h2 className="font-headline font-bold text-lg">{currentScan.label}</h2>
                   <StatusBadge status={currentScan.status} domain="task" />
                 </div>
+                {viewParam === 'archive' ? (
+                <div>
+                  <p className="font-headline font-bold text-3xl text-primary">
+                    {t('cleanup.archiveHeadline', {
+                      size: formatBytes(archivePage?.totalBytes ?? currentScan.summary?.archiveBytes ?? 0, i18n.language),
+                    })}
+                  </p>
+                  <p className="text-sm text-on-surface-variant">
+                    {t('cleanup.archiveHeadlineSub', { count: archivePage?.totalCount ?? currentScan.summary?.archiveCount ?? 0 })}
+                  </p>
+                </div>
+                ) : (
                 <div>
                   <p className="font-headline font-bold text-3xl text-primary">
                     {formatBytes(currentScan.summary?.reclaimableBytes ?? 0, i18n.language)} {t('cleanup.reclaimableLabel')}
@@ -1454,6 +1529,7 @@ const Cleanup: FC = () => {
                     </p>
                   )}
                 </div>
+                )}
 
                 {currentScan.status === 'PARTIAL' && (
                   <div className="p-3 bg-warning/10 border-l-2 border-warning text-xs text-on-surface">
@@ -1475,71 +1551,105 @@ const Cleanup: FC = () => {
                 ))}
               </div>
 
-              {/* Separate Synthesis View: Documents to Archive (/cleanup?scan={id}&view=archive — §4.15.7) */}
-              {viewParam === 'archive' ? (
-                <div className="space-y-4">
-                  <div className="p-5 bg-surface-container border border-outline-variant/20 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h3 className="font-headline font-bold text-lg">{t('cleanup.archiveTitle')}</h3>
-                        <p className="text-sm font-medium text-secondary">
-                          {t('cleanup.archiveTotals', {
-                            count: archivePage?.totalCount ?? currentScan.summary?.archiveCount ?? 0,
-                            size: formatBytes(archivePage?.totalBytes ?? currentScan.summary?.archiveBytes ?? 0, i18n.language),
-                          })}
-                        </p>
-                        {archivePage && archivePage.displayedCount !== archivePage.totalCount && (
-                          <p className="text-xs text-on-surface-variant">
-                            {t('cleanup.archiveDisplayed', { displayed: archivePage.displayedCount })}
-                          </p>
-                        )}
-                      </div>
-                      {(archivePage?.totalCount ?? 0) > 0 && (
-                        <Button
-                          onClick={() => {
-                            void cleaningApi
-                              .downloadBlob(
-                                cleaningApi.archiveXlsxUrl(currentScan.id),
-                                `archive-${currentScan.id.slice(0, 8)}.xlsx`,
-                              )
-                              .catch(err => {
-                                toast.error(t('cleanup.exportDownloadFailed', { error: apiErrorMessage(err) }));
-                              });
-                          }}
-                        >
-                          {t('cleanup.archiveDownloadXlsx')}
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-xs text-on-surface-variant border-l-2 border-secondary pl-3">
-                      {t('cleanup.archiveReadOnlyReminder')}
-                    </p>
-                    {(archivePage?.pendingFamiliesCount ?? 0) > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => updateUrlParams({ view: 'versions', cursor: undefined })}
-                        className="text-xs underline text-primary"
-                      >
-                        {t('cleanup.archivePendingLink', { count: archivePage!.pendingFamiliesCount })}
-                      </button>
-                    )}
-                  </div>
+              <div
+                role="tablist"
+                aria-label={t('cleanup.tabsLabel')}
+                onKeyDown={onTabsKeyDown}
+                className="flex flex-wrap gap-2 border-b border-outline-variant/20 pb-2"
+              >
+                {VIEWS.map(view => (
+                  <button
+                    key={view}
+                    type="button"
+                    role="tab"
+                    id={`cleanup-tab-${view}`}
+                    aria-selected={viewParam === view}
+                    aria-controls="cleanup-tabpanel"
+                    tabIndex={viewParam === view ? 0 : -1}
+                    onClick={() => changeView(view)}
+                    className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
+                      viewParam === view ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
+                    }`}
+                  >
+                    {tabLabel(view)}
+                  </button>
+                ))}
+              </div>
 
-                  {/* Archive filters */}
-                  <div className="flex flex-wrap items-center gap-3">
+              <div
+                role="tabpanel"
+                id="cleanup-tabpanel"
+                aria-labelledby={`cleanup-tab-${viewParam}`}
+                className="space-y-5 min-w-0"
+              >
+              {((currentScan.summary?.decisionsCarriedOver ?? 0) > 0 || (currentScan.summary?.decisionsNeedingReview ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {(currentScan.summary?.decisionsCarriedOver ?? 0) > 0 && (
+                    <Badge tone="success">
+                      {t('cleanup.p2CarriedOverCount', { count: currentScan.summary!.decisionsCarriedOver })}
+                    </Badge>
+                  )}
+                  {(currentScan.summary?.decisionsNeedingReview ?? 0) > 0 && (
+                    <Badge tone="warning">
+                      ⚠ {t('cleanup.p2NeedsReviewCount', { count: currentScan.summary!.decisionsNeedingReview })}
+                    </Badge>
+                  )}
+                </div>
+              )}
+
+              {/* Filters bar */}
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                  placeholder={t('cleanup.filterSearch')}
+                  aria-label={t('cleanup.filterSearch')}
+                  className="flex-1 min-w-[200px] px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm"
+                />
+                {(currentScan.folders?.length ?? 0) > 1 && (
+                  <select
+                    aria-label={t('cleanup.filterFolderLabel')}
+                    value={folderIdParam ?? ''}
+                    onChange={e => { updateUrlParams({ folderId: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
+                    className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                  >
+                    <option value="">{t('cleanup.filterFolderAll')}</option>
+                    {currentScan.folders?.map(f => (
+                      <option key={f.id} value={f.id}>{f.label}</option>
+                    ))}
+                  </select>
+                )}
+                {viewParam === 'exact' && (
+                  <>
                     {(currentScan.folders?.length ?? 0) > 1 && (
-                      <select
-                        value={folderIdParam ?? ''}
-                        onChange={e => updateUrlParams({ folderId: e.target.value || undefined, cursor: undefined })}
-                        className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
-                      >
-                        <option value="">{t('cleanup.filterFolderAll')}</option>
-                        {currentScan.folders?.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-                      </select>
+                      <label className="flex items-center gap-2 text-xs min-h-[44px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={acrossParam}
+                          onChange={e => { updateUrlParams({ across: e.target.checked ? 'true' : undefined, cursor: undefined }); setCursorHistory([]); }}
+                        />
+                        {t('cleanup.filterAcrossOnly')}
+                      </label>
                     )}
                     <select
+                      aria-label={t('cleanup.sortLabel')}
+                      value={sortParam}
+                      onChange={e => { updateUrlParams({ sort: e.target.value, cursor: undefined }); setCursorHistory([]); }}
+                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                    >
+                      <option value="reclaimable">{t('cleanup.sortReclaimable')}</option>
+                      <option value="count">{t('cleanup.sortCount')}</option>
+                      <option value="name">{t('cleanup.sortName')}</option>
+                    </select>
+                  </>
+                )}
+                {viewParam === 'archive' && (
+                  <>
+                    <select
+                      aria-label={t('cleanup.archiveFilterOriginLabel')}
                       value={archiveOriginParam}
-                      onChange={e => updateUrlParams({ origin: e.target.value || undefined, cursor: undefined })}
+                      onChange={e => { updateUrlParams({ origin: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
                       className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
                     >
                       <option value="">{t('cleanup.archiveFilterOriginAll')}</option>
@@ -1547,16 +1657,18 @@ const Cleanup: FC = () => {
                       <option value="MANUAL">{t('cleanup.archiveFilterOriginManual')}</option>
                     </select>
                     <select
+                      aria-label={t('cleanup.archiveFilterGedLabel')}
                       value={archiveGedParam ? 'true' : ''}
-                      onChange={e => updateUrlParams({ ged: e.target.value || undefined, cursor: undefined })}
+                      onChange={e => { updateUrlParams({ ged: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
                       className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
                     >
                       <option value="">{t('cleanup.archiveFilterGedAll')}</option>
                       <option value="true">{t('cleanup.archiveFilterGedActive')}</option>
                     </select>
                     <select
+                      aria-label={t('cleanup.sortLabel')}
                       value={archiveSortParam}
-                      onChange={e => updateUrlParams({ archiveSort: e.target.value, cursor: undefined })}
+                      onChange={e => { updateUrlParams({ archiveSort: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
                       className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
                     >
                       <option value="folder">{t('cleanup.archiveSortFolder')}</option>
@@ -1564,23 +1676,56 @@ const Cleanup: FC = () => {
                       <option value="date">{t('cleanup.archiveSortDate')}</option>
                       <option value="size">{t('cleanup.archiveSortSize')}</option>
                     </select>
+                  </>
+                )}
+                {viewParam === 'review' && (
+                  <select
+                    aria-label={t('cleanup.motifFilter')}
+                    value={motifParam}
+                    onChange={e => { updateUrlParams({ motif: e.target.value, cursor: undefined }); setCursorHistory([]); }}
+                    className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                  >
+                    <option value="REVIEW">{t('cleanup.motifAll')}</option>
+                    <option value="SAME_TEXT">{t('cleanup.motifSameText')}</option>
+                    <option value="SAME_OFFICE_CONTENT">{t('cleanup.motifSameOfficeContent')}</option>
+                    <option value="NEAR_COPY">{t('cleanup.motifNearCopy')}</option>
+                    <option value="HARD_LINK">{t('cleanup.motifHardLink')}</option>
+                    <option value="EMPTY">{t('cleanup.motifEmpty')}</option>
+                    <option value="TEMPORARY">{t('cleanup.motifTemporary')}</option>
+                  </select>
+                )}
+              </div>
+
+              {/* To archive tab (§4.15.7) */}
+              {viewParam === 'archive' && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-surface-container border border-outline-variant/20 space-y-2 text-xs">
+                    <p className="text-on-surface-variant">{t('cleanup.archiveReadOnlyReminder')}</p>
+                    {archivePage && archivePage.displayedCount !== archivePage.totalCount && (
+                      <p role="status">{t('cleanup.archiveDisplayed', { displayed: archivePage.displayedCount })}</p>
+                    )}
+                    {(archivePage?.pendingFamiliesCount ?? 0) > 0 && (
+                      <button type="button" onClick={() => changeView('versions')} className="underline text-primary">
+                        {t('cleanup.archivePendingLink', { count: archivePage!.pendingFamiliesCount })}
+                      </button>
+                    )}
                   </div>
+                  {renderServerPathsWarning()}
 
                   {loadingArchive ? (
                     <Skeleton className="h-48" />
                   ) : !archivePage || archivePage.items.length === 0 ? (
                     <EmptyState
                       icon="inventory_2"
-                      title={t('cleanup.archiveEmptyTitle')}
-                      description={t('cleanup.archiveEmptyDesc')}
+                      title={t(archiveFiltered ? 'cleanup.noResults' : 'cleanup.archiveEmptyTitle')}
+                      description={archiveFiltered ? '' : t('cleanup.archiveEmptyDesc')}
                     />
                   ) : (
                     <div className="divide-y divide-outline-variant/20 bg-surface-container border border-outline-variant/20">
                       {archivePage.items.map(item => (
                         <div key={item.file.id} className="p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
-                          <div className="min-w-0 flex-1 space-y-1">
+                          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1 space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <Badge tone="secondary">{t('cleanup.badge.TO_ARCHIVE')}</Badge>
                               <span className="font-headline font-bold text-sm">
                                 {item.file.relativePath.split('/').pop() ?? item.file.relativePath}
                               </span>
@@ -1637,132 +1782,7 @@ const Cleanup: FC = () => {
                   )}
                   {archivePage && renderCursorPagination(archivePage.nextCursor)}
                 </div>
-              ) : (
-              <>
-              {/* Tabs: Exact Copies | Old Versions | To Review | Incomplete Analysis */}
-              <div role="tablist" className="flex flex-wrap gap-2 border-b border-outline-variant/20 pb-2">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewParam === 'exact'}
-                  onClick={() => { updateUrlParams({ view: 'exact', cursor: undefined }); setCursorHistory([]); }}
-                  className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
-                    viewParam === 'exact' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                  }`}
-                >
-                  {t('cleanup.tabExact', { count: currentScan.summary?.exactGroups ?? 0 })}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewParam === 'versions'}
-                  onClick={() => { updateUrlParams({ view: 'versions', cursor: undefined }); setCursorHistory([]); }}
-                  className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
-                    viewParam === 'versions' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                  }`}
-                >
-                  {t('cleanup.tabVersions', { count: currentScan.summary?.versionFamiliesTotal ?? 0 })}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewParam === 'review'}
-                  onClick={() => { updateUrlParams({ view: 'review', cursor: undefined }); setCursorHistory([]); }}
-                  className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
-                    viewParam === 'review' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                  }`}
-                >
-                  {t('cleanup.tabReview', { count: currentScan.summary?.reviewCount ?? ((currentScan.summary?.sameTextGroups ?? 0) + (currentScan.summary?.nearCopyGroups ?? 0) + (currentScan.summary?.hardLinkFiles ?? 0)) })}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewParam === 'incomplete'}
-                  onClick={() => { updateUrlParams({ view: 'incomplete', cursor: undefined }); setCursorHistory([]); }}
-                  className={`px-4 py-2 min-h-[44px] text-xs font-bold uppercase tracking-widest border-b-2 -mb-[9px] ${
-                    viewParam === 'incomplete' ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant'
-                  }`}
-                >
-                  {t('cleanup.tabIncomplete', { count: totalIssues })}
-                </button>
-              </div>
-
-              {((currentScan.summary?.decisionsCarriedOver ?? 0) > 0 || (currentScan.summary?.decisionsNeedingReview ?? 0) > 0) && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {(currentScan.summary?.decisionsCarriedOver ?? 0) > 0 && (
-                    <Badge tone="success">
-                      {t('cleanup.p2CarriedOverCount', { count: currentScan.summary!.decisionsCarriedOver })}
-                    </Badge>
-                  )}
-                  {(currentScan.summary?.decisionsNeedingReview ?? 0) > 0 && (
-                    <Badge tone="warning">
-                      ⚠ {t('cleanup.p2NeedsReviewCount', { count: currentScan.summary!.decisionsNeedingReview })}
-                    </Badge>
-                  )}
-                </div>
               )}
-
-              {/* Filters bar */}
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  type="search"
-                  value={searchInput}
-                  onChange={e => setSearchInput(e.target.value)}
-                  placeholder={t('cleanup.filterSearch')}
-                  className="flex-1 min-w-[200px] px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm"
-                />
-                {(currentScan.folders?.length ?? 0) > 1 && (
-                  <select
-                    value={folderIdParam ?? ''}
-                    onChange={e => { updateUrlParams({ folderId: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
-                    className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
-                  >
-                    <option value="">{t('cleanup.filterFolderAll')}</option>
-                    {currentScan.folders?.map(f => (
-                      <option key={f.id} value={f.id}>{f.label}</option>
-                    ))}
-                  </select>
-                )}
-                {viewParam === 'exact' && (
-                  <>
-                    {(currentScan.folders?.length ?? 0) > 1 && (
-                      <label className="flex items-center gap-2 text-xs min-h-[44px] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={acrossParam}
-                          onChange={e => { updateUrlParams({ across: e.target.checked ? 'true' : undefined, cursor: undefined }); setCursorHistory([]); }}
-                        />
-                        {t('cleanup.filterAcrossOnly')}
-                      </label>
-                    )}
-                    <select
-                      value={sortParam}
-                      onChange={e => { updateUrlParams({ sort: e.target.value, cursor: undefined }); setCursorHistory([]); }}
-                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
-                    >
-                      <option value="reclaimable">{t('cleanup.sortReclaimable')}</option>
-                      <option value="count">{t('cleanup.sortCount')}</option>
-                      <option value="name">{t('cleanup.sortName')}</option>
-                    </select>
-                  </>
-                )}
-                {viewParam === 'review' && (
-                  <select
-                    aria-label={t('cleanup.motifFilter')}
-                    value={motifParam}
-                    onChange={e => { updateUrlParams({ motif: e.target.value, cursor: undefined }); setCursorHistory([]); }}
-                    className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
-                  >
-                    <option value="REVIEW">{t('cleanup.motifAll')}</option>
-                    <option value="SAME_TEXT">{t('cleanup.motifSameText')}</option>
-                    <option value="SAME_OFFICE_CONTENT">{t('cleanup.motifSameOfficeContent')}</option>
-                    <option value="NEAR_COPY">{t('cleanup.motifNearCopy')}</option>
-                    <option value="HARD_LINK">{t('cleanup.motifHardLink')}</option>
-                    <option value="EMPTY">{t('cleanup.motifEmpty')}</option>
-                    <option value="TEMPORARY">{t('cleanup.motifTemporary')}</option>
-                  </select>
-                )}
-              </div>
 
               {/* Exact Copies tab */}
               {viewParam === 'exact' && (
@@ -2413,8 +2433,7 @@ const Cleanup: FC = () => {
                   </div>
                 )
               )}
-              </>
-              )}
+              </div>
             </div>
           )}
         </section>
@@ -2724,6 +2743,7 @@ const Cleanup: FC = () => {
             className="bg-surface-container-high border border-outline-variant/30 max-w-lg w-full p-6 space-y-4 shadow-2xl focus:outline-none"
           >
             <h2 id="cleanup-export-modal-title" className="font-headline font-bold text-lg">{t('cleanup.exportTitle')}</h2>
+            {renderServerPathsWarning()}
 
             <div className="space-y-3 text-sm">
               <div>
@@ -2731,6 +2751,7 @@ const Cleanup: FC = () => {
                   {t('cleanup.exportScope')}
                 </label>
                 <select
+                  aria-label={t('cleanup.exportScope')}
                   value={exportScope}
                   onChange={e => setExportScope(e.target.value as 'removable' | 'validated' | 'all')}
                   className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant/30"
@@ -2745,6 +2766,7 @@ const Cleanup: FC = () => {
                   {t('cleanup.exportFormat')}
                 </label>
                 <select
+                  aria-label={t('cleanup.exportFormat')}
                   value={exportFormat}
                   onChange={e => setExportFormat(e.target.value as 'xlsx' | 'csv' | 'json')}
                   className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant/30"
@@ -2760,6 +2782,7 @@ const Cleanup: FC = () => {
                     {t('cleanup.exportSeparator')}
                   </label>
                   <select
+                    aria-label={t('cleanup.exportSeparator')}
                     value={exportSeparator}
                     onChange={e => setExportSeparator(e.target.value as ';' | ',')}
                     className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant/30"

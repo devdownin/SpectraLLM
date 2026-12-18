@@ -84,6 +84,12 @@ public class CleaningArchiveExportService {
     }
 
     public void writeArchiveXlsx(String scanId, OutputStream out) throws IOException {
+        writeArchiveXlsx(scanId, CleaningVersionService.ArchiveFilter.NONE, out);
+    }
+
+    /** Exporte ce que l'écran affiche : mêmes filtres, rappelés dans la feuille « À lire ». */
+    public void writeArchiveXlsx(String scanId, CleaningVersionService.ArchiveFilter filter, OutputStream out)
+            throws IOException {
         CleaningScanEntity scan = scanRepo.findById(scanId)
                 .orElseThrow(() -> new NoSuchElementException("Analyse introuvable : " + scanId));
         if (scan.getStatus() != CleaningModels.ScanStatus.COMPLETED
@@ -115,18 +121,22 @@ public class CleaningArchiveExportService {
             long totalBytes = 0L;
             long modifiedOrMissingCount = 0L;
 
+            StringBuilder where = new StringBuilder(" WHERE f.scan_id = ? AND f.suggestion = 'TO_ARCHIVE' ");
+            List<Object> filterParams = new ArrayList<>();
+            filterParams.add(scanId);
+            filter.appendTo(where, filterParams);
+
             long lastId = 0L;
             while (true) {
                 record RawArchiveRow(CleaningDtos.FileItem item, String realPath) {}
-                List<RawArchiveRow> batch = jdbcTemplate.query("""
-                        SELECT * FROM cleaning_files
-                        WHERE scan_id = ? AND suggestion = 'TO_ARCHIVE' AND id > ?
-                        ORDER BY id ASC
-                        LIMIT ?
-                        """, (rs, i) -> new RawArchiveRow(
+                List<Object> params = new ArrayList<>(filterParams);
+                params.add(lastId);
+                params.add(BATCH_SIZE);
+                List<RawArchiveRow> batch = jdbcTemplate.query(
+                        "SELECT f.* FROM cleaning_files f" + where + " AND f.id > ? ORDER BY f.id ASC LIMIT ?", (rs, i) -> new RawArchiveRow(
                         queryService.mapFileRow(rs, folderById),
                         rs.getString("real_path")),
-                        scanId, lastId, BATCH_SIZE);
+                        params.toArray());
                 if (batch.isEmpty()) break;
 
                 List<CleaningDtos.FileItem> items = batch.stream().map(RawArchiveRow::item).toList();
@@ -220,7 +230,8 @@ public class CleaningArchiveExportService {
                     WHERE scan_id = ? AND user_status = 'PENDING'
                     """, Long.class, scanId);
             long pendingVal = pendingFamilies != null ? pendingFamilies : 0L;
-            boolean missingDisplayPath = localSource.listRoots().stream().anyMatch(r -> !r.hasDisplayPath());
+            List<String> serverPathFolders = folderById.values().stream()
+                    .filter(localSource::hasServerPathsOnly).map(CleaningScanFolderEntity::getLabel).toList();
 
             int r = 0;
             addInfoRow(readme, r++, "Analyse", scan.getLabel() != null ? scan.getLabel() : scan.getId(), headerStyle);
@@ -247,9 +258,15 @@ public class CleaningArchiveExportService {
                                 sum.sharePointVersionedFiles(), sum.sharePointOldVersionsBytes() / (1024.0 * 1024.0),
                                 sum.sharePointOldVersionsBytes(), sum.sharePointVersionAlerts()), headerStyle);
             }
-            if (missingDisplayPath) {
+            if (filter.active()) {
+                addInfoRow(readme, r++, "Liste filtrée",
+                        "Ce fichier ne contient que les documents affichés à l'écran au moment de l'export, pas toute la liste à archiver.", headerStyle);
+            }
+            if (!serverPathFolders.isEmpty()) {
                 addInfoRow(readme, r++, "Avertissement chemins",
-                        "Certaines racines n'ont pas de display-path configuré : les chemins affichés correspondent aux chemins du serveur.", headerStyle);
+                        "Les emplacements de ces dossiers sont des chemins du serveur, à ouvrir depuis le serveur et non depuis un poste : "
+                                + String.join(", ", serverPathFolders)
+                                + ". Un administrateur peut déclarer leur chemin réseau (display-path).", headerStyle);
             }
             addInfoRow(readme, r++, "Mode d'emploi",
                     "1. Ouvrez l'onglet « À archiver ». 2. Copiez l'emplacement exact dans l'explorateur de votre poste pour ouvrir ou déplacer chaque fichier. 3. Renseignez « Archivé le » et « Nouvel emplacement » au fur et à mesure.", headerStyle);

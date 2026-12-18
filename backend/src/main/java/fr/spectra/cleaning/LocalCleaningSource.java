@@ -251,6 +251,23 @@ public class LocalCleaningSource implements CleaningSource {
         return Optional.empty();
     }
 
+    /**
+     * Emplacement exact d'un fichier local : chemin du poste si un display-path le couvre, sinon chemin
+     * complet du serveur. Un chemin relatif précédé du libellé du dossier n'ouvrait rien nulle part.
+     */
+    public String locationOf(String serverPath, String folderLabel, String relativePath) {
+        return resolveDisplayPath(serverPath).orElseGet(() -> {
+            if (serverPath != null && !serverPath.isBlank()) return serverPath;
+            return folderLabel == null || folderLabel.isEmpty() ? relativePath : folderLabel + "/" + relativePath;
+        });
+    }
+
+    /** Les emplacements de ce dossier sont des chemins du serveur, inutilisables depuis un poste. */
+    public boolean hasServerPathsOnly(CleaningScanFolderEntity folder) {
+        return folder.getSourceType() == CleaningModels.SourceType.LOCAL
+                && resolveDisplayPath(folder.getFolderPath()).isEmpty();
+    }
+
     public String labelForFolder(Path validatedFolder) {
         for (CleaningProperties.RootConfig rc : properties.getRoots()) {
             if (rc.getPath() == null || rc.getPath().isBlank()) continue;

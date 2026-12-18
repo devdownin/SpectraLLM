@@ -502,11 +502,13 @@ public class CleaningController {
             @RequestParam(required = false) Long folderId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) Boolean ged,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "folder") String sort,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit) {
         try {
-            return ResponseEntity.ok(versionService.listArchive(id, folderId, origin, ged, sort, cursor, limit));
+            return ResponseEntity.ok(versionService.listArchive(id,
+                    new CleaningVersionService.ArchiveFilter(folderId, origin, ged, q), sort, cursor, limit));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         }
@@ -543,7 +545,12 @@ public class CleaningController {
 
     @GetMapping("/scans/{id}/archive.xlsx")
     @Operation(summary = "Télécharge documents-a-archiver-AAAA-MM-JJ.xlsx en flux (feuilles À archiver + À lire)")
-    public ResponseEntity<StreamingResponseBody> downloadArchiveXlsx(@PathVariable String id) {
+    public ResponseEntity<StreamingResponseBody> downloadArchiveXlsx(
+            @PathVariable String id,
+            @RequestParam(required = false) Long folderId,
+            @RequestParam(required = false) String origin,
+            @RequestParam(required = false) Boolean ged,
+            @RequestParam(required = false) String q) {
         try {
             exportService.requireExportableScan(id);
         } catch (NoSuchElementException e) {
@@ -552,7 +559,8 @@ public class CleaningController {
             return ResponseEntity.status(409).build();
         }
         String fileName = archiveExportService.buildArchiveFileName();
-        StreamingResponseBody body = out -> archiveExportService.writeArchiveXlsx(id, out);
+        var filter = new CleaningVersionService.ArchiveFilter(folderId, origin, ged, q);
+        StreamingResponseBody body = out -> archiveExportService.writeArchiveXlsx(id, filter, out);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
@@ -674,6 +682,7 @@ public class CleaningController {
                 fm.put("error", f.getError());
                 fm.put("filesSeen", f.getFilesSeen());
                 fm.put("bytesSeen", f.getBytesSeen());
+                fm.put("serverPathsOnly", localSource.hasServerPathsOnly(f));
                 return fm;
             }).toList());
         }

@@ -504,8 +504,7 @@ public class CleaningQueryService {
         String webUrl = rs.getString("web_url");
         String displayPath = "SHAREPOINT".equalsIgnoreCase(sourceType) && webUrl != null && !webUrl.isBlank()
                 ? webUrl
-                : localSource.resolveDisplayPath(realPath)
-                        .orElse(folderLabel.isEmpty() ? relPath : folderLabel + "/" + relPath);
+                : localSource.locationOf(realPath, folderLabel, relPath);
         Timestamp modTs = rs.getTimestamp("modified_at");
         Instant modifiedAt = modTs != null ? modTs.toInstant() : null;
         long refIdRaw = rs.getLong("reference_file_id");
@@ -589,7 +588,7 @@ public class CleaningQueryService {
         }
     }
 
-    private static String escapeLike(String s) {
+    static String escapeLike(String s) {
         return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

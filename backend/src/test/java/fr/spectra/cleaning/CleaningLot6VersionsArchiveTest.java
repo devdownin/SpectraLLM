@@ -274,8 +274,30 @@ class CleaningLot6VersionsArchiveTest {
         versionService.addManualArchive(scan.getId(), evilFileId);
 
         // Archive list now has 3 items (v2, v3, =SUM(1+1)_manuel.txt)
-        CleaningDtos.ArchiveListResponse arch = versionService.listArchive(scan.getId(), null, null, null, "folder", null, 50);
+        CleaningDtos.ArchiveListResponse arch = versionService.listArchive(scan.getId(), CleaningVersionService.ArchiveFilter.NONE, "folder", null, 50);
         assertThat(arch.totalCount()).isEqualTo(3L);
+
+        // Sans display-path : chemin complet du serveur, jamais « libellé/chemin relatif »
+        assertThat(arch.items()).allSatisfy(i -> {
+            assertThat(Path.of(i.file().displayPath())).isAbsolute();
+            assertThat(i.file().displayPath()).endsWith(i.file().relativePath());
+        });
+
+        // Recherche : même résultat à l'écran et dans l'Excel ; « _ » n'est pas un joker
+        var search = new CleaningVersionService.ArchiveFilter(null, null, null, "ACCUEIL_v2");
+        assertThat(versionService.listArchive(scan.getId(), search, "folder", null, 50).displayedCount()).isEqualTo(1L);
+        assertThat(versionService.listArchive(scan.getId(),
+                new CleaningVersionService.ArchiveFilter(null, null, null, "accueil%v2"), "folder", null, 50).displayedCount()).isZero();
+        ByteArrayOutputStream filtered = new ByteArrayOutputStream();
+        archiveExportService.writeArchiveXlsx(scan.getId(), search, filtered);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(filtered.toByteArray()))) {
+            assertThat(wb.getSheet("À archiver").getLastRowNum()).isEqualTo(1);
+            assertThat(wb.getSheet("À archiver").getRow(1).getCell(2).getStringCellValue())
+                    .isEqualTo(v2.toRealPath().toString());
+            List<String> notes = new ArrayList<>();
+            wb.getSheet("À lire").forEach(row -> notes.add(row.getCell(0).getStringCellValue()));
+            assertThat(notes).contains("Liste filtrée", "Avertissement chemins");
+        }
 
         // L6-7: Live pre-export check — modify v2 and delete evilFile before generating archive.xlsx!
         Files.writeString(v2, "MODIFIED_AFTER_SCAN", StandardCharsets.UTF_8);
@@ -325,7 +347,7 @@ class CleaningLot6VersionsArchiveTest {
         // L6-6: Rejecting procFam removes v3 (OLD_VERSION_CONFIRMED) but PRESERVES manual =SUM(1+1)_manuel.txt (USER_ARCHIVE)!
         versionService.patchFamily(scan.getId(), procFam.id(),
                 new CleaningDtos.FamilyPatchRequest("REJECT", null, null, null));
-        CleaningDtos.ArchiveListResponse archAfterReject = versionService.listArchive(scan.getId(), null, null, null, "folder", null, 50);
+        CleaningDtos.ArchiveListResponse archAfterReject = versionService.listArchive(scan.getId(), CleaningVersionService.ArchiveFilter.NONE, "folder", null, 50);
         assertThat(archAfterReject.totalCount()).isEqualTo(1L);
         assertThat(archAfterReject.items().get(0).file().relativePath()).isEqualTo("=SUM(1+1)_manuel.txt");
     }

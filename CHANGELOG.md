@@ -15,6 +15,13 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Modifié — Désherber : liste à archiver (lot A)
+
+- **Emplacement exact :** sans `display-path`, l'écran et les exports donnaient un chemin inexploitable (`Commun/Procedures/…`). Ils donnent maintenant le chemin complet du serveur, et un avertissement nomme les dossiers concernés avant l'export.
+- **Onglet « À archiver » :** la liste rejoint les autres onglets, avec la recherche, le dossier, l'origine et l'usage dans SpectraLLM. Le chiffre principal devient le volume à archiver.
+- **Un seul bouton d'export par onglet :** sur « À archiver », l'Excel contient ce que l'écran affiche. `GET …/archive` accepte `q` ; `GET …/archive.xlsx` accepte `folderId`, `origin`, `ged` et `q`.
+- **Accessibilité :** listes déroulantes nommées, onglets utilisables avec les flèches, `Début` et `Fin`. Changer un filtre revient à la première page.
+
 ### Ajouté — Écran de connexion de l'interface web
 
 - **Connexion par clé API :** avec `SPECTRA_API_KEY`, l'interface recevait des 401 partout. Elle demande maintenant la clé et l'échange (`POST /api/auth/session`) contre un cookie `HttpOnly` de 12 h (`SPECTRA_UI_SESSION_TTL_SECONDS`) ; la clé n'est pas conservée dans le navigateur. À l'expiration, la page et la saisie en cours sont gardées. Bouton de déconnexion dans l'en-tête. Sans clé configurée, rien ne change.

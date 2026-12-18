@@ -1,5 +1,6 @@
 import api from './api';
 import type {
+  CleaningArchiveFilter,
   CleaningArchiveResponse,
   CleaningBulkJobStatus,
   CleaningCapabilities,
@@ -113,7 +114,7 @@ export const cleaningApi = {
     ),
   listArchive: (
     scanId: string,
-    params?: { folderId?: number; origin?: string; ged?: boolean; sort?: string; cursor?: string; limit?: number },
+    params?: CleaningArchiveFilter & { sort?: string; cursor?: string; limit?: number },
   ) => api.get<CleaningArchiveResponse>(`/ged/cleaning/scans/${scanId}/archive`, { params }),
   addToArchive: (scanId: string, fileId: number) =>
     api.put<{ scanId: string; fileId: number; archiveCount: number; archiveBytes: number }>(
@@ -123,7 +124,14 @@ export const cleaningApi = {
     api.delete<{ scanId: string; fileId: number; removed: boolean; archiveCount: number; archiveBytes: number }>(
       `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
     ),
-  archiveXlsxUrl: (scanId: string) => `/api/ged/cleaning/scans/${scanId}/archive.xlsx`,
+  archiveXlsxUrl: (scanId: string, filter: CleaningArchiveFilter = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filter)) {
+      if (value !== undefined) query.set(key, String(value));
+    }
+    const suffix = query.size > 0 ? `?${query}` : '';
+    return `/api/ged/cleaning/scans/${scanId}/archive.xlsx${suffix}`;
+  },
   downloadBlob: async (url: string, fallbackFileName: string) => {
     const apiPath = url.startsWith('/api/') ? url.slice(4) : url;
     const response = await api.get<Blob>(apiPath, { responseType: 'blob' });
