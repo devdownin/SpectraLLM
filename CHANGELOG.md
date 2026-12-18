@@ -15,6 +15,20 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Désherber : gros volumes et retour d'archivage (lots B et C)
+
+- **Tableau « À archiver » :** lignes compactes, en-tête fixe, tri par nom, emplacement, date ou taille (`dir=asc|desc`). Les cases à cocher permettent de retirer des documents en lot, ou toute la liste filtrée après confirmation.
+- **Documents anciens :** dans « À vérifier », le motif « Non modifiés depuis longtemps » liste les documents sans modification depuis 2, 3, 5 ou 10 ans et les ajoute en lot à la liste (`GET …/files?olderThanYears=`, `POST …/archive/bulk`). Les copies exactes en trop sont écartées.
+- **Éditions annuelles :** `Budget_2023` et `Budget_2024_final` forment une famille si leurs textes sont proches. L'ordre reste « probable » : elles ne sont jamais confirmées en lot. Les séries (`Rapport_2024-03`, `Facture_2024-118`) ne sont pas regroupées.
+- **Réimport de l'Excel :** `POST /api/ged/cleaning/archive-import` relit les colonnes « Archivé le » et « Nouvel emplacement ». Après un aperçu ligne par ligne et une confirmation, les documents passent en `ARCHIVED` dans la GED ; la date et le nouvel emplacement vont au journal d'audit. Un document dont une copie identique de la liste n'est pas datée est laissé actif. Aucun fichier n'est touché.
+- **Décisions enregistrées :** un écran permet de les chercher et de les supprimer.
+- **Navigation :** numéro de page dans les listes ; la suppression d'une analyse passe dans un menu.
+
+### Corrigé — Désherber : décisions
+
+- **Confirmation en lot :** les familles confirmées ensemble n'étaient pas reprises à l'analyse suivante, contrairement à celles confirmées une par une.
+- **Recherche de décisions :** elle ne portait que sur la page affichée et ignorait le chemin des fichiers.
+
 ### Modifié — Désherber : liste à archiver (lot A)
 
 - **Emplacement exact :** sans `display-path`, l'écran et les exports donnaient un chemin inexploitable (`Commun/Procedures/…`). Ils donnent maintenant le chemin complet du serveur, et un avertissement nomme les dossiers concernés avant l'export.

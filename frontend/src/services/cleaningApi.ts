@@ -1,6 +1,9 @@
 import api from './api';
 import type {
+  CleaningArchiveBulkPayload,
+  CleaningArchiveBulkResult,
   CleaningArchiveFilter,
+  CleaningArchiveImportResult,
   CleaningArchiveResponse,
   CleaningBulkJobStatus,
   CleaningCapabilities,
@@ -64,7 +67,7 @@ export const cleaningApi = {
     api.get<CleaningCursorPage<CleaningFileItem>>(`/ged/cleaning/scans/${scanId}/groups/${sha256}/files`, { params }),
   listFiles: (
     scanId: string,
-    params?: { issue?: string; suggestion?: string; reason?: string; folderId?: number; q?: string; sort?: string; cursor?: string; limit?: number },
+    params?: { issue?: string; suggestion?: string; reason?: string; folderId?: number; q?: string; olderThanYears?: number; sort?: string; cursor?: string; limit?: number },
   ) => api.get<CleaningCursorPage<CleaningFileItem>>(`/ged/cleaning/scans/${scanId}/files`, { params }),
   getFolderOverlaps: (scanId: string) =>
     api.get<CleaningFolderOverlap[]>(`/ged/cleaning/scans/${scanId}/folder-overlaps`),
@@ -114,16 +117,22 @@ export const cleaningApi = {
     ),
   listArchive: (
     scanId: string,
-    params?: CleaningArchiveFilter & { sort?: string; cursor?: string; limit?: number },
+    params?: CleaningArchiveFilter & { sort?: string; dir?: 'asc' | 'desc'; cursor?: string; limit?: number },
   ) => api.get<CleaningArchiveResponse>(`/ged/cleaning/scans/${scanId}/archive`, { params }),
   addToArchive: (scanId: string, fileId: number) =>
     api.put<{ scanId: string; fileId: number; archiveCount: number; archiveBytes: number }>(
       `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
     ),
-  removeFromArchive: (scanId: string, fileId: number) =>
-    api.delete<{ scanId: string; fileId: number; removed: boolean; archiveCount: number; archiveBytes: number }>(
-      `/ged/cleaning/scans/${scanId}/archive/${fileId}`,
-    ),
+  bulkArchive: (scanId: string, payload: CleaningArchiveBulkPayload) =>
+    api.post<CleaningArchiveBulkResult>(`/ged/cleaning/scans/${scanId}/archive/bulk`, payload),
+  importArchive: (file: File, apply: boolean) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post<CleaningArchiveImportResult>('/ged/cleaning/archive-import', formData, {
+      params: { apply },
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
   archiveXlsxUrl: (scanId: string, filter: CleaningArchiveFilter = {}) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filter)) {

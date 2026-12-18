@@ -11,6 +11,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.time.ZoneOffset;
+import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -242,6 +245,13 @@ public class CleaningQueryService {
 
     public CleaningDtos.CursorPage<CleaningDtos.FileItem> listFiles(
             String scanId, String issue, String suggestion, String reason, Long folderId, String q, String sort, String cursor, int limit) {
+        return listFiles(scanId, issue, suggestion, reason, folderId, q, null, sort, cursor, limit);
+    }
+
+    /** {@code olderThanYears} : documents archivables non modifiés depuis N ans, du plus ancien au plus récent. */
+    public CleaningDtos.CursorPage<CleaningDtos.FileItem> listFiles(
+            String scanId, String issue, String suggestion, String reason, Long folderId, String q,
+            Integer olderThanYears, String sort, String cursor, int limit) {
         if (!scanRepo.existsById(scanId)) {
             throw new NoSuchElementException("Analyse introuvable : " + scanId);
         }
@@ -279,10 +289,15 @@ public class CleaningQueryService {
             params.add(like);
         }
 
+        if (olderThanYears != null) {
+            where.append(" AND (suggestion IS NULL OR suggestion NOT IN ('REMOVE_CANDIDATE', 'TO_ARCHIVE')) ");
+            appendNotModifiedSince(where, params, olderThanYears);
+        }
+
         Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cleaning_files" + where, Long.class, params.toArray());
         long totalCount = total != null ? total : 0L;
 
-        String effectiveSort = sort != null ? sort.toLowerCase(Locale.ROOT) : "id";
+        String effectiveSort = olderThanYears != null ? "date" : sort != null ? sort.toLowerCase(Locale.ROOT) : "id";
         StringBuilder sql = new StringBuilder("SELECT * FROM cleaning_files").append(where);
         List<Object> pageParams = new ArrayList<>(params);
 
@@ -301,6 +316,14 @@ public class CleaningQueryService {
                     pageParams.add(ck.strVal());
                     pageParams.add(ck.id());
                 }
+                case "date" -> {
+                    // Pas de date nulle ici : le filtre d'ancienneté les écarte.
+                    Timestamp last = Timestamp.from(Instant.EPOCH.plus(ck.numVal(), ChronoUnit.MICROS));
+                    sql.append(" AND (modified_at > ? OR (modified_at = ? AND id > ?)) ");
+                    pageParams.add(last);
+                    pageParams.add(last);
+                    pageParams.add(ck.id());
+                }
                 default -> {
                     sql.append(" AND id > ? ");
                     pageParams.add(ck.id());
@@ -310,6 +333,7 @@ public class CleaningQueryService {
         switch (effectiveSort) {
             case "size" -> sql.append(" ORDER BY size_bytes DESC, id ASC ");
             case "name" -> sql.append(" ORDER BY file_name_lower ASC, id ASC ");
+            case "date" -> sql.append(" ORDER BY modified_at ASC, id ASC ");
             default -> sql.append(" ORDER BY id ASC ");
         }
         sql.append(" LIMIT ?");
@@ -330,6 +354,7 @@ public class CleaningQueryService {
             nextCursor = switch (effectiveSort) {
                 case "size" -> encodeCursor(last.sizeBytes(), "", last.id());
                 case "name" -> encodeCursor(0L, Objects.requireNonNullElse(nameLowerById.get(last.id()), ""), last.id());
+                case "date" -> encodeCursor(ChronoUnit.MICROS.between(Instant.EPOCH, last.modifiedAt()), "", last.id());
                 default -> encodeCursor(0L, "", last.id());
             };
         }
@@ -586,6 +611,13 @@ public class CleaningQueryService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Fichiers lisibles non modifiés depuis {@code years} ans. Borne au jour : la liste et l'ajout en lot s'accordent. */
+    static void appendNotModifiedSince(StringBuilder where, List<Object> params, int years) {
+        if (years < 1 || years > 50) throw new IllegalArgumentException("L'ancienneté doit être comprise entre 1 et 50 ans.");
+        where.append(" AND modified_at < ? AND size_bytes > 0 AND (issue IS NULL OR issue IN ('NO_TEXT', 'TEXT_TOO_SHORT')) ");
+        params.add(Timestamp.from(LocalDate.now(ZoneOffset.UTC).minusYears(years).atStartOfDay().toInstant(ZoneOffset.UTC)));
     }
 
     static String escapeLike(String s) {

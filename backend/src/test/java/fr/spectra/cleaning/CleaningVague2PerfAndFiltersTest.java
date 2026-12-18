@@ -79,7 +79,7 @@ class CleaningVague2PerfAndFiltersTest {
 
         // Verify controller endpoint delegates reason parameter
         ResponseEntity<?> ctrlResp = cleaningController.listFiles(
-                scanId, null, "REVIEW", "HARD_LINK", null, null, "id", null, 50);
+                scanId, null, "REVIEW", "HARD_LINK", null, null, null, "id", null, 50);
         assertThat(ctrlResp.getStatusCode().value()).isEqualTo(200);
         @SuppressWarnings("unchecked")
         CleaningDtos.CursorPage<CleaningDtos.FileItem> body = (CleaningDtos.CursorPage<CleaningDtos.FileItem>) ctrlResp.getBody();

@@ -79,22 +79,12 @@ public class CleaningDecisionService {
     public Map<String, Object> listDecisions(String decisionFilter, String q, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
-        Page<CleaningDecisionEntity> res;
-        if (decisionFilter != null && !decisionFilter.isBlank()) {
-            CleaningModels.HumanDecision dec = parseDecision(decisionFilter);
-            res = decisionRepo.findByDecisionOrderByDecidedAtDesc(dec, PageRequest.of(safePage, safeSize));
-        } else {
-            res = decisionRepo.findAllByOrderByDecidedAtDesc(PageRequest.of(safePage, safeSize));
-        }
-        String needle = (q != null && !q.isBlank()) ? q.trim().toLowerCase(Locale.ROOT) : null;
-        List<CleaningDtos.DecisionItem> items = res.getContent().stream()
-                .filter(d -> needle == null
-                        || (d.getSha256() != null && d.getSha256().toLowerCase(Locale.ROOT).contains(needle))
-                        || (d.getFamilyLabel() != null && d.getFamilyLabel().toLowerCase(Locale.ROOT).contains(needle))
-                        || (d.getReason() != null && d.getReason().toLowerCase(Locale.ROOT).contains(needle))
-                        || (d.getActor() != null && d.getActor().toLowerCase(Locale.ROOT).contains(needle)))
-                .map(CleaningDecisionService::toDto)
-                .toList();
+        CleaningModels.HumanDecision dec = decisionFilter != null && !decisionFilter.isBlank()
+                ? parseDecision(decisionFilter) : null;
+        String needle = q != null && !q.isBlank()
+                ? "%" + CleaningQueryService.escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%" : "%";
+        Page<CleaningDecisionEntity> res = decisionRepo.search(dec, needle, PageRequest.of(safePage, safeSize));
+        List<CleaningDtos.DecisionItem> items = res.getContent().stream().map(CleaningDecisionService::toDto).toList();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("content", items);
         out.put("page", res.getNumber());

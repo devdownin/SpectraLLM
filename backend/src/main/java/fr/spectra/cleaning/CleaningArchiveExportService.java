@@ -38,7 +38,8 @@ public class CleaningArchiveExportService {
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter HUMAN_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
 
-    private static final String[] HEADERS = {
+    /** En-têtes relus par {@link CleaningArchiveImportService}. */
+    static final String[] HEADERS = {
             "N°",
             "Nom du fichier",
             "Emplacement exact",
@@ -269,7 +270,7 @@ public class CleaningArchiveExportService {
                                 + ". Un administrateur peut déclarer leur chemin réseau (display-path).", headerStyle);
             }
             addInfoRow(readme, r++, "Mode d'emploi",
-                    "1. Ouvrez l'onglet « À archiver ». 2. Copiez l'emplacement exact dans l'explorateur de votre poste pour ouvrir ou déplacer chaque fichier. 3. Renseignez « Archivé le » et « Nouvel emplacement » au fur et à mesure.", headerStyle);
+                    "1. Ouvrez l'onglet « À archiver ». 2. Copiez l'emplacement exact dans l'explorateur de votre poste pour ouvrir ou déplacer chaque fichier. 3. Renseignez « Archivé le » et « Nouvel emplacement » au fur et à mesure. 4. Réimportez ce fichier dans Désherber pour que SpectraLLM cesse d'utiliser les documents archivés.", headerStyle);
             addInfoRow(readme, r++, "Qui archive ?",
                     "SpectraLLM produit cette liste mais n'archive, ne déplace et ne supprime aucun fichier. L'archivage est réalisé par vous avec vos outils habituels.", headerStyle);
             addInfoRow(readme, r++, "Avertissement légal",

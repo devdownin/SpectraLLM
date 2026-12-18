@@ -251,6 +251,9 @@ class CleaningLot6VersionsArchiveTest {
         CleaningDtos.BatchConfirmResult batchRes = versionService.confirmEstablishedBatch(scan.getId());
         assertThat(batchRes.confirmedFamilies()).isEqualTo(1L);
         assertThat(batchRes.archivedFiles()).isEqualTo(2L); // v3 and v2
+        // La confirmation en lot est mémorisée pour les analyses suivantes, comme la confirmation individuelle.
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cleaning_decisions WHERE source_scan_id = ?",
+                Long.class, scan.getId())).isPositive();
 
         // No old version ever gets REMOVE_CANDIDATE!
         Integer oldRemoveCandidates = jdbcTemplate.queryForObject("""

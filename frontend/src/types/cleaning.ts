@@ -297,6 +297,47 @@ export interface CleaningArchiveFilter {
   q?: string;
 }
 
+/** Soit des documents cochés ({@code fileIds}), soit tous ceux des critères ; alors {@code expectedCount} est requis. */
+export interface CleaningArchiveBulkPayload extends CleaningArchiveFilter {
+  action: 'ADD' | 'REMOVE';
+  fileIds?: number[];
+  olderThanYears?: number;
+  expectedCount?: number;
+}
+
+export interface CleaningArchiveBulkResult {
+  changed: number;
+  skipped: number;
+  archiveCount: number;
+  archiveBytes: number;
+}
+
+export type CleaningArchiveImportStatus =
+  | 'READY'
+  | 'ARCHIVED'
+  | 'ALREADY_ARCHIVED'
+  | 'NOT_IN_GED'
+  | 'COPY_PENDING'
+  | 'INVALID_DATE'
+  | 'NO_FINGERPRINT'
+  | 'FAILED';
+
+export interface CleaningArchiveImportResult {
+  applied: boolean;
+  filledRows: number;
+  counts: Partial<Record<CleaningArchiveImportStatus, number>>;
+  rows: Array<{
+    row: number;
+    fileName: string;
+    location: string;
+    archivedOn: string;
+    newLocation: string;
+    status: CleaningArchiveImportStatus;
+    detail: string | null;
+  }>;
+  truncated: boolean;
+}
+
 export interface CleaningArchiveResponse {
   totalCount: number;
   totalBytes: number;

@@ -4,14 +4,20 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Badge, Button, EmptyState, PageHeader, StatusBadge } from '../components/ui';
+import { ActionMenu, Badge, Button, EmptyState, PageHeader, StatusBadge } from '../components/ui';
+import { ArchiveImportDialog } from '../components/cleanup/ArchiveImportDialog';
+import { CleanupDecisions } from '../components/cleanup/CleanupDecisions';
+import { CleanupFileTable, EMPTY_SELECTION } from '../components/cleanup/CleanupFileTable';
+import type { CleanupSelection, CleanupSortColumn } from '../components/cleanup/CleanupFileTable';
 import { DetailPanel } from '../components/ui/DetailPanel';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Skeleton from '../components/Skeleton';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { cleaningApi } from '../services/cleaningApi';
 import { apiErrorMessage } from '../lib/apiError';
+import { formatBytes } from '../lib/formatBytes';
 import type {
+  CleaningArchiveBulkPayload,
   CleaningBulkJobStatus,
   CleaningCorrectionResult,
   CleaningExactGroup,
@@ -22,19 +28,6 @@ import type {
   CleaningScan,
   CleaningTextCompare,
 } from '../types/cleaning';
-
-function formatBytes(bytes: number, lang: string): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 o';
-  const units = lang.startsWith('fr') ? ['o', 'Ko', 'Mo', 'Go', 'To'] : ['B', 'KB', 'MB', 'GB', 'TB'];
-  let idx = 0;
-  let val = bytes;
-  while (val >= 1024 && idx < units.length - 1) {
-    val /= 1024;
-    idx++;
-  }
-  const formatted = new Intl.NumberFormat(lang, { maximumFractionDigits: val >= 10 ? 1 : 2 }).format(val);
-  return `${formatted} ${units[idx]}`;
-}
 
 function truncateMiddle(path: string, maxLen = 72): string {
   if (path.length <= maxLen) return path;
@@ -73,6 +66,9 @@ function parseSharePointNode(path: string): { kind: 'site' | 'drive' | 'item' | 
 const VIEWS = ['exact', 'versions', 'review', 'archive', 'incomplete'] as const;
 type CleanupView = (typeof VIEWS)[number];
 
+const PAGE_SIZE = 50;
+const STALE_YEARS = [2, 3, 5, 10];
+
 const Cleanup: FC = () => {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -89,7 +85,10 @@ const Cleanup: FC = () => {
   const motifParam = searchParams.get('motif') ?? 'REVIEW';
   const archiveOriginParam = searchParams.get('origin') ?? '';
   const archiveGedParam = searchParams.get('ged') === 'true' ? true : undefined;
-  const archiveSortParam = searchParams.get('archiveSort') ?? 'folder';
+  const archiveSortParam = (searchParams.get('archiveSort') ?? 'folder') as CleanupSortColumn;
+  const archiveDescParam = searchParams.get('dir') ? searchParams.get('dir') === 'desc' : archiveSortParam === 'size';
+  const yearsParam = Number(searchParams.get('years')) || 5;
+  const showDecisions = searchParams.get('decisions') === '1';
   const qParam = searchParams.get('q') ?? '';
   const folderIdParam = searchParams.get('folderId') ? Number(searchParams.get('folderId')) : undefined;
   const acrossParam = searchParams.get('across') === 'true';
@@ -154,6 +153,9 @@ const Cleanup: FC = () => {
     preferredFolderLabel?: string;
     mismatchNotice?: string;
   } | null>(null);
+  const [fileSelection, setFileSelection] = useState<CleanupSelection>(EMPTY_SELECTION);
+  const [confirmArchiveAll, setConfirmArchiveAll] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [bulkJob, setBulkJob] = useState<CleaningBulkJobStatus | null>(null);
 
   // Changing any filter/search/folder/sort/view clears selection so we never act on hidden rows
@@ -161,7 +163,8 @@ const Cleanup: FC = () => {
     setSelectedShas(new Set());
     setSelectAllMatching(false);
     setExcludedShas(new Set());
-  }, [qParam, folderIdParam, acrossParam, sortParam, viewParam, scanIdParam]);
+    setFileSelection(EMPTY_SELECTION);
+  }, [qParam, folderIdParam, acrossParam, sortParam, viewParam, scanIdParam, motifParam, yearsParam, archiveOriginParam, archiveGedParam]);
 
   // Clear cached expanded groups & extra copies when switching scans
   useEffect(() => {
@@ -335,11 +338,12 @@ const Cleanup: FC = () => {
   });
 
   const { data: reviewFilesPage, isLoading: loadingReviewFiles } = useQuery({
-    queryKey: ['cleaning-review-files', scanIdParam, motifParam, folderIdParam, qParam, cursorParam],
+    queryKey: ['cleaning-review-files', scanIdParam, motifParam, yearsParam, folderIdParam, qParam, cursorParam],
     queryFn: () => cleaningApi.listFiles(scanIdParam!, {
       issue: motifParam === 'EMPTY' || motifParam === 'TEMPORARY' ? motifParam : undefined,
       suggestion: motifParam === 'HARD_LINK' ? 'REVIEW' : undefined,
       reason: motifParam === 'HARD_LINK' ? 'HARD_LINK' : undefined,
+      olderThanYears: motifParam === 'STALE' ? yearsParam : undefined,
       folderId: folderIdParam,
       q: qParam || undefined,
       cursor: cursorParam,
@@ -360,13 +364,14 @@ const Cleanup: FC = () => {
   });
 
   const { data: archivePage, isLoading: loadingArchive } = useQuery({
-    queryKey: ['cleaning-archive', scanIdParam, folderIdParam, archiveOriginParam, archiveGedParam, archiveSortParam, qParam, cursorParam],
+    queryKey: ['cleaning-archive', scanIdParam, folderIdParam, archiveOriginParam, archiveGedParam, archiveSortParam, archiveDescParam, qParam, cursorParam],
     queryFn: () => cleaningApi.listArchive(scanIdParam!, {
       folderId: folderIdParam,
       origin: archiveOriginParam || undefined,
       ged: archiveGedParam,
       q: qParam || undefined,
       sort: archiveSortParam,
+      dir: archiveDescParam ? 'desc' : 'asc',
       cursor: cursorParam,
       limit: 50,
     }).then(r => r.data),
@@ -432,6 +437,7 @@ const Cleanup: FC = () => {
     queryClient.invalidateQueries({ queryKey: ['cleaning-groups', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-versions', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-archive', scanIdParam] });
+    queryClient.invalidateQueries({ queryKey: ['cleaning-review-files', scanIdParam] });
     queryClient.invalidateQueries({ queryKey: ['cleaning-scans'] });
   };
 
@@ -487,19 +493,48 @@ const Cleanup: FC = () => {
     onError: (err) => toast.error(apiErrorMessage(err)),
   });
 
-  const removeFromArchiveMutation = useMutation({
-    mutationFn: (fileId: number) => cleaningApi.removeFromArchive(scanIdParam!, fileId),
-    onSuccess: (_, fileId) => {
+  const bulkArchiveMutation = useMutation({
+    mutationFn: (payload: CleaningArchiveBulkPayload) =>
+      cleaningApi.bulkArchive(scanIdParam!, payload).then(r => r.data),
+    onSuccess: (res, payload) => {
+      setFileSelection(EMPTY_SELECTION);
+      // La page courante peut ne plus exister une fois les documents partis.
+      updateUrlParams({ cursor: undefined });
+      setCursorHistory([]);
       refreshAfterCorrection();
-      toast.success(t('cleanup.archiveRemovedToast'), {
-        action: {
+      const added = payload.action === 'ADD';
+      const { fileIds } = payload;
+      toast.success(t(added ? 'cleanup.bulkArchiveAdded' : 'cleanup.bulkArchiveRemoved', { count: res.changed }), {
+        description: res.skipped > 0 ? t('cleanup.bulkArchiveSkipped', { count: res.skipped }) : undefined,
+        action: fileIds && {
           label: t('cleanup.undo'),
-          onClick: () => { addToArchiveMutation.mutate(fileId); },
+          onClick: () => bulkArchiveMutation.mutate({ action: added ? 'REMOVE' : 'ADD', fileIds }),
         },
       });
     },
-    onError: (err) => toast.error(apiErrorMessage(err)),
+    onError: err => {
+      toast.error(apiErrorMessage(err));
+      refreshAfterCorrection();
+    },
+    onSettled: () => setConfirmArchiveAll(false),
   });
+
+  const bulkTotal = viewParam === 'archive' ? archivePage?.displayedCount ?? 0 : reviewFilesPage?.total ?? 0;
+
+  const runArchiveBulk = () => {
+    const action = viewParam === 'archive' ? 'REMOVE' : 'ADD';
+    bulkArchiveMutation.mutate(!fileSelection.all
+      ? { action, fileIds: [...fileSelection.ids] }
+      : {
+          action,
+          folderId: folderIdParam,
+          q: qParam || undefined,
+          expectedCount: bulkTotal,
+          ...(action === 'ADD'
+            ? { olderThanYears: yearsParam }
+            : { origin: archiveOriginParam || undefined, ged: archiveGedParam }),
+        });
+  };
 
   const showUndoableToast = (res: CleaningCorrectionResult) => {
     const label = t('cleanup.correctionApplied', { size: formatBytes(res.reclaimableBytes, i18n.language) });
@@ -903,10 +938,12 @@ const Cleanup: FC = () => {
     );
   };
 
-  const renderCursorPagination = (nextCursor?: string | null) => {
+  const renderCursorPagination = (nextCursor?: string | null, total?: number) => {
     if (cursorHistory.length === 0 && !nextCursor) return null;
+    // Page ouverte par un lien : les pages précédentes sont inconnues, donc son numéro aussi.
+    const numbered = total !== undefined && !(cursorParam && cursorHistory.length === 0);
     return (
-      <div className="flex justify-between pt-2">
+      <div className="flex items-center justify-between pt-2">
         <Button
           size="sm"
           variant="outline"
@@ -919,6 +956,11 @@ const Cleanup: FC = () => {
         >
           {t('cleanup.prevPage')}
         </Button>
+        {numbered && (
+          <span className="text-xs text-on-surface-variant">
+            {t('cleanup.pageOf', { page: cursorHistory.length + 1, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}
+          </span>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -959,8 +1001,12 @@ const Cleanup: FC = () => {
         kicker={t('cleanup.kicker')}
         title={t('cleanup.title')}
         description={t('cleanup.subtitle')}
+        secondaryActions={capabilities?.enabled && !showLaunchForm && !scanIdParam && !showDecisions ? [
+          { id: 'import', icon: 'upload_file', label: t('cleanup.importOpen'), onSelect: () => setShowImport(true) },
+          { id: 'decisions', icon: 'history', label: t('cleanup.decisionsTitle'), onSelect: () => updateUrlParams({ decisions: '1' }) },
+        ] : []}
         primaryAction={
-          capabilities?.enabled && !showLaunchForm && !scanIdParam && (
+          capabilities?.enabled && !showLaunchForm && !scanIdParam && !showDecisions && (
             activeScanId ? (
               <Button icon="progress_activity" onClick={() => updateUrlParams({ scan: activeScanId, view: 'exact' })}>
                 {t('cleanup.viewActiveScan')}
@@ -1325,8 +1371,12 @@ const Cleanup: FC = () => {
         </section>
       )}
 
+      {capabilities?.enabled && !showLaunchForm && !scanIdParam && showDecisions && (
+        <CleanupDecisions onBack={() => setSearchParams(new URLSearchParams())} />
+      )}
+
       {/* Screen 1: Home / scan list */}
-      {capabilities?.enabled && !showLaunchForm && !scanIdParam && (
+      {capabilities?.enabled && !showLaunchForm && !scanIdParam && !showDecisions && (
         loadingScans ? (
           <Skeleton className="h-48" />
         ) : !scansPage || scansPage.content.length === 0 ? (
@@ -1362,9 +1412,11 @@ const Cleanup: FC = () => {
                       {t('cleanup.relaunch')}
                     </Button>
                     {scan.status !== 'PENDING' && scan.status !== 'RUNNING' && (
-                      <Button size="sm" variant="danger" onClick={() => setDeleteTarget(scan)}>
-                        {t('cleanup.deleteResults')}
-                      </Button>
+                      <ActionMenu items={[{
+                        id: 'delete', icon: 'delete', danger: true,
+                        label: t('cleanup.deleteResults'),
+                        onSelect: () => setDeleteTarget(scan),
+                      }]} />
                     )}
                   </div>
                 </div>
@@ -1665,17 +1717,6 @@ const Cleanup: FC = () => {
                       <option value="">{t('cleanup.archiveFilterGedAll')}</option>
                       <option value="true">{t('cleanup.archiveFilterGedActive')}</option>
                     </select>
-                    <select
-                      aria-label={t('cleanup.sortLabel')}
-                      value={archiveSortParam}
-                      onChange={e => { updateUrlParams({ archiveSort: e.target.value || undefined, cursor: undefined }); setCursorHistory([]); }}
-                      className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
-                    >
-                      <option value="folder">{t('cleanup.archiveSortFolder')}</option>
-                      <option value="name">{t('cleanup.archiveSortName')}</option>
-                      <option value="date">{t('cleanup.archiveSortDate')}</option>
-                      <option value="size">{t('cleanup.archiveSortSize')}</option>
-                    </select>
                   </>
                 )}
                 {viewParam === 'review' && (
@@ -1692,6 +1733,17 @@ const Cleanup: FC = () => {
                     <option value="HARD_LINK">{t('cleanup.motifHardLink')}</option>
                     <option value="EMPTY">{t('cleanup.motifEmpty')}</option>
                     <option value="TEMPORARY">{t('cleanup.motifTemporary')}</option>
+                    <option value="STALE">{t('cleanup.motifStale')}</option>
+                  </select>
+                )}
+                {viewParam === 'review' && motifParam === 'STALE' && (
+                  <select
+                    aria-label={t('cleanup.staleYearsLabel')}
+                    value={yearsParam}
+                    onChange={e => { updateUrlParams({ years: e.target.value, cursor: undefined }); setCursorHistory([]); }}
+                    className="px-3 py-2 bg-surface-container-lowest border border-outline-variant/30 text-sm min-h-[44px]"
+                  >
+                    {STALE_YEARS.map(y => <option key={y} value={y}>{t('cleanup.staleYears', { count: y })}</option>)}
                   </select>
                 )}
               </div>
@@ -1701,6 +1753,22 @@ const Cleanup: FC = () => {
                 <div className="space-y-4">
                   <div className="p-4 bg-surface-container border border-outline-variant/20 space-y-2 text-xs">
                     <p className="text-on-surface-variant">{t('cleanup.archiveReadOnlyReminder')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon="history"
+                        onClick={() => {
+                          updateUrlParams({ view: 'review', motif: 'STALE', cursor: undefined });
+                          setCursorHistory([]);
+                        }}
+                      >
+                        {t('cleanup.staleShortcut')}
+                      </Button>
+                      <Button size="sm" variant="outline" icon="upload_file" onClick={() => setShowImport(true)}>
+                        {t('cleanup.importOpen')}
+                      </Button>
+                    </div>
                     {archivePage && archivePage.displayedCount !== archivePage.totalCount && (
                       <p role="status">{t('cleanup.archiveDisplayed', { displayed: archivePage.displayedCount })}</p>
                     )}
@@ -1721,66 +1789,38 @@ const Cleanup: FC = () => {
                       description={archiveFiltered ? '' : t('cleanup.archiveEmptyDesc')}
                     />
                   ) : (
-                    <div className="divide-y divide-outline-variant/20 bg-surface-container border border-outline-variant/20">
-                      {archivePage.items.map(item => (
-                        <div key={item.file.id} className="p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
-                          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1 space-y-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-headline font-bold text-sm">
-                                {item.file.relativePath.split('/').pop() ?? item.file.relativePath}
-                              </span>
-                              {item.gedActive && (
-                                <Badge tone="warning">{t('cleanup.versionsGedUsed')}</Badge>
-                              )}
-                              {item.file.retentionLabel && (
-                                <Badge tone="warning">
-                                  {t('cleanup.retentionLabelBadge', { label: item.file.retentionLabel })}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="font-mono text-[11px] break-all text-on-surface-variant">{item.file.displayPath}</p>
-                            {item.currentVersionName && (
-                              <p className="text-[11px] text-on-surface-variant">
-                                {t('cleanup.archiveCurrentToKeep', { name: item.currentVersionName })}
-                              </p>
+                    <CleanupFileTable
+                      label={t('cleanup.archiveTableLabel')}
+                      rows={archivePage.items.map(item => ({
+                        file: item.file,
+                        badges: (
+                          <>
+                            {item.gedActive && <Badge tone="warning">{t('cleanup.versionsGedUsed')}</Badge>}
+                            {item.file.retentionLabel && (
+                              <Badge tone="warning">{t('cleanup.retentionLabelBadge', { label: item.file.retentionLabel })}</Badge>
                             )}
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono text-on-surface-variant">
-                              {formatBytes(item.file.sizeBytes, i18n.language)}
-                            </span>
-                            {item.file.webUrl ? (
-                              <a
-                                href={item.file.webUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-3 py-1.5 border border-outline-variant/30 text-xs text-primary hover:underline"
-                              >
-                                {t('cleanup.openInSharePoint')}
-                              </a>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => { void copyToClipboard(item.file.displayPath); }}
-                              >
-                                {t('cleanup.copyPath')}
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={removeFromArchiveMutation.isPending}
-                              onClick={() => removeFromArchiveMutation.mutate(item.file.id)}
-                            >
-                              {t('cleanup.archiveRemove')}
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                          </>
+                        ),
+                        note: item.currentVersionName
+                          ? t('cleanup.archiveCurrentToKeep', { name: item.currentVersionName })
+                          : undefined,
+                      }))}
+                      total={archivePage.displayedCount}
+                      sort={{ column: archiveSortParam, desc: archiveDescParam }}
+                      onSort={({ column, desc }) => {
+                        updateUrlParams({ archiveSort: column, dir: desc ? 'desc' : 'asc', cursor: undefined });
+                        setCursorHistory([]);
+                      }}
+                      selection={fileSelection}
+                      onSelectionChange={setFileSelection}
+                      bulkLabel={t('cleanup.bulkArchiveRemove')}
+                      busy={bulkArchiveMutation.isPending}
+                      onBulk={() => { if (fileSelection.all) setConfirmArchiveAll(true); else runArchiveBulk(); }}
+                      onOpen={setDetailFile}
+                      onCopyPath={path => { void copyToClipboard(path); }}
+                    />
                   )}
-                  {archivePage && renderCursorPagination(archivePage.nextCursor)}
+                  {archivePage && renderCursorPagination(archivePage.nextCursor, archivePage.displayedCount)}
                 </div>
               )}
 
@@ -2089,7 +2129,7 @@ const Cleanup: FC = () => {
                       </div>
 
                       {/* Cursor Pagination */}
-                      {renderCursorPagination(groupsPage.nextCursor)}
+                      {renderCursorPagination(groupsPage.nextCursor, groupsPage.total)}
                     </>
                   )}
                 </div>
@@ -2260,7 +2300,7 @@ const Cleanup: FC = () => {
                           </div>
                         </div>
                       ))}
-                      {renderCursorPagination(versionsPage.nextCursor)}
+                      {renderCursorPagination(versionsPage.nextCursor, versionsPage.total)}
                     </div>
                   )}
                 </div>
@@ -2364,7 +2404,7 @@ const Cleanup: FC = () => {
                             </div>
                           );
                         })}
-                        {renderCursorPagination(reviewRelationsPage.nextCursor)}
+                        {renderCursorPagination(reviewRelationsPage.nextCursor, reviewRelationsPage.total)}
                       </div>
                     )
                   ) : (
@@ -2372,6 +2412,28 @@ const Cleanup: FC = () => {
                       <Skeleton className="h-48" />
                     ) : !reviewFilesPage || reviewFilesPage.items.length === 0 ? (
                       <p className="text-sm text-on-surface-variant py-8 text-center">{t('cleanup.noResults')}</p>
+                    ) : motifParam === 'STALE' ? (
+                      <div className="space-y-3">
+                        <p className="text-xs text-on-surface-variant">{t('cleanup.staleHint')}</p>
+                        <CleanupFileTable
+                          label={t('cleanup.motifStale')}
+                          rows={reviewFilesPage.items.map(file => ({
+                            file,
+                            badges: file.retentionLabel
+                              ? <Badge tone="warning">{t('cleanup.retentionLabelBadge', { label: file.retentionLabel })}</Badge>
+                              : undefined,
+                          }))}
+                          total={reviewFilesPage.total}
+                          selection={fileSelection}
+                          onSelectionChange={setFileSelection}
+                          bulkLabel={t('cleanup.bulkArchiveAdd')}
+                          busy={bulkArchiveMutation.isPending}
+                          onBulk={() => { if (fileSelection.all) setConfirmArchiveAll(true); else runArchiveBulk(); }}
+                          onOpen={setDetailFile}
+                          onCopyPath={path => { void copyToClipboard(path); }}
+                        />
+                        {renderCursorPagination(reviewFilesPage.nextCursor, reviewFilesPage.total)}
+                      </div>
                     ) : (
                       <div className="space-y-3">
                         <p className="text-xs text-on-surface-variant">{t('cleanup.totalResults', { count: reviewFilesPage.total })}</p>
@@ -2394,7 +2456,7 @@ const Cleanup: FC = () => {
                             </div>
                           ))}
                         </div>
-                        {renderCursorPagination(reviewFilesPage.nextCursor)}
+                        {renderCursorPagination(reviewFilesPage.nextCursor, reviewFilesPage.total)}
                       </div>
                     )
                   )}
@@ -2429,7 +2491,7 @@ const Cleanup: FC = () => {
                         </div>
                       ))}
                     </div>
-                    {renderCursorPagination(incompletePage.nextCursor)}
+                    {renderCursorPagination(incompletePage.nextCursor, incompletePage.total)}
                   </div>
                 )
               )}
@@ -2851,6 +2913,17 @@ const Cleanup: FC = () => {
         onCancel={() => setConfirmCancel(false)}
         onConfirm={() => { if (scanIdParam) cancelMutation.mutate(scanIdParam); }}
       />
+      <ConfirmDialog
+        open={confirmArchiveAll}
+        danger={false}
+        title={t(viewParam === 'archive' ? 'cleanup.bulkArchiveRemoveTitle' : 'cleanup.bulkArchiveAddTitle', { count: bulkTotal })}
+        message={t(viewParam === 'archive' ? 'cleanup.bulkArchiveRemoveMessage' : 'cleanup.bulkArchiveAddMessage')}
+        confirmLabel={t('confirm.confirm')}
+        busy={bulkArchiveMutation.isPending}
+        onCancel={() => setConfirmArchiveAll(false)}
+        onConfirm={runArchiveBulk}
+      />
+      {showImport && <ArchiveImportDialog onClose={() => setShowImport(false)} />}
       <ConfirmDialog
         open={confirmBatchVersions}
         title={t('cleanup.versionsConfirmEstablishedTitle', { count: currentScan?.summary?.versionFamiliesEstablished ?? 0 })}

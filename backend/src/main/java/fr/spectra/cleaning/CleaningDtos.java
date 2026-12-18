@@ -415,6 +415,38 @@ public final class CleaningDtos {
             boolean gedActive
     ) {}
 
+    public record ArchiveBulkRequest(
+            String action,         // ADD, REMOVE
+            List<Long> fileIds,    // null : tous les documents des critères ci-dessous
+            Integer olderThanYears,
+            Long folderId,
+            String origin,
+            Boolean ged,
+            String q,
+            Long expectedCount
+    ) {}
+
+    public record ArchiveBulkResult(long changed, long skipped, long archiveCount, long archiveBytes) {}
+
+    /** Ligne complétée d'un fichier Excel réimporté. {@code status} : voir CleaningArchiveImportService.RowStatus. */
+    public record ArchiveImportRow(
+            int row,
+            String fileName,
+            String location,
+            String archivedOn,
+            String newLocation,
+            String status,
+            String detail
+    ) {}
+
+    public record ArchiveImportResult(
+            boolean applied,
+            int filledRows,
+            Map<String, Integer> counts,
+            List<ArchiveImportRow> rows,
+            boolean truncated
+    ) {}
+
     public record ArchiveListResponse(
             long totalCount,
             long totalBytes,

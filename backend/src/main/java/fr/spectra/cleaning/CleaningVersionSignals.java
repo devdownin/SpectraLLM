@@ -48,7 +48,32 @@ public final class CleaningVersionSignals {
 
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
 
+    private static final Pattern YEAR_TOKEN = Pattern.compile("(?:19|20)\\d{2}");
+
     private CleaningVersionSignals() {}
+
+    /** Édition annuelle d'un document : {@code baseKey} est le nom sans l'année. */
+    public record YearEdition(String baseKey, int year) {}
+
+    /**
+     * Reconnaît « budget 2023 » à partir d'un {@code nameKey}. Renvoie {@code null} si le nom contient un autre
+     * nombre : « rapport 2024 03 » et « facture 2024 118 » sont des séries, pas des éditions.
+     */
+    public static YearEdition parseYearEdition(String nameKey) {
+        if (nameKey == null || nameKey.isBlank()) return null;
+        Integer year = null;
+        StringJoiner base = new StringJoiner(" ");
+        for (String token : nameKey.split(" ")) {
+            if (YEAR_TOKEN.matcher(token).matches() && year == null) {
+                year = Integer.parseInt(token);
+            } else if (token.chars().allMatch(Character::isDigit)) {
+                return null;
+            } else {
+                base.add(token);
+            }
+        }
+        return year == null || base.length() == 0 ? null : new YearEdition(base.toString(), year);
+    }
 
     public record NameSignals(
             String nameKey,
