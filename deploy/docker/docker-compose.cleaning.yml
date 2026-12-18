@@ -4,6 +4,11 @@
 # Usage, depuis la racine du dépôt :
 #   mkdir -p data/config data/sources
 #   cp deploy/docker/cleaning.example.yml data/config/cleaning.yml    # puis l'adapter
+#   # dans .env : SPECTRA_CLEANING_ENABLED=true
+#   ./scripts/start.sh --detach
+#
+# start.sh et stop.sh (start.bat et stop.bat sous Windows) ajoutent cet overlay dès que le module
+# est activé et que le fichier de configuration existe. Sans les scripts :
 #   docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 #     -f deploy/docker/docker-compose.cleaning.yml up -d --build
 #
@@ -14,7 +19,7 @@
 services:
   spectra-api:
     environment:
-      # En dur : .env.example contient SPECTRA_CLEANING_ENABLED=false, qui l'emporterait ici.
+      # En dur, pour un lancement sans les scripts : le « false » de .env.example l'emporterait.
       - SPECTRA_CLEANING_ENABLED=true
       - SPECTRA_SOURCES_LOCAL_ROOTS=/app/sources
       # S'ajoute à l'application.yml embarqué ; les variables d'environnement restent prioritaires.

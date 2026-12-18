@@ -20,6 +20,15 @@ set "GPU_ENABLED="
 for /f "tokens=1,* delims==" %%A in ('findstr /R /C:"^ *SPECTRA_GPU_ENABLED=" .env 2^>nul') do set "GPU_ENABLED=%%B"
 if "!GPU_ENABLED!"=="true" set COMPOSE=!COMPOSE! -f deploy/docker/docker-compose.gpu.yml
 
+:: Overlay Desherber : memes conditions que start.bat.
+set "CLEANING_ENABLED=%SPECTRA_CLEANING_ENABLED%"
+if not defined CLEANING_ENABLED for /f "tokens=1,* delims==" %%A in ('findstr /R /C:"^ *SPECTRA_CLEANING_ENABLED=" .env 2^>nul') do set "CLEANING_ENABLED=%%B"
+set "CLEANING_CONFIG=%SPECTRA_CLEANING_CONFIG_FILE%"
+if not defined CLEANING_CONFIG for /f "tokens=1,* delims==" %%A in ('findstr /R /C:"^ *SPECTRA_CLEANING_CONFIG_FILE=" .env 2^>nul') do set "CLEANING_CONFIG=%%B"
+if not defined CLEANING_CONFIG set "CLEANING_CONFIG=./data/config/cleaning.yml"
+set "CLEANING_CONFIG=!CLEANING_CONFIG:/=\!"
+if "!CLEANING_ENABLED!"=="true" if exist "!CLEANING_CONFIG!" set COMPOSE=!COMPOSE! -f deploy/docker/docker-compose.cleaning.yml
+
 :: Activer TOUS les profils pour que « down » stoppe aussi les services optionnels
 :: (layout-parser, reranker, kafka, trainer) demarres via --profile ; --remove-orphans nettoie
 :: les conteneurs restants du projet. Sans cela, « stop » laissait tourner ces

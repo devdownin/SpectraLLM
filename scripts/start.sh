@@ -99,10 +99,23 @@ echo ""
 echo "► Détection de la configuration serveur..."
 bash "$SCRIPT_DIR/detect-env.sh" $GPU_FLAG
 
-# Construit le tableau COMPOSE, overlay GPU compris s'il y a lieu, à partir du .env
+# Construit le tableau COMPOSE, overlays GPU et Désherber compris s'il y a lieu, à partir du .env
 # que detect-env.sh vient d'écrire.
 spectra_compose_init
 [[ "$SPECTRA_GPU_OVERLAY" -eq 1 ]] && echo "  ✓ GPU activé → docker-compose.gpu.yml inclus"
+case "$SPECTRA_CLEANING_OVERLAY" in
+    1)
+        echo "  ✓ Désherber activé → docker-compose.cleaning.yml inclus ($SPECTRA_CLEANING_CONFIG)"
+        # Créé ici plutôt que par Docker, qui le ferait appartenir à root.
+        SOURCES_DIR="${SPECTRA_SOURCES_HOST_DIR:-$(spectra_env_value SPECTRA_SOURCES_HOST_DIR)}"
+        [[ "${SOURCES_DIR:-./data/sources}" == "./data/sources" ]] && mkdir -p data/sources
+        ;;
+    no-config)
+        echo "  ⚠ Désherber activé, mais $SPECTRA_CLEANING_CONFIG est absent :"
+        echo "    ni dossier monté, ni racine nommée, ni SharePoint. Modèle à copier puis adapter :"
+        echo "    deploy/docker/cleaning.example.yml"
+        ;;
+esac
 
 # Overlay des images publiées, ajouté EN DERNIER : c'est lui qui doit l'emporter sur les
 # précédents pour le champ `image:`.

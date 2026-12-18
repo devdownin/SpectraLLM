@@ -65,17 +65,23 @@ The `docker-compose.cleaning.yml` overlay enables the module, mounts the folder 
 ```bash
 mkdir -p data/config data/sources
 cp deploy/docker/cleaning.example.yml data/config/cleaning.yml
+```
+
+1. Edit `data/config/cleaning.yml`: named roots, then the SharePoint connection (`enabled: true`). The container user must be able to read the file (`chmod 644`).
+2. In `.env`, set `SPECTRA_CLEANING_ENABLED=true` and, for SharePoint, the Entra ID client secret under the name given by `secret-env`: `SPECTRA_SP_SECRET=…`. For a second tenant, add its variable to the overlay.
+3. Use `SPECTRA_SOURCES_HOST_DIR` and `SPECTRA_CLEANING_CONFIG_FILE` to pick another folder or file.
+4. Start with `./scripts/start.sh --detach` (`scripts\start.bat --detach` on Windows).
+
+`start` and `stop` add the overlay whenever the module is enabled and the configuration file exists; if the file is missing, `start` says so and runs without it.
+
+After editing the file, run `docker restart spectra-api`. After editing `.env`, run `start` again.
+
+Without the scripts:
+
+```bash
 docker compose --project-directory . -f deploy/docker/docker-compose.yml \
   -f deploy/docker/docker-compose.cleaning.yml up -d --build
 ```
-
-1. Before starting, edit `data/config/cleaning.yml`: named roots, then the SharePoint connection (`enabled: true`). The container user must be able to read the file (`chmod 644`).
-2. Set the Entra ID client secret in `.env`, under the name given by `secret-env`: `SPECTRA_SP_SECRET=…`. For a second tenant, add its variable to the overlay.
-3. Use `SPECTRA_SOURCES_HOST_DIR` and `SPECTRA_CLEANING_CONFIG_FILE` to pick another folder or file.
-
-After editing the file, run `docker restart spectra-api`. After editing `.env`, run the `up -d` command above again.
-
-For the images published on Docker Hub, add `-f deploy/docker/docker-compose.hub.yml` and drop `--build`.
 
 ---
 
