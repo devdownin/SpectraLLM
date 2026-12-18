@@ -10,8 +10,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -34,6 +37,19 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(ApiRateLimitFilter.class);
 
+    private static final Map<PathPattern, ApiRateLimiter.Bucket> ROUTES = Map.of(
+            pattern("/api/query"), ApiRateLimiter.Bucket.QUERY,
+            pattern("/api/query/stream"), ApiRateLimiter.Bucket.QUERY,
+            pattern("/api/query/retrieve"), ApiRateLimiter.Bucket.QUERY,
+            pattern("/api/dataset/generate"), ApiRateLimiter.Bucket.DATASET,
+            pattern("/api/dataset/dpo/generate"), ApiRateLimiter.Bucket.DATASET,
+            pattern("/api/ingest"), ApiRateLimiter.Bucket.INGEST,
+            pattern("/api/ingest/url"), ApiRateLimiter.Bucket.INGEST);
+
+    private static PathPattern pattern(String path) {
+        return PathPatternParser.defaultInstance.parse(path);
+    }
+
     private final ApiRateLimiter rateLimiter;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -52,6 +68,11 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         return resolveBucket(request.getRequestURI()) == null;
     }
 
+    /**
+     * Même règle de correspondance que Spring MVC ({@link PathPattern}) : segments décodés et
+     * paramètres de matrice ignorés. Comparer l'URI brute laissait {@code /api/%71uery} atteindre le
+     * contrôleur sans consommer de jeton.
+     */
     static ApiRateLimiter.Bucket resolveBucket(String uri) {
         if (uri == null || uri.isBlank()) {
             return null;
@@ -59,12 +80,13 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         String normalized = uri.length() > 1 && uri.endsWith("/")
                 ? uri.substring(0, uri.length() - 1)
                 : uri;
-        return switch (normalized) {
-            case "/api/query", "/api/query/stream", "/api/query/retrieve" -> ApiRateLimiter.Bucket.QUERY;
-            case "/api/dataset/generate", "/api/dataset/dpo/generate" -> ApiRateLimiter.Bucket.DATASET;
-            case "/api/ingest", "/api/ingest/url" -> ApiRateLimiter.Bucket.INGEST;
-            default -> null;
-        };
+        PathContainer path = PathContainer.parsePath(normalized);
+        for (Map.Entry<PathPattern, ApiRateLimiter.Bucket> route : ROUTES.entrySet()) {
+            if (route.getKey().matches(path)) {
+                return route.getValue();
+            }
+        }
+        return null;
     }
 
     @Override

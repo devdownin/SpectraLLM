@@ -15,6 +15,13 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Corrigé — Audit des évolutions (vagues 1, 3 et 5)
+
+- **Compilation :** `QdrantStore.queryHybrid` affectait une `Map` à une variable inférée `LinkedHashMap` ; `main` ne compilait plus.
+- **Session SSE limitée aux flux :** le cookie `SPECTRA_SSE_SESSION` et le jeton court ne sont acceptés qu'en `GET` sur les flux `EventSource`. Le cookie ouvrait toute l'API et se renouvelait sans la clé.
+- **Limite de débit :** la route est reconnue comme par Spring MVC ; `/api/%71uery` échappait au seau.
+- **Configuration :** `sharepoint.version-alert-threshold` revient sous `spectra.cleaning` (déplacé par erreur sous `spectra.auth`). Compose transmet désormais `SPECTRA_RATE_LIMIT_*`, `SPECTRA_RAG_CACHE_*`, `SPECTRA_SSE_*`, `SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`, `SPECTRA_CLEANING_ENABLED` et `SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD`.
+
 ### Ajouté — Qualité du RAG : Formula Queries Qdrant et harnais RAGAS CI (Vague 5)
 
 - **Synchronisation des signaux GED dans le payload Qdrant et Formula Queries calibrées :** `GedRankingService` synchronise désormais les signaux métier (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) vers le payload Qdrant des chunks du document via `ChromaDbClient.syncRankingPayload` → `QdrantStore.setDocumentRankingPayload` (sans jamais faire échouer une transaction GED si Qdrant est indisponible). Lorsque `spectra.ranking.qdrant-formula-enabled=true` (`SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`), `QdrantStore.query` et `queryHybrid` enveloppent la recherche dans une Formula Query Qdrant calibrée (`$score * (1 + bonus_version + bonus_approbation + exp_decay(fraîcheur))`) et `RagService` court-circuite automatiquement son post-classement Java pour éviter tout double bonus.

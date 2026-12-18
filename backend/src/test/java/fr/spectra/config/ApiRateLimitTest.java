@@ -178,4 +178,14 @@ class ApiRateLimitTest {
         assertThat(problem.getBody()).isNotNull();
         assertThat(problem.getBody().getProperties()).containsEntry("bucket", "ai-comments");
     }
+
+    @Test
+    void encodedOrMatrixPaths_useTheSameBucketAsThePlainPath() {
+        for (String uri : new String[]{"/api/query", "/api/query/", "/api/%71uery", "/api/query;x=1", "/%61pi/query/stream"}) {
+            assertThat(ApiRateLimitFilter.resolveBucket(uri)).as(uri).isEqualTo(ApiRateLimiter.Bucket.QUERY);
+        }
+        assertThat(ApiRateLimitFilter.resolveBucket("/api/%69ngest/url")).isEqualTo(ApiRateLimiter.Bucket.INGEST);
+        assertThat(ApiRateLimitFilter.resolveBucket("/api/query/feedback")).isNull();
+        assertThat(ApiRateLimitFilter.resolveBucket("/api/queryx")).isNull();
+    }
 }

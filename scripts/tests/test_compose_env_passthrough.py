@@ -114,6 +114,18 @@ def test_env_placeholders_reach_the_api_container():
     )
 
 
+def test_documented_yaml_variables_are_passed_to_compose():
+    """Variables lues via application.yml : absentes de Compose, elles restaient sans effet."""
+    yaml = (ROOT / "backend/src/main/resources/application.yml").read_text(encoding="utf-8")
+    expected = set(re.findall(
+        r"\$\{(SPECTRA_(?:RATE_LIMIT|RAG_CACHE|SSE|RANKING)_[A-Z0-9_]+|SPECTRA_CLEANING_ENABLED"
+        r"|SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD):", yaml))
+    assert expected
+    compose = (ROOT / COMPOSE_FILE).read_text(encoding="utf-8")
+    passed = set(re.findall(r"^\s+- ([A-Z][A-Z0-9_]*)=", compose, re.MULTILINE))
+    assert not expected - passed, f"absente(s) de {COMPOSE_FILE} : {sorted(expected - passed)}"
+
+
 @needs_compose
 def test_published_ports_bind_to_loopback_by_default():
     """

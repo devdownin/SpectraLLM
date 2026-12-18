@@ -507,7 +507,7 @@ final class QdrantStore {
         lexical.put("limit", lexicalCandidates > 0 ? lexicalCandidates : limit);
         if (where != null) lexical.put("filter", filter(where));
 
-        var body = new LinkedHashMap<String, Object>();
+        Map<String, Object> body = new LinkedHashMap<>();
         switch (hybridStrategy) {
             case DENSE -> body.putAll(dense);
             case SPARSE -> body.putAll(lexical);

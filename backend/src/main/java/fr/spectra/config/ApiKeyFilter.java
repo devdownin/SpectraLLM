@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Set;
 
 /**
  * Filtre d'authentification par clé API (header {@code X-API-Key}).
@@ -98,9 +99,18 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return "/actuator/health".equals(path) || path.startsWith("/actuator/health/");
     }
 
-    /** Endpoints SSE autorisés à accepter un jeton court ?sseToken= à usage limité dans le temps. */
-    private static boolean isSseEndpoint(String path) {
-        return path.startsWith("/api/sse/") || "/api/models/hub/install/progress".equals(path);
+    /**
+     * Flux {@code EventSource} (toujours en GET) : seuls à accepter le cookie de session et le jeton
+     * court. Liste exacte et non préfixe : un nouvel endpoint reste protégé par la clé par défaut.
+     */
+    private static final Set<String> SSE_ENDPOINTS = Set.of(
+            "/api/sse/system-load",
+            "/api/sse/training-logs",
+            "/api/sse/tasks",
+            "/api/models/hub/install/progress");
+
+    private static boolean isSseRequest(HttpServletRequest request) {
+        return "GET".equalsIgnoreCase(request.getMethod()) && SSE_ENDPOINTS.contains(request.getRequestURI());
     }
 
     @Override
@@ -128,18 +138,18 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         if (header != null && !header.isBlank() && constantTimeEquals(expectedKey, header)) {
             return true;
         }
-        // 2. Cookie HttpOnly SPECTRA_SSE_SESSION (recommandé pour SSE / navigateur)
-        if (sseAuthService != null) {
+        // Cookie de session et jeton court : flux SSE uniquement. Ils n'ouvrent ni l'API REST, ni
+        // POST /api/auth/sse-session (sinon une session se renouvellerait sans jamais présenter la clé).
+        if (sseAuthService != null && isSseRequest(request)) {
+            // 2. Cookie HttpOnly SPECTRA_SSE_SESSION (recommandé pour EventSource)
             String sessionCookie = readCookie(request, SseAuthService.SESSION_COOKIE_NAME);
             if (sessionCookie != null && sseAuthService.isValidSession(sessionCookie)) {
                 return true;
             }
-            // 3. Jeton court ?sseToken= strictement limité aux endpoints SSE
-            if (isSseEndpoint(request.getRequestURI())) {
-                String shortToken = request.getParameter(SseAuthService.SHORT_TOKEN_PARAM);
-                if (shortToken != null && sseAuthService.isValidShortToken(shortToken)) {
-                    return true;
-                }
+            // 3. Jeton court ?sseToken=
+            String shortToken = request.getParameter(SseAuthService.SHORT_TOKEN_PARAM);
+            if (shortToken != null && sseAuthService.isValidShortToken(shortToken)) {
+                return true;
             }
         }
         // 4. Repli hérité (?apiKey= ou cookie X-API-Key) pour rétrocompatibilité
