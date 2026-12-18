@@ -58,6 +58,22 @@ spectra:
               label: Direction
 ```
 
+#### Authentification par certificat
+
+À la place d’un secret client, `certificate-env` nomme la variable qui désigne un certificat et sa clé privée. Spectra signe alors une preuve d’identité à durée courte ; la clé ne quitte jamais le serveur.
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=spectra" \
+  -keyout sharepoint.key -out sharepoint.crt
+cat sharepoint.key sharepoint.crt > data/config/sharepoint.pem
+```
+
+1. Déposer `sharepoint.crt` (jamais la clé) dans l’application Entra ID, sous **Certificats et secrets**.
+2. Donner à la variable le chemin du PEM vu du serveur, ou le PEM encodé en Base64. Avec Docker : `SPECTRA_SP_CERTIFICATE=/app/data/config/sharepoint.pem`.
+3. Laisser le secret client vide : il est prioritaire s’il est renseigné.
+
+La clé doit être RSA, au format PKCS#8 et sans mot de passe. Restreindre les droits du fichier à l’utilisateur du conteneur. **Tester la connexion** indique la cause si le certificat est expiré, incomplet ou illisible. Un fichier renouvelé est relu sans redémarrage.
+
 ### 3. Avec Docker Compose
 
 L’overlay `docker-compose.cleaning.yml` active le module, monte le dossier à analyser en lecture seule et charge la configuration ci-dessus depuis un fichier de l’hôte :

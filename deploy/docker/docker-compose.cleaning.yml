@@ -26,6 +26,9 @@ services:
       - SPRING_CONFIG_ADDITIONAL_LOCATION=file:/app/config/cleaning.yml
       # Secret client Entra ID désigné par « secret-env: SPECTRA_SP_SECRET ».
       - SPECTRA_SP_SECRET=${SPECTRA_SP_SECRET:-}
+      # Ou certificat désigné par « certificate-env: SPECTRA_SP_CERTIFICATE » : chemin d'un PEM dans le
+      # conteneur (./data y est monté sous /app/data), ou PEM encodé en Base64.
+      - SPECTRA_SP_CERTIFICATE=${SPECTRA_SP_CERTIFICATE:-}
     volumes:
       - ${SPECTRA_SOURCES_HOST_DIR:-./data/sources}:/app/sources:ro
       - type: bind

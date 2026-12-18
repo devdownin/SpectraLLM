@@ -20,7 +20,9 @@ spectra:
           label: SharePoint
           tenant-id: "00000000-0000-0000-0000-000000000000"
           client-id: "11111111-1111-1111-1111-111111111111"
+          # Secret client, ou certificat si le secret est vide.
           secret-env: SPECTRA_SP_SECRET
+          certificate-env: SPECTRA_SP_CERTIFICATE
           sites:
             - url: https://contoso.sharepoint.com/sites/Direction
               label: Direction

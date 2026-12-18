@@ -137,6 +137,8 @@ public class SharePointCleaningSource implements CleaningSource {
         String token;
         try {
             token = acquireAccessToken(conn, true);
+        } catch (EntraCertificate.InvalidCertificateException e) {
+            return new ConnectionTestResult("INVALID_CREDENTIALS", e.getMessage(), null, 0);
         } catch (IllegalStateException e) {
             return new ConnectionTestResult("INVALID_CREDENTIALS",
                     "Identifiants Entra ID refusés : vérifiez tenantId, clientId et la variable d'environnement du secret/certificat.",
@@ -592,19 +594,28 @@ public class SharePointCleaningSource implements CleaningSource {
         String secretEnv = conn.getSecretEnv();
         String certEnv = conn.getCertificateEnv();
         String secretVal = (secretEnv != null && !secretEnv.isBlank()) ? envResolver.apply(secretEnv) : null;
-        if ((secretVal == null || secretVal.isBlank()) && certEnv != null && !certEnv.isBlank()) {
-            secretVal = envResolver.apply(certEnv);
-        }
-        if (secretVal == null || secretVal.isBlank()) {
+        boolean useSecret = secretVal != null && !secretVal.isBlank();
+        String certVal = !useSecret && certEnv != null && !certEnv.isBlank() ? envResolver.apply(certEnv) : null;
+        if (!useSecret && (certVal == null || certVal.isBlank())) {
             throw new IllegalStateException("Variable d'environnement secret/certificat non définie pour la connexion " + conn.getId());
         }
 
         String tokenUrl = properties.getSharepoint().getTokenEndpointTemplate()
                 .replace("{tenantId}", conn.getTenantId() != null ? conn.getTenantId() : "common");
 
+        String clientId = conn.getClientId() != null ? conn.getClientId() : "";
+        String credential;
+        if (useSecret) {
+            credential = "&client_secret=" + urlEncode(secretVal);
+        } else {
+            // Relu à chaque jeton : un certificat renouvelé sur disque est pris en compte sans redémarrage.
+            Instant now = Instant.now();
+            credential = "&client_assertion_type=" + urlEncode("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
+                    + "&client_assertion=" + urlEncode(EntraCertificate.load(certVal, now).clientAssertion(clientId, tokenUrl, now));
+        }
         String form = "grant_type=client_credentials"
-                + "&client_id=" + urlEncode(conn.getClientId() != null ? conn.getClientId() : "")
-                + "&client_secret=" + urlEncode(secretVal)
+                + "&client_id=" + urlEncode(clientId)
+                + credential
                 + "&scope=" + urlEncode("https://graph.microsoft.com/.default");
 
         HttpRequest req = HttpRequest.newBuilder(URI.create(tokenUrl))

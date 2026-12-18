@@ -35,6 +35,7 @@ class CleaningComposeConfigTest {
                     assertThat(cleaning.getSharepoint().getVersionAlertThreshold()).isEqualTo(100);
                     assertThat(cleaning.getSharepoint().getConnections()).singleElement().satisfies(connection -> {
                         assertThat(connection.getSecretEnv()).isEqualTo("SPECTRA_SP_SECRET");
+                        assertThat(connection.getCertificateEnv()).isEqualTo("SPECTRA_SP_CERTIFICATE");
                         assertThat(connection.getSites()).hasSize(1);
                     });
                 });

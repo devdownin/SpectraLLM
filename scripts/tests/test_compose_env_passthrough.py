@@ -135,7 +135,7 @@ def test_cleaning_overlay_mounts_its_configuration_read_only():
 
     assert environment["SPECTRA_CLEANING_ENABLED"] == "true"
     assert environment["SPRING_CONFIG_ADDITIONAL_LOCATION"] == "file:/app/config/cleaning.yml"
-    assert "SPECTRA_SP_SECRET" in environment
+    assert {"SPECTRA_SP_SECRET", "SPECTRA_SP_CERTIFICATE"} <= environment.keys()
     for target in ("/app/config/cleaning.yml", "/app/sources"):
         assert mounts[target]["read_only"] is True, target
     assert "/app/data" in mounts

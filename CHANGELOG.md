@@ -21,6 +21,7 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ### Corrigé — Audit des évolutions (vagues 1, 3 et 5)
 
+- **SharePoint par certificat :** `certificate-env` était envoyé à Entra ID comme un secret client, clé privée comprise. Le certificat signe désormais une assertion (`PS256`) et la clé reste sur le serveur. L'overlay Désherber transmet `SPECTRA_SP_CERTIFICATE`.
 - **Compilation :** `QdrantStore.queryHybrid` affectait une `Map` à une variable inférée `LinkedHashMap` ; `main` ne compilait plus.
 - **Session SSE limitée aux flux :** le cookie `SPECTRA_SSE_SESSION` et le jeton court ne sont acceptés qu'en `GET` sur les flux `EventSource`. Le cookie ouvrait toute l'API et se renouvelait sans la clé.
 - **Limite de débit :** la route est reconnue comme par Spring MVC ; `/api/%71uery` échappait au seau.
