@@ -58,6 +58,25 @@ spectra:
               label: Direction
 ```
 
+### 3. Avec Docker Compose
+
+L’overlay `docker-compose.cleaning.yml` active le module, monte le dossier à analyser en lecture seule et charge la configuration ci-dessus depuis un fichier de l’hôte :
+
+```bash
+mkdir -p data/config data/sources
+cp deploy/docker/cleaning.example.yml data/config/cleaning.yml
+docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+  -f deploy/docker/docker-compose.cleaning.yml up -d --build
+```
+
+1. Avant de démarrer, adapter `data/config/cleaning.yml` : racines nommées, puis connexion SharePoint (`enabled: true`). Le fichier doit être lisible par l’utilisateur du conteneur (`chmod 644`).
+2. Renseigner le secret client Entra ID dans `.env`, sous le nom indiqué par `secret-env` : `SPECTRA_SP_SECRET=…`. Pour un second locataire, ajouter sa variable à l’overlay.
+3. Choisir un autre dossier ou un autre fichier avec `SPECTRA_SOURCES_HOST_DIR` et `SPECTRA_CLEANING_CONFIG_FILE`.
+
+Après une modification du fichier, relancer `spectra-api` : `docker restart spectra-api`. Après une modification de `.env`, relancer la commande `up -d` ci-dessus.
+
+Pour les images publiées sur Docker Hub, ajouter `-f deploy/docker/docker-compose.hub.yml` et retirer `--build`.
+
 ---
 
 ## Parcours utilisateur (`/cleanup`)

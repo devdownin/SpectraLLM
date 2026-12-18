@@ -61,6 +61,7 @@ par nom de service sur le réseau Compose.
 | `docker-compose.hub.yml` | Démarre avec les images publiées sur Docker Hub, sans rien construire (`./scripts/start.sh --hub`) |
 | `docker-compose.airgap.yml` | Réseau `internal: true` : aucune sortie réseau, seul le frontend est publié |
 | `docker-compose.sources.yml` | Montage en lecture seule des dossiers pour les sources synchronisées |
+| `docker-compose.cleaning.yml` | Module Désherber : racines nommées, connexions SharePoint et secret Entra ID |
 | `docker-compose.qdrant-pilot.yml` | Qdrant isolé pour le test d'intégration du pilote de retrieval |
 | `docker-compose.ci.yml` | Réservé à la CI (réutilise les images mises en cache) |
 

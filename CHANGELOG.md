@@ -15,6 +15,10 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Désherber avec Docker Compose
+
+- **Overlay `docker-compose.cleaning.yml` :** active le module, monte le dossier à analyser et le fichier `data/config/cleaning.yml` (modèle : `deploy/docker/cleaning.example.yml`) en lecture seule, et transmet le secret Entra ID `SPECTRA_SP_SECRET`. Les racines nommées et SharePoint demandaient une surcharge manuelle.
+
 ### Corrigé — Audit des évolutions (vagues 1, 3 et 5)
 
 - **Compilation :** `QdrantStore.queryHybrid` affectait une `Map` à une variable inférée `LinkedHashMap` ; `main` ne compilait plus.

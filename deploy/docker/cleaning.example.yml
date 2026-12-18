@@ -1,0 +1,26 @@
+# Configuration du module Désherber, montée par docker-compose.cleaning.yml.
+# À copier dans data/config/cleaning.yml (ignoré par Git), puis à adapter.
+# Ne jamais écrire de secret ici : « secret-env » contient le NOM d'une variable d'environnement.
+spectra:
+  cleaning:
+    # Racines nommées. « path » est un chemin du conteneur, sous /app/sources (le dossier de l'hôte
+    # désigné par SPECTRA_SOURCES_HOST_DIR) ; « display-path », le chemin vu depuis un poste,
+    # repris dans les exports Excel.
+    roots:
+      - path: /app/sources
+        label: Partage Commun
+        display-path: '\\serveur-fichiers\commun'
+
+    # SharePoint Online : application Entra ID limitée aux sites choisis (Sites.Selected, lecture).
+    sharepoint:
+      enabled: false
+      concurrency: 2
+      connections:
+        - id: m365
+          label: SharePoint
+          tenant-id: "00000000-0000-0000-0000-000000000000"
+          client-id: "11111111-1111-1111-1111-111111111111"
+          secret-env: SPECTRA_SP_SECRET
+          sites:
+            - url: https://contoso.sharepoint.com/sites/Direction
+              label: Direction

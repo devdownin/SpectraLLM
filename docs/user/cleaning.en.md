@@ -58,6 +58,25 @@ spectra:
               label: Corporate
 ```
 
+### 3. With Docker Compose
+
+The `docker-compose.cleaning.yml` overlay enables the module, mounts the folder to scan read-only, and loads the configuration above from a host file:
+
+```bash
+mkdir -p data/config data/sources
+cp deploy/docker/cleaning.example.yml data/config/cleaning.yml
+docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+  -f deploy/docker/docker-compose.cleaning.yml up -d --build
+```
+
+1. Before starting, edit `data/config/cleaning.yml`: named roots, then the SharePoint connection (`enabled: true`). The container user must be able to read the file (`chmod 644`).
+2. Set the Entra ID client secret in `.env`, under the name given by `secret-env`: `SPECTRA_SP_SECRET=…`. For a second tenant, add its variable to the overlay.
+3. Use `SPECTRA_SOURCES_HOST_DIR` and `SPECTRA_CLEANING_CONFIG_FILE` to pick another folder or file.
+
+After editing the file, run `docker restart spectra-api`. After editing `.env`, run the `up -d` command above again.
+
+For the images published on Docker Hub, add `-f deploy/docker/docker-compose.hub.yml` and drop `--build`.
+
 ---
 
 ## User Workflow (`/cleanup`)

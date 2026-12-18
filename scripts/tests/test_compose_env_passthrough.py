@@ -47,7 +47,7 @@ API_SERVICE = "spectra-api"
 ENV_STYLE_VALUE = re.compile(r'@Value\("\$\{([A-Z][A-Z0-9_]*)\s*[:}]')
 
 
-def compose_config():
+def compose_config(*overlays):
     """Configuration Compose rendue, tous profils actifs, en JSON.
 
     Tous les profils : sans eux, Compose n'instancie pas les services optionnels et la
@@ -59,6 +59,7 @@ def compose_config():
     """
     proc = subprocess.run(
         ["docker", "compose", "--project-directory", ".", "-f", COMPOSE_FILE,
+         *(arg for overlay in overlays for arg in ("-f", overlay)),
          "config", "--format", "json"],
         cwd=ROOT,
         capture_output=True,
@@ -123,6 +124,21 @@ def test_documented_yaml_variables_are_passed_to_compose():
     compose = (ROOT / COMPOSE_FILE).read_text(encoding="utf-8")
     passed = set(re.findall(r"^\s+- ([A-Z][A-Z0-9_]*)=", compose, re.MULTILINE))
     assert not expected - passed, f"absente(s) de {COMPOSE_FILE} : {sorted(expected - passed)}"
+
+
+@needs_compose
+def test_cleaning_overlay_mounts_its_configuration_read_only():
+    service = compose_config("deploy/docker/docker-compose.sources.yml",
+                             "deploy/docker/docker-compose.cleaning.yml")["services"][API_SERVICE]
+    environment = service["environment"]
+    mounts = {volume["target"]: volume for volume in service["volumes"]}
+
+    assert environment["SPECTRA_CLEANING_ENABLED"] == "true"
+    assert environment["SPRING_CONFIG_ADDITIONAL_LOCATION"] == "file:/app/config/cleaning.yml"
+    assert "SPECTRA_SP_SECRET" in environment
+    for target in ("/app/config/cleaning.yml", "/app/sources"):
+        assert mounts[target]["read_only"] is True, target
+    assert "/app/data" in mounts
 
 
 @needs_compose
