@@ -13,11 +13,18 @@ final class FilteredVectorSearch {
 
     static Map<String, Object> query(ChromaDbClient client, String collectionId, List<Float> embedding,
                                      int topN, RetrievalFilterResolver.ResolvedFilter filter) {
+        return query(client, collectionId, embedding, topN, filter, true);
+    }
+
+    /** @param ranked {@code false} : sans le bonus GED natif de Qdrant, appliqué ensuite en Java. */
+    static Map<String, Object> query(ChromaDbClient client, String collectionId, List<Float> embedding,
+                                     int topN, RetrievalFilterResolver.ResolvedFilter filter, boolean ranked) {
         if (topN <= 0 || filter.matchesNothing()) return Map.of();
         var pilotResult = client.queryPilot(collectionId, embedding, topN, filter);
         if (pilotResult.isPresent()) return pilotResult.get();
         try {
-            var result = queryChroma(client, collectionId, embedding, topN, filter);
+            var result = queryChroma(client, collectionId, embedding, topN, filter,
+                    ranked || !client.qdrantFormulaRankingEnabled());
             client.recordDenseSearch(client.vectorEngine(), "success");
             return result;
         } catch (RuntimeException e) {
@@ -27,12 +34,18 @@ final class FilteredVectorSearch {
     }
 
     private static Map<String, Object> queryChroma(ChromaDbClient client, String collectionId, List<Float> embedding,
-                                                   int topN, RetrievalFilterResolver.ResolvedFilter filter) {
-        if (!filter.active()) return client.query(collectionId, embedding, topN);
+                                                   int topN, RetrievalFilterResolver.ResolvedFilter filter,
+                                                   boolean ranked) {
+        if (!filter.active()) {
+            return ranked ? client.query(collectionId, embedding, topN)
+                    : client.queryUnranked(collectionId, embedding, topN, null);
+        }
         int requested = Math.min(topN, MAX_CANDIDATES);
         while (true) {
-            ChromaQueryResult raw = ChromaQueryResult.from(
-                    client.query(collectionId, embedding, requested, "qdrant".equals(client.vectorEngine()) ? filter.qdrantWhere() : filter.chromaWhere()));
+            Map<String, Object> where = "qdrant".equals(client.vectorEngine()) ? filter.qdrantWhere() : filter.chromaWhere();
+            ChromaQueryResult raw = ChromaQueryResult.from(ranked
+                    ? client.query(collectionId, embedding, requested, where)
+                    : client.queryUnranked(collectionId, embedding, requested, where));
             List<String> texts = new ArrayList<>();
             List<Map<String, String>> metas = new ArrayList<>();
             List<Double> distances = new ArrayList<>();

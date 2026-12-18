@@ -46,6 +46,19 @@ public interface IngestedFileRepository
 
     List<IngestedFileEntity> findByDeletionPendingTrue();
 
+    /** Signaux de classement seuls, pour aligner le magasin vectoriel sans charger les entités. */
+    interface RankingRow {
+        String getSha256();
+        String getCollectionName();
+        Boolean getCurrentVersion();
+        IngestedFileEntity.ApprovalStatus getApprovalStatus();
+        java.time.LocalDate getEffectiveDate();
+    }
+
+    @Query("SELECT f.sha256 AS sha256, f.collectionName AS collectionName, f.currentVersion AS currentVersion, "
+            + "f.approvalStatus AS approvalStatus, f.effectiveDate AS effectiveDate FROM IngestedFileEntity f")
+    List<RankingRow> findRankingRows();
+
     /** Collections ChromaDB référencées par la GED (réconciliation multi-collections). */
     @Query("SELECT DISTINCT f.collectionName FROM IngestedFileEntity f "
             + "WHERE f.collectionName IS NOT NULL AND f.collectionName <> ''")

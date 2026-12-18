@@ -118,8 +118,7 @@ def test_documented_yaml_variables_are_passed_to_compose():
     """Variables lues via application.yml : absentes de Compose, elles restaient sans effet."""
     yaml = (ROOT / "backend/src/main/resources/application.yml").read_text(encoding="utf-8")
     expected = set(re.findall(
-        r"\$\{(SPECTRA_(?:RATE_LIMIT|RAG_CACHE|SSE|RANKING)_[A-Z0-9_]+|SPECTRA_CLEANING_ENABLED"
-        r"|SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD):", yaml))
+        r"\$\{(SPECTRA_(?:RATE_LIMIT|RAG_CACHE|SSE|RANKING)_[A-Z0-9_]+|SPECTRA_CLEANING_[A-Z0-9_]+):", yaml))
     assert expected
     compose = (ROOT / COMPOSE_FILE).read_text(encoding="utf-8")
     passed = set(re.findall(r"^\s+- ([A-Z][A-Z0-9_]*)=", compose, re.MULTILINE))

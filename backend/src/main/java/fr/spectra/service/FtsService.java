@@ -386,9 +386,6 @@ public class FtsService {
 
     private void mutateIndex(String collectionName, java.util.function.Consumer<BM25Index> mutation,
                              boolean create, int weight) {
-        if (ragQueryCache != null) {
-            ragQueryCache.invalidateCollection(collectionName);
-        }
         try (var lease = acquireCollection(collectionName)) {
             CollectionState state = state(collectionName);
             synchronized (state) {
@@ -410,6 +407,10 @@ public class FtsService {
                     }
                 }
             }
+        }
+        // Après la mutation : invalider avant laissait une requête remettre en cache l'ancien index.
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(collectionName);
         }
     }
 

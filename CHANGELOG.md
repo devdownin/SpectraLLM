@@ -20,7 +20,10 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 - **Compilation :** `QdrantStore.queryHybrid` affectait une `Map` à une variable inférée `LinkedHashMap` ; `main` ne compilait plus.
 - **Session SSE limitée aux flux :** le cookie `SPECTRA_SSE_SESSION` et le jeton court ne sont acceptés qu'en `GET` sur les flux `EventSource`. Le cookie ouvrait toute l'API et se renouvelait sans la clé.
 - **Limite de débit :** la route est reconnue comme par Spring MVC ; `/api/%71uery` échappait au seau.
-- **Configuration :** `sharepoint.version-alert-threshold` revient sous `spectra.cleaning` (déplacé par erreur sous `spectra.auth`). Compose transmet désormais `SPECTRA_RATE_LIMIT_*`, `SPECTRA_RAG_CACHE_*`, `SPECTRA_SSE_*`, `SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`, `SPECTRA_CLEANING_ENABLED` et `SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD`.
+- **Configuration :** `sharepoint.version-alert-threshold` revient sous `spectra.cleaning` (déplacé par erreur sous `spectra.auth`). Compose transmet désormais `SPECTRA_RATE_LIMIT_*`, `SPECTRA_RAG_CACHE_*`, `SPECTRA_SSE_*`, `SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`, et tous les réglages `SPECTRA_CLEANING_*`.
+- **Cache RAG et archivage :** l'invalidation est refaite après le commit. Une requête concurrente pouvait remettre en cache un document tout juste `ARCHIVED`, servi jusqu'à 5 min. Même correction pour l'index BM25 et pour un document archivé puis ré-ingéré.
+- **Signaux GED dans Qdrant :** alignés au démarrage quand la formule est activée, repris après un échec, portés par les chunks ré-ingérés et conservés à la réindexation. Ils sont écrits après le commit.
+- **Formule Qdrant :** le bonus GED est de nouveau appliqué après le reranker et après une fusion BM25 applicative ; une date d'effet à venir ne donne plus de bonus de fraîcheur.
 
 ### Ajouté — Qualité du RAG : Formula Queries Qdrant et harnais RAGAS CI (Vague 5)
 

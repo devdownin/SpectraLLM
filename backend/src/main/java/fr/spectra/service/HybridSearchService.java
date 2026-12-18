@@ -117,8 +117,8 @@ public class HybridSearchService {
                                     int topCandidates,
                                     RetrievalFilterResolver.ResolvedFilter filter) {
         RetrievalFilterResolver.ResolvedFilter docs = filter != null ? filter : RetrievalFilterResolver.ResolvedFilter.NONE;
-        if (queryEmbedding != null && chromaDbClient.nativeHybridEnabled()
-                && (props.hybridSearch() == null || props.hybridSearch().effectiveBm25Weight() == 1f)) {
+        boolean nativeFusion = queryEmbedding != null && nativeFusionEnabled();
+        if (nativeFusion) {
             var nativeResult = chromaDbClient.queryNativeHybrid(collectionId, question, queryEmbedding, topCandidates, docs);
             if (retrievalMeters != null) {
                 retrievalMeters.counter("spectra.retrieval.qdrant.hybrid", "outcome",
@@ -132,13 +132,19 @@ public class HybridSearchService {
         CompletableFuture<Map<String, Object>> vectorFuture = queryEmbedding == null
                 ? CompletableFuture.completedFuture(null) : CompletableFuture
                 .supplyAsync(() -> FilteredVectorSearch.query(chromaDbClient, collectionId,
-                        queryEmbedding, topCandidates, docs), searchExecutor)
+                        queryEmbedding, topCandidates, docs, nativeFusion), searchExecutor)
                 .exceptionally(ex -> {
                     log.warn("Hybrid search: requête vectorielle échouée, dégradation BM25-only: {}", ex.getMessage());
                     return null;
                 });
 
         return fuse(question, collectionId, collectionName, topCandidates, docs, vectorFuture, queryEmbedding == null);
+    }
+
+    /** La fusion (et donc le bonus GED natif, s'il est activé) est confiée à Qdrant. */
+    boolean nativeFusionEnabled() {
+        return chromaDbClient.nativeHybridEnabled()
+                && (props.hybridSearch() == null || props.hybridSearch().effectiveBm25Weight() == 1f);
     }
 
     List<HybridChunk> searchWithDenseResult(String question, String collectionId, String collectionName,

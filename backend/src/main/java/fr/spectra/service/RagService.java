@@ -217,9 +217,19 @@ public class RagService {
         this.gedRanking = gedRanking;
     }
 
-    private boolean gedRankingEnabled() {
-        return gedRanking != null && gedRanking.enabled()
-                && (chromaDbClient == null || !chromaDbClient.qdrantFormulaRankingEnabled());
+    /**
+     * Bonus GED à appliquer en Java. Seul cas où il ne l'est pas : l'ordre final vient tel quel d'une
+     * Formula Query, qui le contient déjà. Un reranker reclasse sur le texte seul, et une fusion
+     * applicative part de rangs sans bonus : dans les deux cas, il faut l'appliquer ici.
+     */
+    private boolean javaGedRanking(boolean reranked, boolean hybrid, boolean multiQuery) {
+        if (gedRanking == null) return false;
+        if (!chromaDbClient.qdrantFormulaRankingEnabled()) return gedRanking.enabled();
+        if (reranked) return true;
+        boolean orderedByQdrant = hybrid
+                ? hybridSearchService.map(HybridSearchService::nativeFusionEnabled).orElse(false)
+                : !(multiQuery && chromaDbClient.supportsNativeBatch()); // le lot dense n'a pas de formule
+        return !orderedByQdrant;
     }
     private final ActiveModelProfileService activeModelProfile;
     private final SpectraProperties props;
@@ -1072,7 +1082,7 @@ public class RagService {
         List<Float>               bm25Scores;
         boolean rerankApplied = false;
 
-        boolean boostGed = gedRankingEnabled();
+        boolean boostGed = javaGedRanking(useReranker, useHybrid, multiQueryApplied);
         if (useReranker && !allChunks.isEmpty()) {
             try {
                 // Avec le bonus GED, le reranker classe tous les candidats : le bonus s'applique

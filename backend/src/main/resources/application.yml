@@ -343,7 +343,8 @@ spectra:
     # Signaux métier GED (version en vigueur, approbation, fraîcheur).
     # Quand qdrant-formula-enabled=true, le bonus est évalué nativement par Qdrant Formula Queries
     # sur le payload synchronisé (ged_current_version, ged_approval_status, ged_effective_epoch)
-    # et le post-classement Java de RagService est court-circuité pour éviter un double bonus.
+    # (aligné au démarrage, puis à chaque saisie). Le bonus Java ne s'applique alors qu'après un
+    # reranker ou une fusion BM25 applicative, dont l'ordre final ne vient pas de Qdrant.
     enabled: ${SPECTRA_RANKING_ENABLED:false}
     qdrant-formula-enabled: ${SPECTRA_RANKING_QDRANT_FORMULA_ENABLED:false}
     current-weight: ${SPECTRA_RANKING_CURRENT_WEIGHT:0.25}

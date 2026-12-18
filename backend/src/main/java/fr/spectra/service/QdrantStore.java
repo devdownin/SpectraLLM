@@ -142,7 +142,9 @@ final class QdrantStore {
             staging = create(object(info(name).get("metadata")), embeddings.getFirst().size());
             rebuilds.put(name, staging);
         }
-        List<Map<String, Object>> original = pointsById(name, ids, List.of("documents", "metadatas"));
+        // Payload complet : ne relire que texte et métadonnées effaçait les signaux GED à la réindexation.
+        List<Map<String, Object>> original = rows(call("POST", path(name) + "/points",
+                Map.of("ids", ids.stream().map(QdrantStore::pointId).toList(), "with_payload", true)));
         Map<String, Map<String, Object>> payloads = new HashMap<>();
         for (var point : original) {
             var payload = object(point.get("payload"));
@@ -160,14 +162,24 @@ final class QdrantStore {
 
     void add(String name, List<String> ids, List<String> texts, List<Map<String, String>> metadata,
              List<List<Float>> embeddings) {
+        add(name, ids, texts, metadata, embeddings, Map.of());
+    }
+
+    /** @param signals signaux GED connus, par sha256 : un chunk ajouté les porte dès son écriture. */
+    void add(String name, List<String> ids, List<String> texts, List<Map<String, String>> metadata,
+             List<List<Float>> embeddings, Map<String, RankingSignals> signals) {
         if (ids.isEmpty()) return;
         if (ids.size() != embeddings.size()) throw new IllegalArgumentException("Missing chunk embeddings");
         boolean sparse = ensureDimensions(name, embeddings.getFirst().size());
         var points = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < ids.size(); i++) {
             String id = ids.get(i);
-            points.add(point(id, embeddings.get(i),
-                    Map.of("chunkId", id, "document", texts.get(i), "metadata", metadata.get(i)), sparse));
+            var payload = new LinkedHashMap<String, Object>(
+                    Map.of("chunkId", id, "document", texts.get(i), "metadata", metadata.get(i)));
+            String sha = metadata.get(i).get("sha256");
+            RankingSignals known = sha == null ? null : signals.get(sha);
+            if (known != null) payload.putAll(known.payload());
+            points.add(point(id, embeddings.get(i), payload, sparse));
         }
         upsert(path(name), points);
         mutation.incrementAndGet();
@@ -240,26 +252,38 @@ final class QdrantStore {
         return formulaEnabled;
     }
 
+    /** Signaux métier GED portés par chaque point ; l'absence de signal a une valeur explicite. */
+    record RankingSignals(boolean currentVersion, String approvalStatus, long effectiveEpoch) {
+        static RankingSignals of(Boolean currentVersion, String approvalStatus, java.time.LocalDate effectiveDate) {
+            return new RankingSignals(Boolean.TRUE.equals(currentVersion),
+                    approvalStatus == null || approvalStatus.isBlank() ? "NONE" : approvalStatus,
+                    effectiveDate == null ? 0L
+                            : effectiveDate.atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond());
+        }
+
+        Map<String, Object> payload() {
+            return Map.of("ged_current_version", currentVersion, "ged_approval_status", approvalStatus,
+                    "ged_effective_epoch", effectiveEpoch);
+        }
+    }
+
+    private static final int RANKING_BATCH = 500;
+
     /**
-     * Synchronise les signaux métier GED dans le payload Qdrant des chunks d'un document.
-     * Échoue en douceur (log WARN) pour ne jamais bloquer une transaction GED si Qdrant est hors ligne.
+     * Écrit les signaux GED dans le payload des chunks de ces documents, et aussi dans la collection en
+     * reconstruction s'il y en a une. Verrou partagé avec {@link #update} : une réindexation ne peut pas
+     * recopier un payload lu avant cette écriture. Une erreur remonte : l'appelant planifie la reprise.
      */
-    void setDocumentRankingPayload(String name, String sha256, Boolean currentVersion,
-                                   String approvalStatus, Long effectiveDateEpoch) {
-        if (name == null || name.isBlank() || sha256 == null || sha256.isBlank()) return;
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("ged_current_version", Boolean.TRUE.equals(currentVersion));
-        payload.put("ged_approval_status",
-                approvalStatus == null || approvalStatus.isBlank() ? "NONE" : approvalStatus);
-        payload.put("ged_effective_epoch", effectiveDateEpoch != null ? effectiveDateEpoch : 0L);
-        Map<String, Object> shaFilter = Map.of(
-                "must", List.of(Map.of("key", "metadata.sha256", "match", Map.of("value", sha256))));
-        try {
-            call("POST", path(name) + "/points/payload?wait=true",
-                    Map.of("payload", payload, "filter", shaFilter));
-        } catch (Exception e) {
-            log.warn("Impossible de synchroniser le payload de classement Qdrant pour {} dans {}: {}",
-                    sha256, name, e.getMessage());
+    synchronized void setRankingPayload(String name, List<String> shas, RankingSignals signals) {
+        String staging = rebuilds.get(name);
+        for (int i = 0; i < shas.size(); i += RANKING_BATCH) {
+            Map<String, Object> body = Map.of("payload", signals.payload(), "filter", Map.of("must", List.of(
+                    Map.of("key", "metadata.sha256", "match",
+                            Map.of("any", shas.subList(i, Math.min(i + RANKING_BATCH, shas.size())))))));
+            call("POST", path(name) + "/points/payload?wait=true", body);
+            if (staging != null && !staging.isEmpty()) {
+                call("POST", "/collections/" + staging + "/points/payload?wait=true", body);
+            }
         }
     }
 
@@ -295,7 +319,9 @@ final class QdrantStore {
             decay.put("target", nowEpochSeconds);
             decay.put("scale", halfLifeDays * 86400.0);
             decay.put("midpoint", 0.5);
-            sumTerms.add(Map.of("mult", List.of(freshnessWeight, Map.of("exp_decay", decay))));
+            // exp_decay est symétrique : sans cette condition, une date d'effet à venir serait « fraîche ».
+            sumTerms.add(Map.of("mult", List.of(freshnessWeight, Map.of("exp_decay", decay),
+                    Map.of("key", "ged_effective_epoch", "range", Map.of("lte", nowEpochSeconds)))));
         }
 
         var defaults = new LinkedHashMap<String, Object>();
@@ -448,8 +474,14 @@ final class QdrantStore {
     }
 
     Map<String, Object> query(String name, List<Float> embedding, int limit, Map<String, Object> where) {
-        var body = queryRequest(embedding, limit, where);
-        if (formulaEnabled) {
+        return query(name, embedding, limit, where, true);
+    }
+
+    /** @param ranked {@code false} : similarité seule, quand le bonus GED est appliqué plus loin. */
+    Map<String, Object> query(String name, List<Float> embedding, int limit, Map<String, Object> where,
+                              boolean ranked) {
+        Map<String, Object> body = queryRequest(embedding, limit, where);
+        if (formulaEnabled && ranked) {
             body = buildRankingFormulaQuery(body, limit, where != null ? filter(where) : null,
                     currentWeight, approvedWeight, freshnessWeight, halfLifeDays,
                     java.time.Instant.now().getEpochSecond());
