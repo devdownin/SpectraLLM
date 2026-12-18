@@ -67,6 +67,9 @@ class QdrantFormulaRankingTest {
         // 1.0 + current + approved + freshness = 4 terms
         assertThat(sumTerms).hasSize(4);
         assertThat(sumTerms.get(0)).isEqualTo(1.0);
+        // Une date d'effet à venir n'apporte pas de bonus de fraîcheur (exp_decay est symétrique).
+        var freshness = (List<Object>) ((Map<String, Object>) sumTerms.get(3)).get("mult");
+        assertThat(freshness.get(2)).isEqualTo(Map.of("key", "ged_effective_epoch", "range", Map.of("lte", nowEpoch)));
     }
 
     @Test
@@ -126,21 +129,47 @@ class QdrantFormulaRankingTest {
     }
 
     @Test
-    void ragServiceSkipsJavaGedRankingWhenQdrantFormulaEnabled() {
-        RagService ragService = mock(RagService.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
+    void javaBonusIsSkippedOnlyWhenQdrantDecidesTheFinalOrder() {
+        RagService rag = mock(RagService.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
         GedRankingService gedRanking = mock(GedRankingService.class);
         ChromaDbClient chroma = mock(ChromaDbClient.class);
+        HybridSearchService hybrid = mock(HybridSearchService.class);
+        ReflectionTestUtils.setField(rag, "gedRanking", gedRanking);
+        ReflectionTestUtils.setField(rag, "chromaDbClient", chroma);
+        ReflectionTestUtils.setField(rag, "hybridSearchService", Optional.of(hybrid));
 
+        // Formule désactivée : le réglage historique décide.
         when(gedRanking.enabled()).thenReturn(true);
-        ReflectionTestUtils.setField(ragService, "gedRanking", gedRanking);
-        ReflectionTestUtils.setField(ragService, "chromaDbClient", chroma);
-
-        when(chroma.qdrantFormulaRankingEnabled()).thenReturn(false);
-        Boolean whenFormulaOff = ReflectionTestUtils.invokeMethod(ragService, "gedRankingEnabled");
-        assertThat(whenFormulaOff).isTrue();
+        assertThat(javaBonus(rag, false, false, false)).isTrue();
+        when(gedRanking.enabled()).thenReturn(false);
+        assertThat(javaBonus(rag, true, true, false)).isFalse();
 
         when(chroma.qdrantFormulaRankingEnabled()).thenReturn(true);
-        Boolean whenFormulaOn = ReflectionTestUtils.invokeMethod(ragService, "gedRankingEnabled");
-        assertThat(whenFormulaOn).isFalse();
+        assertThat(javaBonus(rag, false, false, false)).as("dense seul").isFalse();
+        assertThat(javaBonus(rag, true, false, false)).as("reranker").isTrue();
+        assertThat(javaBonus(rag, false, true, false)).as("fusion BM25 applicative").isTrue();
+        when(hybrid.nativeFusionEnabled()).thenReturn(true);
+        assertThat(javaBonus(rag, false, true, false)).as("hybride natif").isFalse();
+        assertThat(javaBonus(rag, true, true, false)).as("hybride natif puis reranker").isTrue();
+        when(chroma.supportsNativeBatch()).thenReturn(true);
+        assertThat(javaBonus(rag, false, false, true)).as("lot dense, sans formule").isTrue();
+    }
+
+    private static boolean javaBonus(RagService rag, boolean reranked, boolean hybrid, boolean multiQuery) {
+        return Boolean.TRUE.equals(ReflectionTestUtils.<Boolean>invokeMethod(
+                rag, "javaGedRanking", reranked, hybrid, multiQuery));
+    }
+
+    @Test
+    void applicationFusionAsksForTheUnrankedDenseBranch() {
+        ChromaDbClient chroma = mock(ChromaDbClient.class);
+        when(chroma.queryPilot(any(), any(), org.mockito.ArgumentMatchers.anyInt(), any())).thenReturn(Optional.empty());
+        when(chroma.qdrantFormulaRankingEnabled()).thenReturn(true);
+        var none = RetrievalFilterResolver.ResolvedFilter.NONE;
+
+        FilteredVectorSearch.query(chroma, "c", List.of(1f), 3, none, false);
+        verify(chroma).queryUnranked("c", List.of(1f), 3, null);
+        FilteredVectorSearch.query(chroma, "c", List.of(1f), 3, none);
+        verify(chroma).query("c", List.of(1f), 3);
     }
 }

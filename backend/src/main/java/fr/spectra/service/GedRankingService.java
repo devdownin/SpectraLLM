@@ -10,6 +10,7 @@ import fr.spectra.cleaning.CleaningVersionMemberRepository;
 import fr.spectra.persistence.AuditLogEntity;
 import fr.spectra.persistence.IngestedFileEntity;
 import fr.spectra.persistence.IngestedFileRepository;
+import fr.spectra.util.AfterCommit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,8 @@ import java.util.stream.IntStream;
 @Service
 public class GedRankingService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GedRankingService.class);
+
     private static final int RANK_K = 60;
 
     private final IngestedFileRepository documents;
@@ -67,18 +70,39 @@ public class GedRankingService {
         this.chromaDbClient = chromaDbClient;
     }
 
+    private GedRankingPayloadSync payloadSync;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPayloadSync(GedRankingPayloadSync payloadSync) {
+        this.payloadSync = payloadSync;
+    }
+
+    private boolean qdrantFormula;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void configureQdrantFormula(@Value("${spectra.ranking.qdrant-formula-enabled:false}") boolean qdrantFormula) {
+        this.qdrantFormula = qdrantFormula;
+    }
+
+    /** Après le commit : un rollback ne doit pas laisser dans Qdrant un signal absent de la base. */
     private void syncToVectorStore(IngestedFileEntity doc) {
         if (chromaDbClient == null || doc == null) return;
-        try {
-            chromaDbClient.syncRankingPayload(
-                    doc.getCollectionName(),
-                    doc.getSha256(),
-                    doc.getCurrentVersion(),
-                    doc.getApprovalStatus() != null ? doc.getApprovalStatus().name() : null,
-                    doc.getEffectiveDate());
-        } catch (Exception e) {
-            // Ne jamais faire échouer une mise à jour GED si le magasin vectoriel est indisponible.
-        }
+        String collection = doc.getCollectionName();
+        String sha = doc.getSha256();
+        Boolean current = doc.getCurrentVersion();
+        String approval = doc.getApprovalStatus() != null ? doc.getApprovalStatus().name() : null;
+        LocalDate effective = doc.getEffectiveDate();
+        AfterCommit.run(() -> {
+            if (payloadSync != null) payloadSync.signalsChanged();
+            try {
+                chromaDbClient.syncRankingPayload(collection, sha, current, approval, effective);
+            } catch (Exception e) {
+                // Ne jamais faire échouer une mise à jour GED si le magasin vectoriel est indisponible.
+                log.warn("Signaux GED de {} non synchronisés dans '{}', reprise planifiée : {}",
+                        sha, collection, e.getMessage());
+                if (payloadSync != null) payloadSync.requestResync();
+            }
+        });
     }
 
     public GedRankingService(IngestedFileRepository documents, GedService ged,
@@ -217,7 +241,7 @@ public class GedRankingService {
      */
     public List<Integer> order(List<Map<String, String>> metadatas) {
         List<Integer> identity = IntStream.range(0, metadatas.size()).boxed().toList();
-        if (!enabled || metadatas.size() < 2) return identity;
+        if (!(enabled || qdrantFormula) || metadatas.size() < 2) return identity;
         List<String> shas = metadatas.stream().map(m -> m == null ? null : m.get("sha256"))
                 .filter(Objects::nonNull).distinct().toList();
         if (shas.isEmpty()) return identity;

@@ -61,6 +61,7 @@ par nom de service sur le réseau Compose.
 | `docker-compose.hub.yml` | Démarre avec les images publiées sur Docker Hub, sans rien construire (`./scripts/start.sh --hub`) |
 | `docker-compose.airgap.yml` | Réseau `internal: true` : aucune sortie réseau, seul le frontend est publié |
 | `docker-compose.sources.yml` | Montage en lecture seule des dossiers pour les sources synchronisées |
+| `docker-compose.cleaning.yml` | Module Désherber : racines nommées, connexions SharePoint et secret Entra ID |
 | `docker-compose.qdrant-pilot.yml` | Qdrant isolé pour le test d'intégration du pilote de retrieval |
 | `docker-compose.ci.yml` | Réservé à la CI (réutilise les images mises en cache) |
 
@@ -338,7 +339,13 @@ sont relayés sans mise en tampon pour que les flux arrivent en direct.
 
 - **Exposition** : ports publiés sur la boucle locale par défaut ; Qdrant n'est jamais publié.
 - **Clé d'API** : `SPECTRA_API_KEY` impose l'en-tête `X-API-Key` sur `/api/**` ; vide, il n'y a pas
-  d'authentification. `/actuator` reste exempté pour les sondes de santé.
+  d'authentification. Seules les sondes `/actuator/health/**` restent publiques ; les métriques
+  exigent la clé.
+- **Interface web** : l'écran de connexion échange la clé contre un cookie `HttpOnly`,
+  `SameSite=Strict`, limité à `/api` et valable 12 h sans prolongation
+  (`SPECTRA_UI_SESSION_TTL_SECONDS`). Les écritures exigent en plus un en-tête qu'un autre site ne
+  peut pas poser. Sessions en mémoire : redémarrer l'API demande de se reconnecter.
+- **Une seule clé, pas de comptes** : toute personne connectée a tous les droits.
 - **Mode hors ligne** : `SPECTRA_OFFLINE=true` refuse tout téléchargement ; l'overlay air-gapped
   coupe toute sortie réseau au niveau Docker.
 - **Journaux** : questions et URL masquées (`LogSafe`) sauf `SPECTRA_LOG_CONTENT=true`.

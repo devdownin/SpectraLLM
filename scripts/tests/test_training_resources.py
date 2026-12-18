@@ -125,10 +125,26 @@ def test_training_never_exports_gguf_implicitly():
 
 
 def test_gguf_export_keeps_q8_0_as_served_default_and_offers_unquantized_reference():
-    tree = ast.parse((SCRIPTS / "export_gguf.py").read_text())
-    outtype = next(node for node in ast.walk(tree) if isinstance(node, ast.Call)
-                   and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
-                   and node.args and getattr(node.args[0], "value", None) == "--outtype")
-    keywords = {keyword.arg: ast.literal_eval(keyword.value) for keyword in outtype.keywords
+    tree = ast.parse((SCRIPTS / "export_gguf.py").read_text(encoding="utf-8"))
+
+    def option(name):
+        call = next(node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
+                    and node.args and getattr(node.args[0], "value", None) == name)
+        return {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords
                 if keyword.arg in {"default", "choices"}}
-    assert keywords == {"default": "q8_0", "choices": ("q8_0", "f16", "bf16")}
+
+    outtype, quantization = option("--outtype"), option("--quantization")
+    assert outtype["choices"] == ("q8_0", "f16", "bf16")
+
+    # Le type transmis au convertisseur est déduit des deux options : c'est lui qu'il faut vérifier.
+    rule = next(node.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                and getattr(node.targets[0], "id", None) == "effective_outtype")
+
+    def converted_as(raw, quant):
+        return eval(compile(ast.Expression(rule), "export_gguf.py", "eval"),  # noqa: S307
+                    {"args": SimpleNamespace(outtype=raw), "norm_quant": quant})
+
+    assert converted_as(outtype["default"], quantization["default"]) == "q8_0"
+    assert converted_as("f16", quantization["default"]) == "f16"
+    assert converted_as(None, "Q4_K_M") == "f16"

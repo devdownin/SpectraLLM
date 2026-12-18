@@ -96,7 +96,7 @@ except Exception as e:
     print("\n  Conversion manuelle :")
     print(f"    1. Récupérez convert_hf_to_gguf.py depuis github.com/ggml-org/llama.cpp "
           f"à la révision {pinned_revision()}")
-    print(f"    2. Exécutez : python convert_hf_to_gguf.py {args.output} --outtype {args.outtype}")
+    print(f"    2. Exécutez : python convert_hf_to_gguf.py {args.output} --outtype {effective_outtype}")
     sys.exit(1)
 
 # model.gguf reste le nom du format servi ; une référence f16/bf16 explicite s'écrit à côté.

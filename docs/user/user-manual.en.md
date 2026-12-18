@@ -89,6 +89,12 @@ Example summarized response:
 
 ---
 
+### Protecting access with a key
+
+With `SPECTRA_API_KEY` in `.env`, the API and the web interface require that key (mandatory with the `prod` profile). The sign-in screen asks for it once, then keeps a 12-hour session (`SPECTRA_UI_SESSION_TTL_SECONDS`). The header icon signs you out. There is a single key and no accounts: anyone who signs in has full access.
+
+If the interface is not opened on `localhost` and uses HTTPS or a port other than 80, declare its address: `SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS=https://spectra.example.com`. Otherwise sign-in is refused (403).
+
 ### Air-gapped installation
 
 The principle fits in one sentence: **building the images needs the network, running them does

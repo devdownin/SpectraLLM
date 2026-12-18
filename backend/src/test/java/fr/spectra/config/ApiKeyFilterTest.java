@@ -244,4 +244,31 @@ class ApiKeyFilterTest {
         verify(revokedChain, never()).doFilter(revokedReq, revokedRes);
         assertThat(revokedRes.getStatus()).isEqualTo(401);
     }
+
+    @Test
+    void sseSessionCookie_opensOnlySseStreams_andCannotRenewItself() throws Exception {
+        SseAuthService sseAuth = new SseAuthService(60, 900);
+        ApiKeyFilter sseFilter = new ApiKeyFilter(KEY, new MockEnvironment(), sseAuth);
+        String token = sseAuth.issueSessionCookie().token();
+
+        for (String path : new String[]{"/api/sse/tasks", "/api/sse/system-load", "/api/sse/training-logs",
+                "/api/models/hub/install/progress"}) {
+            assertThat(statusWithSession(sseFilter, "GET", path, token)).as(path).isEqualTo(200);
+        }
+        String[][] refused = {{"GET", "/api/ged/documents"}, {"DELETE", "/api/ged/documents/abc"},
+                {"POST", "/api/query"}, {"POST", "/api/auth/sse-session"}, {"POST", "/api/sse/tasks"},
+                {"GET", "/api/sse/../ged/documents"}, {"GET", "/actuator/prometheus"}};
+        for (String[] call : refused) {
+            assertThat(statusWithSession(sseFilter, call[0], call[1], token)).as(String.join(" ", call)).isEqualTo(401);
+        }
+    }
+
+    private static int statusWithSession(ApiKeyFilter target, String method, String path, String token)
+            throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, path);
+        req.setCookies(new Cookie(SseAuthService.SESSION_COOKIE_NAME, token));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        target.doFilter(req, res, mock(FilterChain.class));
+        return res.getStatus();
+    }
 }

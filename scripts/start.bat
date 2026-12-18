@@ -100,6 +100,26 @@ if "!GPU_ENABLED!"=="true" (
     echo   [OK] GPU active, docker-compose.gpu.yml inclus
 )
 
+REM  Overlay Desherber : inclus si le module est active ET que son fichier de configuration
+REM  existe. Miroir de scripts/lib/compose.sh, ou le raisonnement est detaille.
+set "CLEANING_ENABLED=%SPECTRA_CLEANING_ENABLED%"
+if not defined CLEANING_ENABLED for /f "tokens=1,* delims==" %%A in ('findstr /R /C:"^ *SPECTRA_CLEANING_ENABLED=" .env 2^>nul') do set "CLEANING_ENABLED=%%B"
+set "CLEANING_CONFIG=%SPECTRA_CLEANING_CONFIG_FILE%"
+if not defined CLEANING_CONFIG for /f "tokens=1,* delims==" %%A in ('findstr /R /C:"^ *SPECTRA_CLEANING_CONFIG_FILE=" .env 2^>nul') do set "CLEANING_CONFIG=%%B"
+if not defined CLEANING_CONFIG set "CLEANING_CONFIG=./data/config/cleaning.yml"
+set "CLEANING_CONFIG=!CLEANING_CONFIG:/=\!"
+if "!CLEANING_ENABLED!"=="true" (
+    if exist "!CLEANING_CONFIG!" (
+        set COMPOSE=!COMPOSE! -f deploy/docker/docker-compose.cleaning.yml
+        echo   [OK] Desherber active, docker-compose.cleaning.yml inclus
+        if not exist "data\sources" mkdir "data\sources"
+    ) else (
+        echo   [ATTENTION] Desherber active, mais !CLEANING_CONFIG! est absent :
+        echo   ni dossier monte, ni racine nommee, ni SharePoint. Modele a copier puis adapter :
+        echo   deploy\docker\cleaning.example.yml
+    )
+)
+
 REM  Overlay des images publiees, ajoute EN DERNIER : c'est lui qui doit l'emporter sur
 REM  les precedents pour le champ « image: ». Miroir de start.sh.
 if defined HUB (

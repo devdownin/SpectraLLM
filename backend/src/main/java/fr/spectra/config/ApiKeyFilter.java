@@ -18,6 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Set;
 
 /**
  * Filtre d'authentification par clé API (header {@code X-API-Key}).
@@ -30,7 +31,11 @@ import java.security.MessageDigest;
  * <ul>
  *   <li>{@code /actuator/**} — healthchecks Docker et sondes d'orchestrateur</li>
  *   <li>{@code /swagger-ui/**} et {@code /api-docs/**} — documentation OpenAPI</li>
+ *   <li>{@code GET /api/auth/status} — dit à l'interface s'il faut demander la clé</li>
  * </ul>
+ *
+ * <p>L'interface web échange la clé contre une session ({@link UiSessionService}) : son cookie ouvre
+ * {@code /api/**}, sauf l'ouverture de session elle-même, qui exige toujours la clé.</p>
  *
  * <p><b>Sources de la clé.</b> La clé est lue, dans l'ordre, depuis le header {@code X-API-Key},
  * puis le paramètre de requête {@code apiKey}, puis le cookie {@code X-API-Key}. Le header reste
@@ -53,6 +58,23 @@ public class ApiKeyFilter extends OncePerRequestFilter {
 
     private final String expectedKey;
     private final SseAuthService sseAuthService;
+    private UiSessionService uiSessions;
+
+    /** En-tête exigé des écritures authentifiées par cookie : un autre site ne peut pas le poser. */
+    private static final String UI_HEADER = "X-Requested-With";
+    private static final String UI_HEADER_VALUE = "SpectraUI";
+    private static final String UI_LOGIN_PATH = "/api/auth/session";
+    private static final String AUTH_STATUS_PATH = "/api/auth/status";
+
+    @Autowired(required = false)
+    void setUiSessionService(UiSessionService uiSessions) {
+        this.uiSessions = uiSessions;
+    }
+
+    /** Une clé est configurée : l'API n'est pas ouverte. */
+    public boolean isKeyRequired() {
+        return expectedKey != null;
+    }
 
     /** Constructeur de commodité (tests unitaires sans Environment ni SseAuthService). */
     public ApiKeyFilter(String apiKey) {
@@ -90,7 +112,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return fr.spectra.mcp.McpRequiresApiKeyFilter.hasAuthenticatedScopedCaller(request)
                 || isPublicActuatorHealthProbe(path)
                 || path.startsWith("/swagger-ui")
-                || path.startsWith("/api-docs");
+                || path.startsWith("/api-docs")
+                || ("GET".equalsIgnoreCase(request.getMethod()) && AUTH_STATUS_PATH.equals(path));
     }
 
     /** Seules les sondes de santé (/actuator/health, liveness, readiness) restent publiques. */
@@ -98,9 +121,18 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return "/actuator/health".equals(path) || path.startsWith("/actuator/health/");
     }
 
-    /** Endpoints SSE autorisés à accepter un jeton court ?sseToken= à usage limité dans le temps. */
-    private static boolean isSseEndpoint(String path) {
-        return path.startsWith("/api/sse/") || "/api/models/hub/install/progress".equals(path);
+    /**
+     * Flux {@code EventSource} (toujours en GET) : seuls à accepter le cookie de session et le jeton
+     * court. Liste exacte et non préfixe : un nouvel endpoint reste protégé par la clé par défaut.
+     */
+    private static final Set<String> SSE_ENDPOINTS = Set.of(
+            "/api/sse/system-load",
+            "/api/sse/training-logs",
+            "/api/sse/tasks",
+            "/api/models/hub/install/progress");
+
+    private static boolean isSseRequest(HttpServletRequest request) {
+        return "GET".equalsIgnoreCase(request.getMethod()) && SSE_ENDPOINTS.contains(request.getRequestURI());
     }
 
     @Override
@@ -128,18 +160,21 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         if (header != null && !header.isBlank() && constantTimeEquals(expectedKey, header)) {
             return true;
         }
-        // 2. Cookie HttpOnly SPECTRA_SSE_SESSION (recommandé pour SSE / navigateur)
-        if (sseAuthService != null) {
+        if (hasUiSession(request)) {
+            return true;
+        }
+        // Cookie de session et jeton court : flux SSE uniquement. Ils n'ouvrent ni l'API REST, ni
+        // POST /api/auth/sse-session (sinon une session se renouvellerait sans jamais présenter la clé).
+        if (sseAuthService != null && isSseRequest(request)) {
+            // 2. Cookie HttpOnly SPECTRA_SSE_SESSION (recommandé pour EventSource)
             String sessionCookie = readCookie(request, SseAuthService.SESSION_COOKIE_NAME);
             if (sessionCookie != null && sseAuthService.isValidSession(sessionCookie)) {
                 return true;
             }
-            // 3. Jeton court ?sseToken= strictement limité aux endpoints SSE
-            if (isSseEndpoint(request.getRequestURI())) {
-                String shortToken = request.getParameter(SseAuthService.SHORT_TOKEN_PARAM);
-                if (shortToken != null && sseAuthService.isValidShortToken(shortToken)) {
-                    return true;
-                }
+            // 3. Jeton court ?sseToken=
+            String shortToken = request.getParameter(SseAuthService.SHORT_TOKEN_PARAM);
+            if (shortToken != null && sseAuthService.isValidShortToken(shortToken)) {
+                return true;
             }
         }
         // 4. Repli hérité (?apiKey= ou cookie X-API-Key) pour rétrocompatibilité
@@ -147,7 +182,19 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         return constantTimeEquals(expectedKey, provided);
     }
 
-    private static String readCookie(HttpServletRequest request, String name) {
+    private boolean hasUiSession(HttpServletRequest request) {
+        if (uiSessions == null) return false;
+        String path = request.getRequestURI();
+        String method = request.getMethod();
+        // Sans quoi une session se renouvellerait indéfiniment sans la clé.
+        boolean login = "POST".equalsIgnoreCase(method) && UI_LOGIN_PATH.equals(path);
+        if (!path.startsWith("/api/") || login) return false;
+        boolean readOnly = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+        return (readOnly || UI_HEADER_VALUE.equals(request.getHeader(UI_HEADER)))
+                && uiSessions.isValid(readCookie(request, UiSessionService.COOKIE_NAME));
+    }
+
+    static String readCookie(HttpServletRequest request, String name) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) return null;
         for (Cookie cookie : cookies) {

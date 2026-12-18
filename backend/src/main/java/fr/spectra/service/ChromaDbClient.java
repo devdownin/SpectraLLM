@@ -163,24 +163,47 @@ public class ChromaDbClient {
         return qdrant != null && qdrant.formulaRankingEnabled();
     }
 
+    private fr.spectra.persistence.IngestedFileRepository ingestedFiles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setIngestedFiles(fr.spectra.persistence.IngestedFileRepository ingestedFiles) {
+        this.ingestedFiles = ingestedFiles;
+    }
+
     /**
      * Synchronise les signaux métier GED dans le payload Qdrant des chunks du document et invalide
-     * le cache de récupération de la collection.
+     * le cache de récupération de la collection. Une erreur remonte à l'appelant.
      */
     public void syncRankingPayload(String collectionName, String sha256, Boolean currentVersion,
                                    String approvalStatus, java.time.LocalDate effectiveDate) {
-        if (qdrant == null || collectionName == null || collectionName.isBlank()
-                || sha256 == null || sha256.isBlank()) {
-            return;
-        }
-        Long epoch = effectiveDate != null
-                ? effectiveDate.atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond()
-                : null;
-        qdrant.setDocumentRankingPayload(collectionName, sha256, currentVersion, approvalStatus, epoch);
-        if (ragQueryCache != null) {
-            ragQueryCache.invalidateCollection(collectionName);
-        }
+        if (sha256 == null || sha256.isBlank()) return;
+        syncRankingPayload(collectionName, List.of(sha256),
+                QdrantStore.RankingSignals.of(currentVersion, approvalStatus, effectiveDate));
     }
+
+    /** Même écriture pour plusieurs documents de mêmes signaux ; sans collection : celle par défaut. */
+    void syncRankingPayload(String collectionName, List<String> shas, QdrantStore.RankingSignals signals) {
+        if (qdrant == null || shas.isEmpty()) return;
+        String name = collectionName != null && !collectionName.isBlank() ? collectionName
+                : props != null ? props.effectiveCollection() : "spectra_documents";
+        qdrant.setRankingPayload(name, shas, signals);
+        if (ragQueryCache != null) ragQueryCache.invalidateCollection(name);
+    }
+
+    /** Signaux GED des documents déjà connus : un chunk ré-ingéré les perdait jusqu'à la saisie suivante. */
+    private Map<String, QdrantStore.RankingSignals> rankingSignals(List<Map<String, String>> metadatas) {
+        if (ingestedFiles == null) return Map.of();
+        List<String> shas = metadatas.stream().map(m -> m.get("sha256"))
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        if (shas.isEmpty()) return Map.of();
+        Map<String, QdrantStore.RankingSignals> known = new java.util.HashMap<>();
+        for (var doc : ingestedFiles.findAllById(shas)) {
+            known.put(doc.getSha256(), QdrantStore.RankingSignals.of(doc.getCurrentVersion(),
+                    doc.getApprovalStatus() != null ? doc.getApprovalStatus().name() : null, doc.getEffectiveDate()));
+        }
+        return known;
+    }
+
     private MeterRegistry retrievalMeters;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -621,7 +644,9 @@ public class ChromaDbClient {
                     "metadatas",  metadatas
             );
 
-            if (qdrant != null) qdrant.add(collectionId, ids, documents, metadatas, embeddings);
+            if (qdrant != null) {
+                qdrant.add(collectionId, ids, documents, metadatas, embeddings, rankingSignals(metadatas));
+            }
             else webClient.post()
                     .uri(COLLECTIONS_BASE + "/{id}/add", collectionId)
                     .bodyValue(body)
@@ -632,6 +657,17 @@ public class ChromaDbClient {
             invalidateCacheForCollectionId(collectionId);
             log.info("Ajouté {} chunks dans la collection {}", chunks.size(), collectionId);
         }
+    }
+
+    /**
+     * Recherche par similarité seule, sans bonus GED natif : pour la branche dense d'une fusion dont
+     * le classement final est calculé en Java, qui compterait sinon le bonus deux fois.
+     */
+    @CircuitBreaker(name = "chroma", fallbackMethod = "filteredQueryFallback")
+    @Retry(name = "chroma")
+    public Map<String, Object> queryUnranked(String collectionId, List<Float> queryEmbedding, int nResults,
+                                             Map<String, Object> where) {
+        return postQuery(collectionId, queryBody(queryEmbedding, nResults, where), false);
     }
 
     /**
@@ -724,6 +760,11 @@ public class ChromaDbClient {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> postQuery(String collectionId, Map<String, Object> body) {
+        return postQuery(collectionId, body, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> postQuery(String collectionId, Map<String, Object> body, boolean ranked) {
         try (var collectionLease = leaseId(collectionId)) {
             int requested = ((Number) body.get("n_results")).intValue();
             int fetch = requested;
@@ -732,7 +773,7 @@ public class ChromaDbClient {
                 attempt.put("n_results", fetch);
                 Map<String, Object> raw = qdrant != null
                         ? qdrant.query(collectionId, (List<Float>) ((List<?>) body.get("query_embeddings")).getFirst(),
-                                fetch, (Map<String, Object>) body.get("where"))
+                                fetch, (Map<String, Object>) body.get("where"), ranked)
                         : webClient.post()
                         .uri(COLLECTIONS_BASE + "/{id}/query", collectionId)
                         .bodyValue(attempt).retrieve().bodyToMono(Map.class).block(TIMEOUT_QUERY);

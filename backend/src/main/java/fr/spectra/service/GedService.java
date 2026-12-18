@@ -202,6 +202,10 @@ public class GedService {
         fileRepo.save(doc);
         audit(sha256, AuditLogEntity.Action.RE_INGESTED, actor,
               Map.of("newVersion", String.valueOf(newVersion)));
+        // Un document ARCHIVED ré-ingéré redevient visible : même invalidation qu'un changement de cycle de vie.
+        if (ragQueryCache != null) {
+            ragQueryCache.invalidateCollection(doc.getCollectionName());
+        }
         return doc;
     }
 

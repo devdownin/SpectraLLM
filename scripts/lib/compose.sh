@@ -30,6 +30,10 @@ SPECTRA_COMPOSE_CI_FILE="deploy/docker/docker-compose.ci.yml"
 # la même déclaration ici, pour que verify.sh en valide la syntaxe comme celle des autres.
 SPECTRA_COMPOSE_HUB_FILE="deploy/docker/docker-compose.hub.yml"
 
+# Overlay du module Désherber : racines nommées, connexions SharePoint et secret Entra ID.
+SPECTRA_COMPOSE_CLEANING_FILE="deploy/docker/docker-compose.cleaning.yml"
+SPECTRA_CLEANING_CONFIG_DEFAULT="./data/config/cleaning.yml"
+
 # Lit la DERNIÈRE affectation d'une clé dans .env, sans sourcer le fichier.
 #
 # « Dernière » n'est pas un détail : c'est la règle qu'applique Compose lui-même en cas de
@@ -43,6 +47,11 @@ spectra_env_value() {
 
 # Remplit le tableau global COMPOSE. À appeler après le `cd` vers la racine.
 # L'overlay GPU est ajouté si .env l'annonce — pour TOUS les appelants, `down` compris.
+#
+# L'overlay Désherber l'est si le module est activé ET que son fichier de configuration existe.
+# Ni l'un ni l'autre ne suffit : sans fichier, le montage ferait échouer tout le démarrage ; avec
+# le fichier seul, un module désactivé dans .env serait réactivé, l'overlay l'activant en dur.
+# SPECTRA_CLEANING_OVERLAY vaut 1 (inclus), 0 (module désactivé) ou « no-config ».
 spectra_compose_init() {
     COMPOSE=(docker compose --project-directory . -f "$SPECTRA_COMPOSE_FILE")
     if [ "$(spectra_env_value SPECTRA_GPU_ENABLED)" = "true" ]; then
@@ -50,6 +59,20 @@ spectra_compose_init() {
         SPECTRA_GPU_OVERLAY=1
     else
         SPECTRA_GPU_OVERLAY=0
+    fi
+
+    # Le shell l'emporte sur .env, comme pour l'interpolation Compose.
+    local enabled="${SPECTRA_CLEANING_ENABLED:-$(spectra_env_value SPECTRA_CLEANING_ENABLED)}"
+    SPECTRA_CLEANING_CONFIG="${SPECTRA_CLEANING_CONFIG_FILE:-$(spectra_env_value SPECTRA_CLEANING_CONFIG_FILE)}"
+    SPECTRA_CLEANING_CONFIG="${SPECTRA_CLEANING_CONFIG:-$SPECTRA_CLEANING_CONFIG_DEFAULT}"
+    SPECTRA_CLEANING_OVERLAY=0
+    if [ "$enabled" = "true" ]; then
+        if [ -f "$SPECTRA_CLEANING_CONFIG" ]; then
+            COMPOSE+=(-f "$SPECTRA_COMPOSE_CLEANING_FILE")
+            SPECTRA_CLEANING_OVERLAY=1
+        else
+            SPECTRA_CLEANING_OVERLAY="no-config"
+        fi
     fi
 }
 

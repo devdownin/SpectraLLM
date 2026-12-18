@@ -1,5 +1,6 @@
 package fr.spectra.service;
 
+import fr.spectra.util.AfterCommit;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -230,12 +231,25 @@ public class RagQueryCache {
         }
     }
 
-    /** Invalide le cache de récupération pour une collection donnée (ingestion, suppression, GED). */
+    /**
+     * Invalide le cache de récupération pour une collection donnée (ingestion, suppression, GED).
+     *
+     * <p>Dans une transaction, l'invalidation est refaite après le commit : entre les deux, une requête
+     * lit encore l'ancien état (un document pas encore ARCHIVED, par exemple) et le remettrait en cache
+     * sous la nouvelle génération, pour toute la durée de vie de l'entrée.</p>
+     */
     public void invalidateCollection(String collectionName) {
         if (collectionName == null || collectionName.isBlank()) {
             invalidateAll();
             return;
         }
+        invalidateCollectionNow(collectionName);
+        if (AfterCommit.inTransaction()) {
+            AfterCommit.run(() -> invalidateCollectionNow(collectionName));
+        }
+    }
+
+    private void invalidateCollectionNow(String collectionName) {
         generations.computeIfAbsent(collectionName, k -> new AtomicLong(0L)).incrementAndGet();
         synchronized (retrievalCache) {
             retrievalCache.keySet().removeIf(k -> collectionName.equals(k.collectionName()));
@@ -248,6 +262,13 @@ public class RagQueryCache {
 
     /** Invalide intégralement les caches d'embeddings et de récupération (ex. ré-indexation / changement de modèle). */
     public void invalidateAll() {
+        invalidateAllNow();
+        if (AfterCommit.inTransaction()) {
+            AfterCommit.run(this::invalidateAllNow);
+        }
+    }
+
+    private void invalidateAllNow() {
         globalEpoch.incrementAndGet();
         synchronized (retrievalCache) {
             retrievalCache.clear();

@@ -343,7 +343,8 @@ spectra:
     # Signaux métier GED (version en vigueur, approbation, fraîcheur).
     # Quand qdrant-formula-enabled=true, le bonus est évalué nativement par Qdrant Formula Queries
     # sur le payload synchronisé (ged_current_version, ged_approval_status, ged_effective_epoch)
-    # et le post-classement Java de RagService est court-circuité pour éviter un double bonus.
+    # (aligné au démarrage, puis à chaque saisie). Le bonus Java ne s'applique alors qu'après un
+    # reranker ou une fusion BM25 applicative, dont l'ordre final ne vient pas de Qdrant.
     enabled: ${SPECTRA_RANKING_ENABLED:false}
     qdrant-formula-enabled: ${SPECTRA_RANKING_QDRANT_FORMULA_ENABLED:false}
     current-weight: ${SPECTRA_RANKING_CURRENT_WEIGHT:0.25}
@@ -434,14 +435,16 @@ spectra:
       enabled: ${SPECTRA_CLEANING_LLM_ASSIST_ENABLED:false}
       max-prompt-chars: ${SPECTRA_CLEANING_LLM_ASSIST_MAX_PROMPT_CHARS:6000}
       cache-max-entries: ${SPECTRA_CLEANING_LLM_ASSIST_CACHE_MAX_ENTRIES:2000}
+    # Versions natives SharePoint : alerte à partir de N versions sur un fichier (0 = désactivé).
+    sharepoint:
+      version-alert-threshold: ${SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD:100}
 
   # Authentification SSE (cookie HttpOnly + jeton court)
   auth:
     sse-token-ttl-seconds: ${SPECTRA_SSE_TOKEN_TTL_SECONDS:60}
     sse-session-ttl-seconds: ${SPECTRA_SSE_SESSION_TTL_SECONDS:900}
-    # Versions natives SharePoint : alerte à partir de N versions sur un fichier (0 = désactivé).
-    sharepoint:
-      version-alert-threshold: ${SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD:100}
+    # Session de l'interface web, ouverte par l'écran de connexion (12 h, sans prolongation).
+    ui-session-ttl-seconds: ${SPECTRA_UI_SESSION_TTL_SECONDS:43200}
 
   # R8 — Classification automatique des documents par le LLM.
   # Le modèle lit des extraits représentatifs de chaque document et lui attribue les

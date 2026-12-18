@@ -58,6 +58,47 @@ spectra:
               label: Corporate
 ```
 
+#### Certificate authentication
+
+Instead of a client secret, `certificate-env` names the variable pointing to a certificate and its private key. Spectra then signs a short-lived proof of identity; the key never leaves the server.
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=spectra" \
+  -keyout sharepoint.key -out sharepoint.crt
+cat sharepoint.key sharepoint.crt > data/config/sharepoint.pem
+```
+
+1. Upload `sharepoint.crt` (never the key) to the Entra ID app, under **Certificates & secrets**.
+2. Set the variable to the PEM path as seen by the server, or to the Base64-encoded PEM. With Docker: `SPECTRA_SP_CERTIFICATE=/app/data/config/sharepoint.pem`.
+3. Leave the client secret empty: it takes precedence when set.
+
+The key must be RSA, in PKCS#8 format and without a password. Restrict the file permissions to the container user. **Test connection** reports the cause when the certificate is expired, incomplete or unreadable. A renewed file is picked up without a restart.
+
+### 3. With Docker Compose
+
+The `docker-compose.cleaning.yml` overlay enables the module, mounts the folder to scan read-only, and loads the configuration above from a host file:
+
+```bash
+mkdir -p data/config data/sources
+cp deploy/docker/cleaning.example.yml data/config/cleaning.yml
+```
+
+1. Edit `data/config/cleaning.yml`: named roots, then the SharePoint connection (`enabled: true`). The container user must be able to read the file (`chmod 644`).
+2. In `.env`, set `SPECTRA_CLEANING_ENABLED=true` and, for SharePoint, the Entra ID client secret under the name given by `secret-env`: `SPECTRA_SP_SECRET=…`. For a second tenant, add its variable to the overlay.
+3. Use `SPECTRA_SOURCES_HOST_DIR` and `SPECTRA_CLEANING_CONFIG_FILE` to pick another folder or file.
+4. Start with `./scripts/start.sh --detach` (`scripts\start.bat --detach` on Windows).
+
+`start` and `stop` add the overlay whenever the module is enabled and the configuration file exists; if the file is missing, `start` says so and runs without it.
+
+After editing the file, run `docker restart spectra-api`. After editing `.env`, run `start` again.
+
+Without the scripts:
+
+```bash
+docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+  -f deploy/docker/docker-compose.cleaning.yml up -d --build
+```
+
 ---
 
 ## User Workflow (`/cleanup`)

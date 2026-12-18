@@ -66,7 +66,10 @@ public class CleaningProperties {
         private String clientId;
         /** Nom de la variable d'environnement contenant le secret Entra ID (jamais la valeur en clair). */
         private String secretEnv;
-        /** Nom de la variable d'environnement contenant le certificat Entra ID (jamais la valeur en clair). */
+        /**
+         * Nom de la variable d'environnement désignant le certificat Entra ID et sa clé privée : chemin d'un
+         * fichier PEM, ou PEM (en clair ou en Base64). Utilisé si le secret n'est pas renseigné.
+         */
         private String certificateEnv;
         private List<SharePointSiteConfig> sites = List.of();
 

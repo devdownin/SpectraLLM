@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { NAV_BY_PATH } from '../navigation';
 import TaskCenter from './TaskCenter';
 import { useStatus } from '../hooks/useStatus';
+import { useSession } from '../hooks/useSession';
 import { modelPhase } from '../lib/uiStatus';
 import { StatusBadge } from './ui';
 
@@ -29,6 +30,7 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
   const currentLang = i18n.resolvedLanguage === 'fr' ? 'fr' : 'en';
   const nextLang = currentLang === 'fr' ? 'en' : 'fr';
   const { status } = useStatus();
+  const { logout } = useSession();
 
   const services: ServiceInfo[] = status?.services ?? [];
   const chatStatus = services.find((s) => s.name === 'llama-cpp');
@@ -122,6 +124,19 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]">language</span>
           <span className="text-[12px] font-medium uppercase">{currentLang}</span>
         </button>
+
+        {logout && (
+          <button
+            type="button"
+            // Un échec est déjà signalé par l'intercepteur ; la session reste alors ouverte.
+            onClick={() => { logout().catch(() => undefined); }}
+            aria-label={t('auth.logout')}
+            title={t('auth.logout')}
+            className="p-1.5 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">logout</span>
+          </button>
+        )}
       </div>
     </header>
   );

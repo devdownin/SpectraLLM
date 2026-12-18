@@ -271,6 +271,43 @@ class QdrantPilotIntegrationTest {
         org.mockito.Mockito.verifyNoInteractions(fts);
     }
 
+    @Test
+    void gedSignalsOrderResults_ignoreFutureDates_andSurviveReindexing() {
+        String url = System.getenv("SPECTRA_TEST_QDRANT_URL");
+        var http = WebClient.builder().baseUrl(url).build();
+        var store = new QdrantStore(http, url, new com.fasterxml.jackson.databind.ObjectMapper(),
+                new SimpleMeterRegistry());
+        store.configureRankingFormula(true, 0.25, 0.10, 0.10, 365);
+        var facade = new ChromaDbClient(http, mock(SpectraProperties.class), mock(ModelRegistryService.class));
+        facade.setQdrantStore(store);
+        String name = facade.getOrCreateCollection("ged_" + UUID.randomUUID().toString().replace("-", ""));
+        var chunks = List.of(
+                new TextChunk("old", "ancienne version", 0, "v1.pdf", Map.of("sha256", "v1", "sourceFile", "v1.pdf")),
+                new TextChunk("new", "version en vigueur", 0, "v2.pdf", Map.of("sha256", "v2", "sourceFile", "v2.pdf")));
+        var vectors = List.of(List.of(1f, 0f), List.of(0.95f, 0.31f));
+        facade.addDocuments(name, chunks, vectors);
+        var none = RetrievalFilterResolver.ResolvedFilter.NONE;
+        assertThat(ids(facade, name, none)).containsExactly("old", "new");
+
+        // Date à venir : pas de bonus, l'ordre de similarité est conservé.
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        facade.syncRankingPayload(name, "v2", null, null, today.plusDays(10));
+        assertThat(ids(facade, name, none)).containsExactly("old", "new");
+        facade.syncRankingPayload(name, "v2", null, null, today.minusDays(1));
+        assertThat(ids(facade, name, none)).containsExactly("new", "old");
+
+        facade.syncRankingPayload(name, "v2", true, "APPROVED", null);
+        assertThat(ids(facade, name, none)).containsExactly("new", "old");
+        assertThat(ChromaQueryResult.from(facade.queryUnranked(name, QUERY, 2, null)).ids())
+                .containsExactly("old", "new");
+
+        facade.beginReindex(name);
+        facade.updateEmbeddings(name, List.of("old", "new"), vectors);
+        facade.updateEmbeddingStamp(name, name, "nomic-embed-text");
+        facade.completeReindex(name);
+        assertThat(ids(facade, name, none)).containsExactly("new", "old");
+    }
+
     private static List<String> ids(ChromaDbClient client, String id, RetrievalFilterResolver.ResolvedFilter filter) {
         return ChromaQueryResult.from(FilteredVectorSearch.query(client, id, QUERY, 3, filter)).ids();
     }

@@ -1,0 +1,40 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# MODULE DÉSHERBER — racines nommées et connexions SharePoint Online, en lecture seule.
+#
+# Usage, depuis la racine du dépôt :
+#   mkdir -p data/config data/sources
+#   cp deploy/docker/cleaning.example.yml data/config/cleaning.yml    # puis l'adapter
+#   # dans .env : SPECTRA_CLEANING_ENABLED=true
+#   ./scripts/start.sh --detach
+#
+# start.sh et stop.sh (start.bat et stop.bat sous Windows) ajoutent cet overlay dès que le module
+# est activé et que le fichier de configuration existe. Sans les scripts :
+#   docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+#     -f deploy/docker/docker-compose.cleaning.yml up -d --build
+#
+# Le fichier de configuration ne contient aucun secret, seulement le NOM des variables qui les
+# portent. Un second locataire SharePoint demande une variable de plus dans le bloc ci-dessous.
+# Compatible avec docker-compose.sources.yml : même dossier monté, mêmes racines autorisées.
+# ═══════════════════════════════════════════════════════════════════════════════
+services:
+  spectra-api:
+    environment:
+      # En dur, pour un lancement sans les scripts : le « false » de .env.example l'emporterait.
+      - SPECTRA_CLEANING_ENABLED=true
+      - SPECTRA_SOURCES_LOCAL_ROOTS=/app/sources
+      # S'ajoute à l'application.yml embarqué ; les variables d'environnement restent prioritaires.
+      - SPRING_CONFIG_ADDITIONAL_LOCATION=file:/app/config/cleaning.yml
+      # Secret client Entra ID désigné par « secret-env: SPECTRA_SP_SECRET ».
+      - SPECTRA_SP_SECRET=${SPECTRA_SP_SECRET:-}
+      # Ou certificat désigné par « certificate-env: SPECTRA_SP_CERTIFICATE » : chemin d'un PEM dans le
+      # conteneur (./data y est monté sous /app/data), ou PEM encodé en Base64.
+      - SPECTRA_SP_CERTIFICATE=${SPECTRA_SP_CERTIFICATE:-}
+    volumes:
+      - ${SPECTRA_SOURCES_HOST_DIR:-./data/sources}:/app/sources:ro
+      - type: bind
+        source: ${SPECTRA_CLEANING_CONFIG_FILE:-./data/config/cleaning.yml}
+        target: /app/config/cleaning.yml
+        read_only: true
+        bind:
+          # Fichier absent : erreur claire, au lieu d'un dossier vide créé à sa place par Docker.
+          create_host_path: false

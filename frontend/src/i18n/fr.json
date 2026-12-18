@@ -23,6 +23,19 @@
     "help": "Aide sur cette page",
     "activeModelHint": "Modèle actif — ouvrir le Playground pour en changer"
   },
+  "auth": {
+    "title": "Connexion",
+    "hint": "Cette instance est protégée par une clé API.",
+    "expiredTitle": "Session expirée",
+    "expiredHint": "Reconnectez-vous pour reprendre. Votre page et vos saisies sont conservées.",
+    "key": "Clé API",
+    "keyHint": "Valeur de SPECTRA_API_KEY, fournie par votre administrateur. Elle n'est pas conservée dans le navigateur.",
+    "submit": "Se connecter",
+    "logout": "Se déconnecter",
+    "invalid": "Clé refusée. Vérifiez la valeur saisie.",
+    "originRefused": "Adresse refusée par l'API : votre administrateur doit l'ajouter à SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS.",
+    "failed": "Connexion impossible. Vérifiez que l'API est démarrée, puis réessayez."
+  },
   "taskCenter": {
     "title": "Activité",
     "open": "Tâches en arrière-plan",

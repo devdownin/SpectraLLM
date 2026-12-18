@@ -15,6 +15,26 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Ajouté — Écran de connexion de l'interface web
+
+- **Connexion par clé API :** avec `SPECTRA_API_KEY`, l'interface recevait des 401 partout. Elle demande maintenant la clé et l'échange (`POST /api/auth/session`) contre un cookie `HttpOnly` de 12 h (`SPECTRA_UI_SESSION_TTL_SECONDS`) ; la clé n'est pas conservée dans le navigateur. À l'expiration, la page et la saisie en cours sont gardées. Bouton de déconnexion dans l'en-tête. Sans clé configurée, rien ne change.
+- **CORS sans cookies :** `allowCredentials` repasse à `false` ; une page servie sur un autre port de localhost aurait pu agir avec la session ouverte. `SPECTRA_CORS_ALLOWED_ORIGIN_PATTERNS` est transmis par Compose : à renseigner derrière HTTPS ou sur un port autre que 80.
+
+### Ajouté — Désherber avec Docker Compose
+
+- **Overlay `docker-compose.cleaning.yml` :** active le module, monte le dossier à analyser et le fichier `data/config/cleaning.yml` (modèle : `deploy/docker/cleaning.example.yml`) en lecture seule, et transmet le secret Entra ID `SPECTRA_SP_SECRET`. `start` et `stop` (`.sh` et `.bat`) l'incluent dès que `SPECTRA_CLEANING_ENABLED=true` et que le fichier existe. Les racines nommées et SharePoint demandaient une surcharge manuelle.
+
+### Corrigé — Audit des évolutions (vagues 1, 3 et 5)
+
+- **SharePoint par certificat :** `certificate-env` était envoyé à Entra ID comme un secret client, clé privée comprise. Le certificat signe désormais une assertion (`PS256`) et la clé reste sur le serveur. L'overlay Désherber transmet `SPECTRA_SP_CERTIFICATE`.
+- **Compilation :** `QdrantStore.queryHybrid` affectait une `Map` à une variable inférée `LinkedHashMap` ; `main` ne compilait plus.
+- **Session SSE limitée aux flux :** le cookie `SPECTRA_SSE_SESSION` et le jeton court ne sont acceptés qu'en `GET` sur les flux `EventSource`. Le cookie ouvrait toute l'API et se renouvelait sans la clé.
+- **Limite de débit :** la route est reconnue comme par Spring MVC ; `/api/%71uery` échappait au seau.
+- **Configuration :** `sharepoint.version-alert-threshold` revient sous `spectra.cleaning` (déplacé par erreur sous `spectra.auth`). Compose transmet désormais `SPECTRA_RATE_LIMIT_*`, `SPECTRA_RAG_CACHE_*`, `SPECTRA_SSE_*`, `SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`, et tous les réglages `SPECTRA_CLEANING_*`.
+- **Cache RAG et archivage :** l'invalidation est refaite après le commit. Une requête concurrente pouvait remettre en cache un document tout juste `ARCHIVED`, servi jusqu'à 5 min. Même correction pour l'index BM25 et pour un document archivé puis ré-ingéré.
+- **Signaux GED dans Qdrant :** alignés au démarrage quand la formule est activée, repris après un échec, portés par les chunks ré-ingérés et conservés à la réindexation. Ils sont écrits après le commit.
+- **Formule Qdrant :** le bonus GED est de nouveau appliqué après le reranker et après une fusion BM25 applicative ; une date d'effet à venir ne donne plus de bonus de fraîcheur.
+
 ### Ajouté — Qualité du RAG : Formula Queries Qdrant et harnais RAGAS CI (Vague 5)
 
 - **Synchronisation des signaux GED dans le payload Qdrant et Formula Queries calibrées :** `GedRankingService` synchronise désormais les signaux métier (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) vers le payload Qdrant des chunks du document via `ChromaDbClient.syncRankingPayload` → `QdrantStore.setDocumentRankingPayload` (sans jamais faire échouer une transaction GED si Qdrant est indisponible). Lorsque `spectra.ranking.qdrant-formula-enabled=true` (`SPECTRA_RANKING_QDRANT_FORMULA_ENABLED`), `QdrantStore.query` et `queryHybrid` enveloppent la recherche dans une Formula Query Qdrant calibrée (`$score * (1 + bonus_version + bonus_approbation + exp_decay(fraîcheur))`) et `RagService` court-circuite automatiquement son post-classement Java pour éviter tout double bonus.

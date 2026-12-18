@@ -58,6 +58,47 @@ spectra:
               label: Direction
 ```
 
+#### Authentification par certificat
+
+À la place d’un secret client, `certificate-env` nomme la variable qui désigne un certificat et sa clé privée. Spectra signe alors une preuve d’identité à durée courte ; la clé ne quitte jamais le serveur.
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=spectra" \
+  -keyout sharepoint.key -out sharepoint.crt
+cat sharepoint.key sharepoint.crt > data/config/sharepoint.pem
+```
+
+1. Déposer `sharepoint.crt` (jamais la clé) dans l’application Entra ID, sous **Certificats et secrets**.
+2. Donner à la variable le chemin du PEM vu du serveur, ou le PEM encodé en Base64. Avec Docker : `SPECTRA_SP_CERTIFICATE=/app/data/config/sharepoint.pem`.
+3. Laisser le secret client vide : il est prioritaire s’il est renseigné.
+
+La clé doit être RSA, au format PKCS#8 et sans mot de passe. Restreindre les droits du fichier à l’utilisateur du conteneur. **Tester la connexion** indique la cause si le certificat est expiré, incomplet ou illisible. Un fichier renouvelé est relu sans redémarrage.
+
+### 3. Avec Docker Compose
+
+L’overlay `docker-compose.cleaning.yml` active le module, monte le dossier à analyser en lecture seule et charge la configuration ci-dessus depuis un fichier de l’hôte :
+
+```bash
+mkdir -p data/config data/sources
+cp deploy/docker/cleaning.example.yml data/config/cleaning.yml
+```
+
+1. Adapter `data/config/cleaning.yml` : racines nommées, puis connexion SharePoint (`enabled: true`). Le fichier doit être lisible par l’utilisateur du conteneur (`chmod 644`).
+2. Dans `.env`, mettre `SPECTRA_CLEANING_ENABLED=true` et, pour SharePoint, le secret client Entra ID sous le nom indiqué par `secret-env` : `SPECTRA_SP_SECRET=…`. Pour un second locataire, ajouter sa variable à l’overlay.
+3. Choisir un autre dossier ou un autre fichier avec `SPECTRA_SOURCES_HOST_DIR` et `SPECTRA_CLEANING_CONFIG_FILE`.
+4. Démarrer avec `./scripts/start.sh --detach` (`scripts\start.bat --detach` sous Windows).
+
+`start` et `stop` ajoutent l’overlay dès que le module est activé et que le fichier de configuration existe ; si le fichier manque, `start` le signale et démarre sans lui.
+
+Après une modification du fichier, relancer `spectra-api` : `docker restart spectra-api`. Après une modification de `.env`, relancer `start`.
+
+Sans les scripts :
+
+```bash
+docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+  -f deploy/docker/docker-compose.cleaning.yml up -d --build
+```
+
 ---
 
 ## Parcours utilisateur (`/cleanup`)
