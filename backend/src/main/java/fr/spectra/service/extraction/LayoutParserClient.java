@@ -39,8 +39,13 @@ public class LayoutParserClient {
             String text,
             int pageCount,
             Map<String, String> metadata,
-            String parser
-    ) {}
+            String parser,
+            boolean ocrApplied
+    ) {
+        public ParseResult(String text, int pageCount, Map<String, String> metadata, String parser) {
+            this(text, pageCount, metadata, parser, false);
+        }
+    }
 
     public LayoutParserClient(@Qualifier("docParserWebClient") WebClient webClient,
                                SpectraProperties props) {
@@ -89,10 +94,11 @@ public class LayoutParserClient {
             int    pageCount = response.get("page_count") instanceof Number n ? n.intValue() : 0;
             Map<String, String> metadata = (Map<String, String>) response.getOrDefault("metadata", Map.of());
             String parser    = (String) response.getOrDefault("parser", "unknown");
+            boolean ocrApplied = Boolean.TRUE.equals(response.get("ocr_applied"));
 
-            log.debug("docparser result for '{}': {} chars, {} pages, parser={}",
-                    fileName, text.length(), pageCount, parser);
-            return Optional.of(new ParseResult(text, pageCount, metadata, parser));
+            log.debug("docparser result for '{}': {} chars, {} pages, parser={}, ocr={}",
+                    fileName, text.length(), pageCount, parser, ocrApplied);
+            return Optional.of(new ParseResult(text, pageCount, metadata, parser, ocrApplied));
 
         } catch (org.springframework.web.reactive.function.client.WebClientResponseException e) {
             log.warn("docparser service error for '{}' ({}): {}", fileName, e.getStatusCode(), e.getResponseBodyAsString());

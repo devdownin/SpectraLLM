@@ -194,7 +194,7 @@ public class RagAblationService {
     /** Exécute le passage en tâche de fond, avec progression, annulation et rapport persisté. */
     @Async
     protected void runJobAsync(String jobId, AblationRequest request) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("ablation", jobId)) {
             updateJob(jobId, j -> j.progress(0, "Démarrage du passage…"));
             AblationReport report = run(request, new Monitor(jobId));
             updateJob(jobId, j -> j.completed(report));

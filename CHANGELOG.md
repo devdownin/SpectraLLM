@@ -15,6 +15,22 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Corrigé & ajouté — Clôture audit des évolutions (Lots 1, 2 et 3)
+
+- **Lot 1 — Correctifs P0/P1 exploitation, sécurité & Qdrant :**
+  - **Histogrammes Prometheus (`application.yml`) :** déplacement de `metrics.distribution` de `logging:` vers `management:` (vérifié par `ApplicationYamlStructureTest`).
+  - **Pré-vérification `llama-quantize` :** refus immédiat dès `POST /api/fine-tuning/start` si `Q4_K_M`/`Q5_K_M` est demandé sans `llama-quantize` (`ProcessTrainingRunner`, `HttpTrainingRunner`, `services/trainer/app.py` `/health` + `/export`), et ajout de l'argument de build Docker optionnel `ENABLE_LLAMA_QUANTIZE=true` dans `services/trainer/Dockerfile`.
+  - **Durcissement Auth :** prise en compte de `X-Forwarded-Proto` pour le drapeau `Secure` de `SPECTRA_SSE_SESSION` (`AuthController`), seau de limitation de débit `AUTH_SESSION` sur `POST /api/auth/session` (`ApiRateLimiter` + `ApiRateLimitFilter`), et garde `X-Requested-With: SpectraUI` sur les écritures utilisant le repli hérité cookie `X-API-Key` (`ApiKeyFilter`).
+  - **QdrantStore (`groupSize > 0` + Formula Query) :** le filtre des chunks historiques sans `metadata.sha256` est désormais appliqué à l'intérieur du `prefetch` avant l'enveloppe Formula Query.
+- **Lot 2 — Observabilité `TaskMdc`, dataset streamé sans tampon RAM & lignage lié au dataset :**
+  - **`TaskMdc` étendu :** corrélation `taskKind`/`taskId` ajoutée à `EvaluationService`, `RagAblationService`, `QualityBenchmarkService`, `DocumentClassificationService`, `BatchService`, `EmbeddingReindexService`, `CleaningCorrectionService` (bulk) et `CleaningExportService`.
+  - **Génération de dataset sans accumulation mémoire (`DatasetGeneratorService`) :** suppression de `newPairs` et `generatedPairs` en RAM ; les paires dédupliquées sont écrites directement dans `sft_pairs.jsonl.tmp` puis déplacées atomiquement vers `sft_pairs.jsonl` (relecture à la demande dans `getAllPairs()`).
+  - **Lignage rattaché au dataset (`ModelLineageService`) :** `corpusDocuments` et `corpusDocumentCount` sont désormais extraits des sources réelles (`metadata.source`) du `dataset.jsonl` du job, rapprochées de la GED par nom de fichier.
+- **Lot 3 — Connecteur SharePoint RAG, OCR amont `docparser` & porte RAGAS CI :**
+  - **Connecteur SharePoint Online pour le RAG (`SHAREPOINT`) :** `SharePointSourceConnector` réutilisant `SharePointCleaningSource` (Entra ID `Sites.Selected`, lecture seule, streaming borné), catalogue `/api/sources/catalog`, et assistant *Sources de données* (UI + FR/EN).
+  - **OCR amont `docparser` :** détection des PDF scannés (`needs_ocr`, `DOCPARSER_OCR_ENABLED=auto`), passe `ocrmypdf --skip-text` / repli `pytesseract`, build arg Docker `ENABLE_OCR=true`, `ocr_applied` → métadonnée `ocrApplied=true` dans `LayoutParserClient` / `LayoutAwarePdfExtractor`.
+  - **Porte RAGAS bloquante en CI & fidélité sémantique :** ajout du step `RAGAS offline regression gate` dans `.github/workflows/ci.yml` contre `scripts/tests/fixtures/ragas_baseline.json`, détection des contradictions/négations FR/EN dans `scripts/ragas_ci_eval.py`, et mode juge LLM local optionnel (`--judge-url`, `--judge-model`).
+
 ### Ajouté — Désherber : gros volumes et retour d'archivage (lots B et C)
 
 - **Tableau « À archiver » :** lignes compactes, en-tête fixe, tri par nom, emplacement, date ou taille (`dir=asc|desc`). Les cases à cocher permettent de retirer des documents en lot, ou toute la liste filtrée après confirmation.

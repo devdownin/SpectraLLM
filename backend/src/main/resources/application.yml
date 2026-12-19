@@ -87,6 +87,9 @@ spectra:
     ai-comments:
       calls-per-minute: ${SPECTRA_RATE_LIMIT_AI_COMMENTS_PER_MINUTE:20}
       burst: ${SPECTRA_RATE_LIMIT_AI_COMMENTS_BURST:5}
+    auth-session:
+      calls-per-minute: ${SPECTRA_RATE_LIMIT_AUTH_SESSION_PER_MINUTE:10}
+      burst: ${SPECTRA_RATE_LIMIT_AUTH_SESSION_BURST:5}
   llm:
     base-url: ${SPECTRA_LLM_BASE_URL:http://llm-chat:8081}
     model: ${SPECTRA_LLM_MODEL:qwen2.5-7b-instruct}
@@ -569,12 +572,6 @@ management:
       # externes/diskSpace (évite les redémarrages en cascade).
       probes:
         enabled: true
-logging:
-  pattern:
-    level: "%5p [%X{taskKind:--}:%X{taskId:--}]"
-  level:
-    fr.spectra: INFO
-    org.springframework: INFO
   metrics:
     distribution:
       # Histogrammes (percentiles calculés côté Prometheus via histogram_quantile)
@@ -587,6 +584,12 @@ logging:
       slo:
         http.server.requests: 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s
         spectra.rag.query: 1s, 2s, 5s, 10s, 30s
+logging:
+  pattern:
+    level: "%5p [%X{taskKind:--}:%X{taskId:--}]"
+  level:
+    fr.spectra: INFO
+    org.springframework: INFO
 
 # OpenAPI
 springdoc:

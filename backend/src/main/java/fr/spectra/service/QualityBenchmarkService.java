@@ -213,7 +213,7 @@ public class QualityBenchmarkService {
         // Verrou (réentrant) tenu sur les DEUX passages : aucun autre harnais ne doit
         // basculer le modèle actif entre baseline et candidate.
         modelSwitch.lock();
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("benchmark", jobId)) {
             // Les jalons du passage (chargement du GGUF, génération, notation) remontent dans
             // currentStep : l'UI montre où en est le job au lieu d'une attente muette.
             java.util.function.Consumer<String> progress =

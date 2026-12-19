@@ -177,9 +177,14 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 return true;
             }
         }
-        // 4. Repli hérité (?apiKey= ou cookie X-API-Key) pour rétrocompatibilité
-        String provided = resolveProvidedKey(request);
-        return constantTimeEquals(expectedKey, provided);
+        // 4. Repli hérité (?apiKey= ou cookie X-API-Key) pour rétrocompatibilité EventSource.
+        // Sur les méthodes d'écriture, un cookie hérité exige l'en-tête anti-CSRF SpectraUI.
+        boolean readOnly = "GET".equalsIgnoreCase(request.getMethod()) || "HEAD".equalsIgnoreCase(request.getMethod());
+        if (readOnly || UI_HEADER_VALUE.equals(request.getHeader(UI_HEADER))) {
+            String provided = resolveProvidedKey(request);
+            return constantTimeEquals(expectedKey, provided);
+        }
+        return false;
     }
 
     private boolean hasUiSession(HttpServletRequest request) {

@@ -104,6 +104,30 @@ public class HttpTrainingRunner implements TrainingRunner {
     }
 
     @Override
+    public String quantizationUnavailabilityReason(fr.spectra.dto.GgufQuantization quantization) {
+        if (quantization == null || quantization == fr.spectra.dto.GgufQuantization.Q8_0) {
+            return null;
+        }
+        try {
+            HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder(URI.create(baseUrl + "/health"))
+                            .timeout(HEALTH_TIMEOUT).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() == 200) {
+                Map<?, ?> body = mapper.readValue(response.body(), Map.class);
+                if (Boolean.TRUE.equals(body.get("llamaQuantize"))) {
+                    return null;
+                }
+            }
+        } catch (Exception ignored) {
+            // Traité ci-dessous comme indisponible.
+        }
+        return "La quantification " + quantization.name()
+                + " exige 'llama-quantize' dans le conteneur spectra-trainer (absent de cette image). "
+                + "Reconstruisez le trainer avec ENABLE_LLAMA_QUANTIZE=true ou choisissez Q8_0.";
+    }
+
+    @Override
     public String unavailabilityReason() {
         try {
             HttpResponse<String> response = http.send(

@@ -25,7 +25,8 @@ public class ApiRateLimiter {
         QUERY("query"),
         DATASET("dataset"),
         INGEST("ingest"),
-        AI_COMMENTS("ai-comments");
+        AI_COMMENTS("ai-comments"),
+        AUTH_SESSION("auth-session");
 
         private final String label;
 
@@ -91,12 +92,15 @@ public class ApiRateLimiter {
             @Value("${spectra.rate-limit.ingest.burst:10}") int ingestBurst,
             @Value("${spectra.rate-limit.ai-comments.calls-per-minute:20}") int aiCommentsPerMinute,
             @Value("${spectra.rate-limit.ai-comments.burst:5}") int aiCommentsBurst,
+            @Value("${spectra.rate-limit.auth-session.calls-per-minute:10}") int authSessionPerMinute,
+            @Value("${spectra.rate-limit.auth-session.burst:5}") int authSessionBurst,
             @Autowired(required = false) MeterRegistry meterRegistry) {
         this(enabled, Map.of(
                 Bucket.QUERY, new BucketConfig(queryPerMinute, queryBurst),
                 Bucket.DATASET, new BucketConfig(datasetPerMinute, datasetBurst),
                 Bucket.INGEST, new BucketConfig(ingestPerMinute, ingestBurst),
-                Bucket.AI_COMMENTS, new BucketConfig(aiCommentsPerMinute, aiCommentsBurst)
+                Bucket.AI_COMMENTS, new BucketConfig(aiCommentsPerMinute, aiCommentsBurst),
+                Bucket.AUTH_SESSION, new BucketConfig(authSessionPerMinute, authSessionBurst)
         ), System::nanoTime, meterRegistry);
     }
 

@@ -103,7 +103,7 @@ public class EmbeddingReindexService {
     }
 
     private void run(String collection, String collectionId, String targetModel) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("reindex", collection)) {
             // Passages ré-embeddés sous le contrat COURANT du modèle cible (préfixes, en-têtes,
             // fenêtre) ; updateEmbeddingStamp estampille ce contrat une fois tous les vecteurs écrits.
             EmbeddingContract target = EmbeddingContract.current(targetModel, serverMaxInputTokens);

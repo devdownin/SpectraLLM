@@ -31,6 +31,18 @@ RUN if [ "$USE_DOCLING" = "true" ]; then \
       python -c "from docling.document_converter import DocumentConverter; DocumentConverter()"; \
     fi
 
+# Optional upstream OCR for scanned PDFs (ocrmypdf + Tesseract FR/EN).
+# Set ENABLE_OCR=true at build time to install Tesseract & ocrmypdf.
+ARG ENABLE_OCR=false
+ENV DOCPARSER_OCR_ENABLED=auto
+ENV DOCPARSER_OCR_LANGUAGES=fra+eng
+
+RUN if [ "$ENABLE_OCR" = "true" ]; then \
+      apt-get update && \
+      apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng ocrmypdf && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
 EXPOSE 8001
 
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8001"]

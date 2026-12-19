@@ -29,14 +29,9 @@ local**. La trajectoire vise trois choses :
 
 > Les points sécurité/exploitation initiaux (refus en profil `prod` sans `SPECTRA_API_KEY`, exemption `OPTIONS`, restriction d'Actuator, session SSE `HttpOnly` + jeton court) ont été livrés, ainsi qu'un écran de connexion par clé API — voir le [CHANGELOG](../CHANGELOG.md).
 
-### Exploitation — reste à faire
+### Exploitation
 
-- **Histogrammes Prometheus** : leur configuration est sous `logging.metrics` au lieu de
-  `management.metrics` ; elle est sans effet.
-- **Identifiant de corrélation (`MDC`)** : posé sur une partie des tâches asynchrones. Il manque aux
-  évaluations, ablations, benchmarks de qualité, classifications et threads de Désherber.
-- **Génération de dataset** : le corpus est lu par pages, mais toutes les paires produites restent en
-  mémoire jusqu'à l'écriture. Les écrire au fil de l'eau.
+> Livrés — voir le [CHANGELOG](../CHANGELOG.md) : histogrammes Prometheus sous `management.metrics`, corrélation `MDC` étendue aux tâches asynchrones (`evaluation`, `ablation`, `benchmark`, `classification`, `batch`, `reindex`, `cleaning-bulk`, `cleaning-export`), et génération de dataset streamée sans accumulation des paires en mémoire (`sft_pairs.jsonl`).
 
 ### Désherber
 
@@ -86,30 +81,25 @@ rôle, et les sessions, gardées en mémoire, sont perdues au redémarrage.
 > - **Règles métier GED dans le classement Qdrant** : synchronisation des signaux (`ged_current_version`, `ged_approval_status`, `ged_effective_epoch`) dans le payload Qdrant et exploitation native via Formula Queries calibrées (`spectra.ranking.qdrant-formula-enabled`).
 > - **Cache de requêtes RAG** (embeddings de requête et résultats de récupération, invalidés automatiquement à la ré-ingestion et aux mutations GED).
 
+> Le harnais s'exécute désormais en CI sur `ragas_golden.jsonl` contre une baseline versionnée (`ragas_baseline.json`), détecte les inversions de polarité/négation en mode hors-ligne et accepte un juge LLM local optionnel (`--judge-url`).
+
 Reste à faire sur le harnais :
 
-- **L'exécuter en CI** : seuls ses tests unitaires tournent. Aucun job ne lance l'évaluation et aucune
-  baseline n'est enregistrée, donc une régression ne bloque rien.
-- **Mesurer la fidélité au sens** : le score est lexical. Une réponse qui nie la source obtient
-  0,89 et passe le seuil. Ajouter un juge LLM local ou un modèle d'inférence textuelle (NLI).
+- **Exécution live en CI** : faire tourner `--mode live --judge-url …` sur un environnement muni d'un LLM local ou d'un modèle NLI dédié pour compléter la porte de régression hors-ligne.
 
 ### Ingestion
 
-- **Connecteurs** : Confluence, Google Drive, OneDrive et SharePoint pour le RAG (SharePoint n'est
-  aujourd'hui lu que par le module Désherber).
-- **OCR** pour les PDF scannés, en amont de `docparser`.
+- **Connecteurs restants** : Confluence, Google Drive et OneDrive pour le RAG.
 
-> SharePoint pour le RAG et l'OCR sont proposés dans la PR #542, pas encore fusionnée.
+> Livrés — voir le [CHANGELOG](../CHANGELOG.md) : **connecteur SharePoint Online pour le RAG** (`SHAREPOINT`, réutilisant le socle Entra ID `Sites.Selected` en lecture seule) et **OCR amont dans `docparser`** pour les PDF scannés (`ocrmypdf` / repli `pytesseract`, propagation `ocrApplied`).
 
 ### Fine-tuning et modèles
 
 > Le lignage versionné des modèles GGUF (corpus, dataset, hyperparamètres, quantification, empreinte et scores d'évaluation) ainsi que le choix de la quantification à l'export GGUF (`Q4_K_M`, `Q5_K_M`, `Q8_0`) avec comparatif taille/qualité ont été livrés — voir le [CHANGELOG](../CHANGELOG.md).
 
-- **Export `Q4_K_M` et `Q5_K_M`** : `llama-quantize` manque dans l'image du trainer, et l'échec
-  n'apparaît qu'après l'entraînement. Embarquer l'outil et vérifier sa présence avant de commencer.
+> La pré-vérification de `llama-quantize` avant le démarrage de l'entraînement (plus l'option de build Docker `ENABLE_LLAMA_QUANTIZE=true` sur `trainer`) et le rattachement du lignage corpus aux sources réellement présentes dans `dataset.jsonl` ont été livrés — voir le [CHANGELOG](../CHANGELOG.md).
+
 - **Comparatif de qualité** : les pourcentages sont des constantes. Les remplacer par des mesures.
-- **Lignage du corpus** : il enregistre toute la GED non archivée au moment de l'export (200 références
-  au plus), pas les documents qui ont produit le dataset. Le rattacher au dataset.
 
 ### Schéma de base
 

@@ -93,10 +93,28 @@ public class ModelLineageService {
         String dsSha = sha256IfExists(datasetPath);
 
         List<IngestedFileEntity> safeDocs = corpusDocs != null ? corpusDocs : List.of();
-        List<CorpusDocRef> refs = safeDocs.stream()
-                .limit(MAX_CORPUS_REFS)
-                .map(d -> new CorpusDocRef(d.getSha256(), d.getFileName(), d.getVersion()))
-                .toList();
+        java.util.Set<String> datasetSources = extractDatasetSources(datasetPath, mapper);
+        List<CorpusDocRef> allRefs;
+        if (!datasetSources.isEmpty()) {
+            // Rattache le lignage aux documents effectivement présents dans le dataset d'entraînement.
+            Map<String, IngestedFileEntity> byFileName = new java.util.LinkedHashMap<>();
+            for (IngestedFileEntity d : safeDocs) {
+                if (d.getFileName() != null) byFileName.putIfAbsent(d.getFileName(), d);
+            }
+            allRefs = datasetSources.stream()
+                    .map(src -> {
+                        IngestedFileEntity match = byFileName.get(src);
+                        return match != null
+                                ? new CorpusDocRef(match.getSha256(), match.getFileName(), match.getVersion())
+                                : new CorpusDocRef(null, src, null);
+                    })
+                    .toList();
+        } else {
+            allRefs = safeDocs.stream()
+                    .map(d -> new CorpusDocRef(d.getSha256(), d.getFileName(), d.getVersion()))
+                    .toList();
+        }
+        List<CorpusDocRef> refs = allRefs.stream().limit(MAX_CORPUS_REFS).toList();
 
         String corpusJson = toJsonQuiet(refs, "[]");
         String hyperJson = toJsonQuiet(job.parameters(), "{}");
@@ -115,7 +133,7 @@ public class ModelLineageService {
                 dsAbs,
                 dsSha,
                 job.datasetSize(),
-                safeDocs.size(),
+                allRefs.size(),
                 corpusJson,
                 hyperJson,
                 job.loss(),
@@ -126,8 +144,37 @@ public class ModelLineageService {
         ModelLineageDto dto = toDto(saved);
         writeSidecarQuiet(ggufPath, dto);
         log.info("Lignage enregistré : {} v{} (quant={}, corpus={} doc(s), dataset={} paires)",
-                modelName, nextVersion, normQuant, safeDocs.size(), job.datasetSize());
+                modelName, nextVersion, normQuant, allRefs.size(), job.datasetSize());
         return dto;
+    }
+
+    /**
+     * Extrait les noms de documents sources distincts ({@code metadata.source}) d'un dataset JSONL.
+     */
+    static java.util.Set<String> extractDatasetSources(Path datasetPath, ObjectMapper mapper) {
+        if (datasetPath == null || !Files.isRegularFile(datasetPath)) {
+            return java.util.Set.of();
+        }
+        java.util.Set<String> sources = new java.util.LinkedHashSet<>();
+        try (var lines = Files.lines(datasetPath)) {
+            lines.forEach(line -> {
+                if (line == null || line.isBlank()) return;
+                try {
+                    var node = mapper.readTree(line);
+                    var srcNode = node.path("metadata").path("source");
+                    if (srcNode.isTextual()) {
+                        String src = srcNode.asText().trim();
+                        if (!src.isEmpty() && !"inconnu".equalsIgnoreCase(src)) {
+                            sources.add(src);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        } catch (Exception e) {
+            log.warn("Impossible d'extraire les sources du dataset {}: {}", datasetPath, e.getMessage());
+        }
+        return sources;
     }
 
     public synchronized Optional<ModelLineageDto> attachEvaluationResult(
