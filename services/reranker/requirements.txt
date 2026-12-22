@@ -20,5 +20,5 @@ prometheus-fastapi-instrumentator==7.0.0
 #
 # À ALIGNER sur le `pip freeze` du conteneur en production si les versions y diffèrent : c'est
 # ce jeu-là, et non celui-ci, qui définit le comportement à ne pas dégrader.
-transformers==5.10.0
+transformers==5.25.0
 huggingface-hub==1.14.0
