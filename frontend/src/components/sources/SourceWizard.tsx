@@ -96,7 +96,7 @@ export function SourceWizard({ source, initialType, catalog, onClose, onSaved }:
               <div className="grid sm:grid-cols-2 gap-4">
                 {textField('sharepointConnectionId', 'sharepointConnectionId', 'corp', true)}
                 {textField('sharepointDriveId', 'sharepointDriveId', 'b!exampleDriveId', true)}
-                {textField('sharepointSiteUrl', 'sharepointSiteUrl', 'https://contoso.sharepoint.com/sites/docs')}
+                {textField('sharepointSiteUrl', 'sharepointSiteUrl', 'https://sharepoint.example.com/sites/docs')}
                 {textField('sharepointFolderItemId', 'sharepointFolderItemId', 'root')}
               </div>
               <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-on-surface-variant">{t('sources.sharepointHint')}</p>
