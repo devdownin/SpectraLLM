@@ -28,6 +28,8 @@
 FROM --platform=$BUILDPLATFORM maven:3-eclipse-temurin-25@sha256:1b1fc6d0168ea616afd1c861d6f32ec37c9ec2ffe88a0351b3771dd4ad86b0d8 AS build
 WORKDIR /app
 COPY backend/pom.xml .
+# Les réessais sur 429 et 503 de Maven Central, les mêmes que hors de l'image.
+COPY backend/.mvn/ .mvn/
 
 # Cache PERSISTANT du dépôt Maven local + reprise sur erreur réseau.
 #

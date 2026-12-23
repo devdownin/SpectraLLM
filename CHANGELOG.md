@@ -31,6 +31,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
   - **OCR amont `docparser` :** détection des PDF scannés (`needs_ocr`, `DOCPARSER_OCR_ENABLED=auto`), passe `ocrmypdf --skip-text` / repli `pytesseract`, build arg Docker `ENABLE_OCR=true`, `ocr_applied` → métadonnée `ocrApplied=true` dans `LayoutParserClient` / `LayoutAwarePdfExtractor`.
   - **Porte RAGAS bloquante en CI & fidélité sémantique :** ajout du step `RAGAS offline regression gate` dans `.github/workflows/ci.yml` contre `scripts/tests/fixtures/ragas_baseline.json`, détection des contradictions/négations FR/EN dans `scripts/ragas_ci_eval.py`, et mode juge LLM local optionnel (`--judge-url`, `--judge-model`).
 
+### Modifié — Dépendances et construction
+
+- **Reranker (Python) :** `transformers` 5.25.0 et `huggingface-hub` 2.4.0, montés ensemble : la première exige la seconde.
+- **Maven :** six réessais sur les réponses 429 et 503 de Maven Central, en CI comme dans l'image.
+
 ### Ajouté — Désherber : gros volumes et retour d'archivage (lots B et C)
 
 - **Tableau « À archiver » :** lignes compactes, en-tête fixe, tri par nom, emplacement, date ou taille (`dir=asc|desc`). Les cases à cocher permettent de retirer des documents en lot, ou toute la liste filtrée après confirmation.
