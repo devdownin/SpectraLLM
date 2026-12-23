@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Modifié — Dépendances et construction
+
+- **Reranker (Python) :** `transformers` 5.25.0 et `huggingface-hub` 2.4.0, montés ensemble : la première exige la seconde.
+- **Maven :** six réessais sur les réponses 429 et 503 de Maven Central, en CI comme dans l'image.
+
 ### Ajouté — Désherber : gros volumes et retour d'archivage (lots B et C)
 
 - **Tableau « À archiver » :** lignes compactes, en-tête fixe, tri par nom, emplacement, date ou taille (`dir=asc|desc`). Les cases à cocher permettent de retirer des documents en lot, ou toute la liste filtrée après confirmation.

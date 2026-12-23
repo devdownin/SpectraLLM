@@ -13,12 +13,13 @@ prometheus-fastapi-instrumentator==7.0.0
 # (F11 de l'audit fine-tuning) ; services/ ne l'avait jamais reçu, et la CI ne construit pas les
 # images des services profilés, ce qui a rendu la dérive invisible.
 #
-# Valeurs retenues : les versions en vigueur à la publication de sentence-transformers 5.5.0
-# (12/05/2026), donc celles contre lesquelles cette version a été développée. huggingface-hub
-# était déjà en 1.x à cette date ; ce n'est pas le passage à 1.x qui est dangereux, c'est
-# l'absence de borne.
+# Valeurs retenues : des versions que sentence-transformers accepte (transformers<6,>=4.41.0) et
+# que la CI construit. Ce n'est pas une montée qui est dangereuse, c'est l'absence de borne.
 #
 # À ALIGNER sur le `pip freeze` du conteneur en production si les versions y diffèrent : c'est
 # ce jeu-là, et non celui-ci, qui définit le comportement à ne pas dégrader.
-transformers==5.10.0
-huggingface-hub==1.14.0
+#
+# Ces deux lignes montent ENSEMBLE : transformers 5.25 exige huggingface-hub>=2.4.0, et une montée
+# de la première seule rend l'installation insoluble (ResolutionImpossible).
+transformers==5.25.0
+huggingface-hub==2.4.0
