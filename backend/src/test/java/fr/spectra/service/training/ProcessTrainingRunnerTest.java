@@ -1,5 +1,9 @@
 package fr.spectra.service.training;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import java.util.Arrays;
+import java.io.File;
+import fr.spectra.dto.GgufQuantization;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -190,4 +194,25 @@ class ProcessTrainingRunnerTest {
         assertThat(checks.get()).isGreaterThanOrEqualTo(2);
     }
 
+    @Test
+    @DisplayName("Q8_0 ou aucune quantification → acceptée sans chercher llama-quantize")
+    void q8NeedsNoQuantizeBinary() {
+        ProcessTrainingRunner runner = runner("train.sh");
+
+        assertThat(runner.quantizationUnavailabilityReason(null)).isNull();
+        assertThat(runner.quantizationUnavailabilityReason(GgufQuantization.Q8_0)).isNull();
+    }
+
+    @Test
+    @DisplayName("Q4_K_M sans llama-quantize → refusée avant l'entraînement, avec les remèdes")
+    void q4RefusedWithoutQuantizeBinary() {
+        String bin = System.getenv("LLAMA_QUANTIZE_BIN");
+        assumeTrue(bin == null || bin.isBlank(), "LLAMA_QUANTIZE_BIN est défini sur cette machine");
+        assumeTrue(Arrays.stream(System.getenv("PATH").split(File.pathSeparator))
+                .noneMatch(dir -> Files.isExecutable(Path.of(dir, "llama-quantize"))),
+                "llama-quantize est installé sur cette machine");
+
+        assertThat(runner("train.sh").quantizationUnavailabilityReason(GgufQuantization.Q4_K_M))
+                .contains("Q4_K_M").contains("LLAMA_QUANTIZE_BIN").contains("Q8_0");
+    }
 }

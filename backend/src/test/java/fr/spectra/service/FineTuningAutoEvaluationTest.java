@@ -4,6 +4,7 @@ import fr.spectra.dto.EvaluationRequest;
 import fr.spectra.dto.FineTuningJob;
 import fr.spectra.dto.FineTuningJob.Status;
 import fr.spectra.dto.FineTuningRequest;
+import fr.spectra.dto.GgufQuantization;
 import fr.spectra.model.TrainingPair;
 import fr.spectra.persistence.FineTuningJobEntity;
 import fr.spectra.persistence.FineTuningJobRepository;
@@ -249,4 +250,17 @@ class FineTuningAutoEvaluationTest {
                 .contains(jobId, "spectra-domain", "phi3");
     }
 
+    @Test
+    @DisplayName("quantification impossible → refus avant l'entraînement")
+    void unavailableQuantizationIsRefusedBeforeTraining() throws Exception {
+        doReturn("llama-quantize absent").when(runner).quantizationUnavailabilityReason(GgufQuantization.Q4_K_M);
+
+        assertThatThrownBy(() -> service.submit(new FineTuningRequest(
+                "spectra-v1", "phi3", 8, 16, 1, 2e-4, 0.7, false, false, false, true, 0.1, false, "Q4_K_M")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("llama-quantize absent");
+
+        verify(runner, never()).train(any(), any(), any());
+        verify(repository, never()).save(any(FineTuningJobEntity.class));
+    }
 }

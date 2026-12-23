@@ -1,5 +1,6 @@
 package fr.spectra.service.training;
 
+import fr.spectra.dto.GgufQuantization;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -245,5 +246,40 @@ class HttpTrainingRunnerTest {
         server.shutdown();
 
         assertThat(runner.cancel("job-1")).isFalse();
+    }
+
+    // ── Quantification ───────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Q8_0 ou aucune quantification → acceptée sans interroger le trainer")
+    void q8NeedsNoQuantizeBinary() {
+        assertThat(runner.quantizationUnavailabilityReason(null)).isNull();
+        assertThat(runner.quantizationUnavailabilityReason(GgufQuantization.Q8_0)).isNull();
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("Q4_K_M suit ce que /health dit de llama-quantize")
+    void q4FollowsTheHealthReport() {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"llamaQuantize\":true}"));
+        assertThat(runner.quantizationUnavailabilityReason(GgufQuantization.Q4_K_M)).isNull();
+
+        // Absent du binaire, champ inconnu d'une image plus ancienne, trainer en erreur : même refus.
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"llamaQuantize\":false}"));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"status\":\"ok\"}"));
+        server.enqueue(new MockResponse().setResponseCode(500));
+        for (int i = 0; i < 3; i++) {
+            assertThat(runner.quantizationUnavailabilityReason(GgufQuantization.Q4_K_M))
+                    .contains("Q4_K_M").contains("ENABLE_LLAMA_QUANTIZE=true");
+        }
+    }
+
+    @Test
+    @DisplayName("trainer injoignable → quantification refusée, sans exception")
+    void q4RefusedWhenTrainerUnreachable() throws Exception {
+        server.shutdown();
+
+        assertThat(runner.quantizationUnavailabilityReason(GgufQuantization.Q5_K_M))
+                .contains("Q5_K_M").contains("Q8_0");
     }
 }

@@ -1,5 +1,6 @@
 package fr.spectra.sources;
 
+import java.io.IOException;
 import fr.spectra.cleaning.CleaningProperties;
 import fr.spectra.cleaning.CleaningSource;
 import fr.spectra.cleaning.SharePointCleaningSource;
@@ -19,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 class SharePointSourceConnectorTest {
@@ -158,5 +160,91 @@ class SharePointSourceConnectorTest {
             @Override public void checkCancelled() {}
         })).isInstanceOf(SourceSupport.SourceProblem.class)
                 .hasMessageContaining("size limit");
+    }
+
+    private static SharePointCleaningSource.SharePointWalkedFile file(String path, String etag) {
+        return new SharePointCleaningSource.SharePointWalkedFile(path, "a.md", "md", 4, null,
+                "drv-1:a", "drv-1", "a", null, null, etag);
+    }
+
+    private void walk(SharePointCleaningSource.SharePointWalkedFile... files) throws Exception {
+        when(sharePoint.walkSharePointFolder(
+                eq("corp"), eq("drv-1"), isNull(), isNull(), any(), any(), isNull(), any()))
+                .thenAnswer(inv -> {
+                    SharePointCleaningSource.SharePointWalkVisitor visitor = inv.getArgument(7);
+                    for (var f : files) if (!visitor.onFile(f)) break;
+                    return new SharePointCleaningSource.SharePointWalkSummary("delta", 0, 0, false);
+                });
+    }
+
+    private interface Accept { void item(SourceConnector.Item item) throws Exception; }
+
+    private static SourceConnector.Sink sink(Accept accept) {
+        return new SourceConnector.Sink() {
+            @Override public void accept(SourceConnector.Item item) throws Exception { accept.item(item); }
+            @Override public void checkCancelled() {}
+        };
+    }
+
+    @Test
+    void declaresItsTypeAndRequiresAConnection() {
+        assertThat(connector.type()).isEqualTo(SourceModels.Type.SHAREPOINT);
+        assertThatThrownBy(() -> connector.validate(spConfig(null, null, "drv-1", 10, 5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("connectionId");
+    }
+
+    @Test
+    void completeScanOmitsAbsentMetadataAndFallsBackToTheFileName() throws Exception {
+        walk(file(" ", " "));
+        when(sharePoint.openSharePointStream("corp", "drv-1", "a"))
+                .thenReturn(new ByteArrayInputStream("text".getBytes(StandardCharsets.UTF_8)));
+
+        List<SourceConnector.Item> collected = new ArrayList<>();
+        assertThat(connector.scan(spConfig("corp", null, "drv-1", 10, 5), sink(collected::add))).isTrue();
+
+        assertThat(collected).hasSize(1);
+        assertThat(collected.getFirst().metadata())
+                .containsEntry("relativePath", "a.md")
+                .doesNotContainKeys("etag", "sourceModifiedAt");
+    }
+
+    /** Graph annonce parfois une taille fausse : la limite vaut aussi pour les octets lus. */
+    @Test
+    void scanRejectsAFileLargerThanItsAnnouncedSize() throws Exception {
+        walk(file("a.md", "e"));
+        when(sharePoint.openSharePointStream("corp", "drv-1", "a"))
+                .thenReturn(new ByteArrayInputStream(new byte[1024 * 1024 + 1]));
+
+        assertThatThrownBy(() -> connector.scan(spConfig("corp", null, "drv-1", 10, 1), sink(i -> {})))
+                .isInstanceOf(SourceSupport.SourceProblem.class)
+                .hasMessageContaining("size limit");
+    }
+
+    @Test
+    void scanPropagatesDownloadFailureAndCancellation() throws Exception {
+        var cfg = spConfig("corp", null, "drv-1", 10, 5);
+        walk(file("a.md", "e"), file("b.md", "e"));
+        when(sharePoint.openSharePointStream("corp", "drv-1", "a")).thenThrow(new IOException("Graph 503"));
+        assertThatThrownBy(() -> connector.scan(cfg, sink(i -> {})))
+                .isInstanceOf(IOException.class).hasMessage("Graph 503");
+
+        reset(sharePoint);
+        setUp();
+        walk(file("a.md", "e"), file("b.md", "e"));
+        when(sharePoint.openSharePointStream("corp", "drv-1", "a"))
+                .thenAnswer(inv -> new ByteArrayInputStream(new byte[] {1}));
+        int[] accepted = {0};
+        assertThatThrownBy(() -> connector.scan(cfg, sink(i -> {
+            accepted[0]++;
+            throw new InterruptedException("annulé");
+        }))).isInstanceOf(InterruptedException.class);
+        assertThat(accepted[0]).isEqualTo(1);
+
+        assertThatThrownBy(() -> connector.scan(cfg, new SourceConnector.Sink() {
+            @Override public void accept(SourceConnector.Item item) { accepted[0]++; }
+            @Override public void checkCancelled() throws InterruptedException { throw new InterruptedException(); }
+        })).isInstanceOf(InterruptedException.class);
+        assertThat(accepted[0]).isEqualTo(1);
     }
 }

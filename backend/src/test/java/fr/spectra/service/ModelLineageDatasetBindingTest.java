@@ -1,5 +1,6 @@
 package fr.spectra.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.spectra.dto.FineTuningJob;
 import fr.spectra.dto.FineTuningRequest;
 import fr.spectra.persistence.IngestedFileEntity;
@@ -51,5 +52,25 @@ class ModelLineageDatasetBindingTest {
                 .containsExactly("proc-a.pdf", "external-notes.md");
         assertThat(dto.corpusDocuments().getFirst().sha256()).isEqualTo("sha-a");
         assertThat(dto.corpusDocuments().get(1).sha256()).isNull();
+    }
+
+    @Test
+    void extractDatasetSourcesSkipsUnusableLinesAndKeepsEachSourceOnce(@TempDir Path tempDir) throws Exception {
+        Path dataset = tempDir.resolve("dataset.jsonl");
+        Files.writeString(dataset, """
+                {"metadata":{"source":" a.pdf "}}
+
+                pas du json
+                {"metadata":{"source":"inconnu"}}
+                {"metadata":{"source":""}}
+                {"metadata":{"source":42}}
+                {"metadata":{"source":"b.pdf"}}
+                {"metadata":{"source":"a.pdf"}}
+                """);
+
+        assertThat(ModelLineageService.extractDatasetSources(dataset, new ObjectMapper()))
+                .containsExactly("a.pdf", "b.pdf");
+        assertThat(ModelLineageService.extractDatasetSources(null, new ObjectMapper())).isEmpty();
+        assertThat(ModelLineageService.extractDatasetSources(tempDir, new ObjectMapper())).isEmpty();
     }
 }
