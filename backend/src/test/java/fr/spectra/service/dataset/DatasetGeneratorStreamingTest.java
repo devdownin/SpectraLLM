@@ -150,4 +150,18 @@ class DatasetGeneratorStreamingTest {
 
         assertThat(service.getAllPairs()).hasSize(count);
     }
+
+    @Test
+    void generationFailsWhenTheDatasetFileCannotBeReplaced() throws Exception {
+        DatasetGeneratorService service = unpagedService();
+        // Un répertoire non vide à la place du fichier : le remplacement est refusé, même pour root.
+        Files.createDirectories(datasetDir.resolve("sft_pairs.jsonl").resolve("occupe"));
+
+        service.generate("task-blocked", 0);
+
+        DatasetGeneratorService.GenerationTask task = service.getTask("task-blocked");
+        assertThat(task.status()).isEqualTo(DatasetGeneratorService.GenerationTask.Status.FAILED);
+        assertThat(task.error()).contains("sft_pairs.jsonl", "le dataset précédent est conservé");
+        assertThat(datasetDir.resolve("sft_pairs.jsonl.tmp")).doesNotExist();
+    }
 }

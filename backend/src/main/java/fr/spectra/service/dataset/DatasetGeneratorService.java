@@ -23,6 +23,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedWriter;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -712,16 +713,17 @@ public class DatasetGeneratorService {
                                     int pairsCount,
                                     int total,
                                     int groundedSkipped,
-                                    Path stagingFile) {
-        if (stagingFile != null && Files.exists(stagingFile)) {
-            try {
-                Files.createDirectories(pairsFile.getParent());
-                Files.move(stagingFile, pairsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                log.info("Paires SFT persistées (streaming): {} → {}", uniqueCount, pairsFile);
-            } catch (Exception e) {
-                log.warn("Impossible de déplacer {} → {} : {}", stagingFile, pairsFile, e.getMessage());
-            }
+                                    Path stagingFile) throws IOException {
+        // Les paires n'existent que dans le fichier temporaire : sans remplacement, l'ancien dataset
+        // reste en place, et la tâche ne doit donc pas être annoncée comme terminée.
+        try {
+            Files.createDirectories(pairsFile.getParent());
+            Files.move(stagingFile, pairsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new IOException("Impossible d'enregistrer le dataset dans " + pairsFile
+                    + " (le dataset précédent est conservé) : " + e, e);
         }
+        log.info("Paires SFT persistées (streaming): {} → {}", uniqueCount, pairsFile);
         pairCount.set(uniqueCount);
         tasks.put(taskId, new GenerationTask(
                 taskId, GenerationTask.Status.COMPLETED, uniqueCount, total, total, null, Instant.now()));
