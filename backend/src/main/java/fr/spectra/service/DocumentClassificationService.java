@@ -206,7 +206,7 @@ public class DocumentClassificationService {
     @Async
     public void classifyAfterIngestion(String sha256, boolean force) {
         if (!isAutoClassify()) return;
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("classification", sha256)) {
             classify(sha256, "auto-classify", force);
         } catch (Exception e) {
             log.warn("Classification automatique échouée pour {} : {}", sha256, e.getMessage());
@@ -267,6 +267,12 @@ public class DocumentClassificationService {
 
     @Async
     public void runBatch(String taskId, List<String> sha256List, String actor, boolean force) {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("classification-batch", taskId)) {
+            runBatchInternal(taskId, sha256List, actor, force);
+        }
+    }
+
+    private void runBatchInternal(String taskId, List<String> sha256List, String actor, boolean force) {
         List<String> targets;
         List<String> errors = new ArrayList<>();
         int succeeded = 0;

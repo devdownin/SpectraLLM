@@ -31,6 +31,7 @@ un échec tardif, exactement ce que ce service est censé supprimer.
 """
 import logging
 import os
+import shutil
 import signal
 import threading
 import subprocess
@@ -110,6 +111,13 @@ class TrainRequest(BaseModel):
 
 
 ALLOWED_QUANTIZATIONS = {"Q4_K_M", "Q5_K_M", "Q8_0"}
+
+
+def _has_llama_quantize() -> bool:
+    env_bin = os.environ.get("LLAMA_QUANTIZE_BIN", "").strip()
+    if env_bin:
+        return Path(env_bin).is_file() and os.access(env_bin, os.X_OK)
+    return shutil.which("llama-quantize") is not None
 
 
 class ExportRequest(BaseModel):
@@ -251,6 +259,14 @@ def export(req: ExportRequest) -> StreamingResponse:
             status_code=400,
             detail=f"Quantification GGUF non prise en charge : '{req.quantization}' (attendu : Q4_K_M, Q5_K_M, Q8_0).",
         )
+    if quant in {"Q4_K_M", "Q5_K_M"} and not _has_llama_quantize():
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Binaire 'llama-quantize' introuvable dans le trainer pour quantifier en {quant}. "
+                "Reconstruisez le trainer avec ENABLE_LLAMA_QUANTIZE=true (ou choisissez Q8_0)."
+            ),
+        )
     command = [
         PYTHON_BIN, str(EXPORT_SCRIPT),
         "--adapter", req.adapterPath,
@@ -286,5 +302,6 @@ def health() -> dict:
         "protocolVersion": PROTOCOL_VERSION,
         "trainScript": TRAIN_SCRIPT.is_file(),
         "exportScript": EXPORT_SCRIPT.is_file(),
+        "llamaQuantize": _has_llama_quantize(),
         "activeJobs": len(_processes),
     }

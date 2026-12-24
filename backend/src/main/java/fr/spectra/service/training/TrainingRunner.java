@@ -38,6 +38,15 @@ public interface TrainingRunner {
     String unavailabilityReason();
 
     /**
+     * Vérifie avant le démarrage de l'entraînement si la quantification GGUF demandée est
+     * exécutable (ex. présence de {@code llama-quantize} pour {@code Q4_K_M}/{@code Q5_K_M}).
+     * Retourne {@code null} si supportée, sinon un motif actionnable pour l'utilisateur.
+     */
+    default String quantizationUnavailabilityReason(fr.spectra.dto.GgufQuantization quantization) {
+        return null;
+    }
+
+    /**
      * Lance l'entraînement et bloque jusqu'à sa fin.
      *
      * @param onLine    reçoit chaque ligne de sortie (journal, SSE, extraction de progression)

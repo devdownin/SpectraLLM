@@ -213,6 +213,14 @@ public class FineTuningService {
                     "L'évaluation automatique exige l'export GGUF : sans enregistrement, le modèle "
                             + "entraîné n'est pas servable et ne peut donc pas être évalué.");
         }
+        if (Boolean.TRUE.equals(request.exportGguf())) {
+            fr.spectra.dto.GgufQuantization quant =
+                    fr.spectra.dto.GgufQuantization.fromStringOrDefault(request.ggufQuantization());
+            String quantReason = trainingRunner.quantizationUnavailabilityReason(quant);
+            if (quantReason != null) {
+                throw new IllegalArgumentException(quantReason);
+            }
+        }
         // Un seul entraînement simultané : refuser tant qu'un job tourne.
         if (!trainingRunning.compareAndSet(false, true)) {
             return null;

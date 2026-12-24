@@ -18,4 +18,17 @@ class ApplicationYamlStructureTest {
                 .isEqualTo("${SPECTRA_CLEANING_SP_VERSION_ALERT_THRESHOLD:100}");
         assertThat(yaml.getProperty("spectra.auth.sharepoint.version-alert-threshold")).isNull();
     }
+
+    @Test
+    void prometheusHistograms_stayUnderManagement() throws Exception {
+        var yaml = new YamlPropertySourceLoader()
+                .load("application", new ClassPathResource("application.yml")).getFirst();
+
+        assertThat(yaml.getProperty("management.metrics.distribution.percentiles-histogram.http.server.requests"))
+                .isEqualTo(true);
+        assertThat(yaml.getProperty("management.metrics.distribution.percentiles-histogram.spectra.rag.query"))
+                .isEqualTo(true);
+        assertThat(yaml.getProperty("logging.metrics.distribution.percentiles-histogram.http.server.requests"))
+                .isNull();
+    }
 }

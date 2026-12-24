@@ -497,9 +497,16 @@ final class QdrantStore {
                         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
                 if (hits.size() >= limit) {
                     // Grouping excludes points without the grouping key. Keep historical chunks eligible.
-                    var legacy = new LinkedHashMap<>(body);
                     var noSha = Map.of("is_empty", Map.of("key", "metadata.sha256"));
-                    legacy.put("filter", Map.of("must", where == null ? List.of(noSha) : List.of(filter(where), noSha)));
+                    Map<String, Object> legacyFilter = Map.of("must",
+                            where == null ? List.of(noSha) : List.of(filter(where), noSha));
+                    Map<String, Object> legacy = queryRequest(embedding, limit, null);
+                    legacy.put("filter", legacyFilter);
+                    if (formulaEnabled && ranked) {
+                        legacy = buildRankingFormulaQuery(legacy, limit, legacyFilter,
+                                currentWeight, approvedWeight, freshnessWeight, halfLifeDays,
+                                java.time.Instant.now().getEpochSecond());
+                    }
                     hits.addAll(rows(object(call("POST", path(name) + "/points/query", legacy)).get("points")));
                     hits.sort(java.util.Comparator.comparingDouble(
                             (Map<String, Object> point) -> ((Number) point.get("score")).doubleValue()).reversed());

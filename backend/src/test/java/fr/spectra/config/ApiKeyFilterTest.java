@@ -271,4 +271,23 @@ class ApiKeyFilterTest {
         target.doFilter(req, res, mock(FilterChain.class));
         return res.getStatus();
     }
+
+    @Test
+    void legacyCookie_onWrite_requiresTheUiHeader() throws Exception {
+        MockHttpServletRequest forged = new MockHttpServletRequest("POST", "/api/ingest");
+        forged.setCookies(new Cookie("X-API-Key", KEY));
+        FilterChain refused = mock(FilterChain.class);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(forged, res, refused);
+        verify(refused, never()).doFilter(forged, res);
+        assertThat(res.getStatus()).isEqualTo(401);
+
+        MockHttpServletRequest fromUi = new MockHttpServletRequest("POST", "/api/ingest");
+        fromUi.setCookies(new Cookie("X-API-Key", KEY));
+        fromUi.addHeader("X-Requested-With", "SpectraUI");
+        FilterChain accepted = mock(FilterChain.class);
+        MockHttpServletResponse ok = new MockHttpServletResponse();
+        filter.doFilter(fromUi, ok, accepted);
+        verify(accepted).doFilter(fromUi, ok);
+    }
 }

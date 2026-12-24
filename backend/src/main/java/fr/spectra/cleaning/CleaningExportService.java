@@ -157,7 +157,8 @@ public class CleaningExportService {
 
         exportExecutor.submit(() -> {
             state.status = "RUNNING";
-            try (OutputStream os = Files.newOutputStream(outFile)) {
+            try (var ignored = fr.spectra.util.TaskMdc.bind("cleaning-export", state.jobId);
+                 OutputStream os = Files.newOutputStream(outFile)) {
                 writeExportToStream(scan, fmt, sc, sep, os, n -> state.processedRows = n);
                 state.status = "COMPLETED";
             } catch (Exception e) {

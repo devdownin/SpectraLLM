@@ -264,7 +264,7 @@ public class CleaningCorrectionService {
         bulkJobs.put(job.jobId, job);
         bulkExecutor.submit(() -> {
             job.status = "RUNNING";
-            try {
+            try (var ignored = fr.spectra.util.TaskMdc.bind("cleaning-bulk", job.jobId)) {
                 CleaningDtos.CorrectionResult res = withScanLock(scanId,
                         () -> runBulkAtomic(scanId, action, req.preferredFolderId(), targetShas, job));
                 job.undoToken = res.undoToken();

@@ -73,6 +73,33 @@ public class ProcessTrainingRunner implements TrainingRunner {
     }
 
     @Override
+    public String quantizationUnavailabilityReason(fr.spectra.dto.GgufQuantization quantization) {
+        if (quantization == null || quantization == fr.spectra.dto.GgufQuantization.Q8_0) {
+            return null;
+        }
+        String envBin = System.getenv("LLAMA_QUANTIZE_BIN");
+        if (envBin != null && !envBin.isBlank()) {
+            Path p = Path.of(envBin.trim());
+            if (Files.isRegularFile(p) && Files.isExecutable(p)) return null;
+        }
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv != null) {
+            for (String dir : pathEnv.split(java.io.File.pathSeparator)) {
+                if (dir == null || dir.isBlank()) continue;
+                for (String name : List.of("llama-quantize", "llama-quantize.exe")) {
+                    try {
+                        Path candidate = Path.of(dir, name);
+                        if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) return null;
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        return "La quantification " + quantization.name()
+                + " exige le binaire 'llama-quantize' (introuvable dans PATH ou LLAMA_QUANTIZE_BIN). "
+                + "Installez llama.cpp, définissez LLAMA_QUANTIZE_BIN, ou choisissez Q8_0.";
+    }
+
+    @Override
     public String unavailabilityReason() {
         if (!Files.isRegularFile(Path.of(trainingScript))) {
             // Le motif nomme le REMÈDE, pas seulement la cause. C'est la seule chose que

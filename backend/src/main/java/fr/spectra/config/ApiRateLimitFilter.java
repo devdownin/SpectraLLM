@@ -44,7 +44,8 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
             pattern("/api/dataset/generate"), ApiRateLimiter.Bucket.DATASET,
             pattern("/api/dataset/dpo/generate"), ApiRateLimiter.Bucket.DATASET,
             pattern("/api/ingest"), ApiRateLimiter.Bucket.INGEST,
-            pattern("/api/ingest/url"), ApiRateLimiter.Bucket.INGEST);
+            pattern("/api/ingest/url"), ApiRateLimiter.Bucket.INGEST,
+            pattern("/api/auth/session"), ApiRateLimiter.Bucket.AUTH_SESSION);
 
     private static PathPattern pattern(String path) {
         return PathPatternParser.defaultInstance.parse(path);

@@ -67,12 +67,15 @@ public class AuthController {
                 .build();
     }
 
-    private static String uiCookie(HttpServletRequest request, String value, long maxAgeSeconds) {
+    private static boolean isHttps(HttpServletRequest request) {
         // TLS terminé par un proxy : la requête arrive en HTTP, seul cet en-tête dit ce que voit le navigateur.
-        boolean https = request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+        return request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+    }
+
+    private static String uiCookie(HttpServletRequest request, String value, long maxAgeSeconds) {
         return ResponseCookie.from(UiSessionService.COOKIE_NAME, value)
                 .httpOnly(true)
-                .secure(https)
+                .secure(isHttps(request))
                 .sameSite("Strict")
                 .path("/api")
                 .maxAge(maxAgeSeconds)
@@ -88,7 +91,7 @@ public class AuthController {
 
         ResponseCookie cookie = ResponseCookie.from(SseAuthService.SESSION_COOKIE_NAME, session.token())
                 .httpOnly(true)
-                .secure(request.isSecure())
+                .secure(isHttps(request))
                 .sameSite("Lax")
                 .path("/api")
                 .maxAge(session.expiresInSeconds())
@@ -118,7 +121,7 @@ public class AuthController {
         }
         ResponseCookie expired = ResponseCookie.from(SseAuthService.SESSION_COOKIE_NAME, "")
                 .httpOnly(true)
-                .secure(request.isSecure())
+                .secure(isHttps(request))
                 .sameSite("Lax")
                 .path("/api")
                 .maxAge(0)

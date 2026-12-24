@@ -520,7 +520,7 @@ public class EvaluationService {
 
     @Async
     protected void runAbAsync(String abId, Integer testSetSize) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("evaluation-ab", abId)) {
             runAbComparison(abId, testSetSize);
         } catch (Exception e) {
             log.error("Comparaison A/B {} échouée: {}", abId, e.getMessage(), e);
@@ -790,7 +790,7 @@ public class EvaluationService {
 
     @Async
     protected void runAsync(String evalId, EvaluationRequest request, String modelName) {
-        try {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("evaluation", evalId)) {
             runEvaluation(evalId, request);
         } catch (Exception e) {
             log.error("Évaluation {} échouée: {}", evalId, e.getMessage(), e);

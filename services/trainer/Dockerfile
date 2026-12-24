@@ -85,6 +85,26 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && python3 "$converter_dir/spectra-convert_hf_to_gguf.py" --help \
     && python3 "$converter_dir/spectra-convert_lora_to_gguf.py" --help
 
+# Optional native llama-quantize binary for Q4_K_M / Q5_K_M exports.
+# Set ENABLE_LLAMA_QUANTIZE=true at build time to compile llama-quantize from the pinned llama.cpp revision.
+ARG ENABLE_LLAMA_QUANTIZE=false
+RUN if [ "$ENABLE_LLAMA_QUANTIZE" = "true" ]; then \
+      apt-get update && \
+      apt-get install -y --no-install-recommends git build-essential cmake && \
+      rev="$(python3 -c 'import sys; sys.path.insert(0, "/app/scripts"); import llama_cpp_convert as c; print(c.pinned_revision())')" && \
+      git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama-cpp && \
+      git -C /tmp/llama-cpp fetch --depth 1 origin "$rev" && \
+      git -C /tmp/llama-cpp checkout "$rev" && \
+      cmake -S /tmp/llama-cpp -B /tmp/llama-cpp/build -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF && \
+      cmake --build /tmp/llama-cpp/build --target llama-quantize -j"$(nproc)" && \
+      cp /tmp/llama-cpp/build/bin/llama-quantize /usr/local/bin/llama-quantize && \
+      chmod +x /usr/local/bin/llama-quantize && \
+      rm -rf /tmp/llama-cpp && \
+      apt-get purge -y git build-essential cmake && \
+      apt-get autoremove -y && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
 EXPOSE 8000
 
 # L'entrypoint aligne l'utilisateur sur le propriétaire du volume partagé avant de céder la

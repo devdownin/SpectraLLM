@@ -43,6 +43,12 @@ public class BatchService {
 
     @Async
     public void runBatchProcess() {
+        try (var ignored = fr.spectra.util.TaskMdc.bind("batch", java.util.UUID.randomUUID().toString())) {
+            runBatchProcessInternal();
+        }
+    }
+
+    private void runBatchProcessInternal() {
         log.info("Démarrage du processus batch...");
         Path sourcePath = Path.of(sourceDir);
 

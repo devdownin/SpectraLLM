@@ -116,6 +116,8 @@ jobs:
       run: pip install pytest
     - name: Unit tests (pytest)
       run: python -m pytest scripts/tests -q
+    - name: RAGAS offline regression gate
+      run: python scripts/ragas_ci_eval.py --mode offline --input scripts/tests/fixtures/ragas_golden.jsonl --baseline scripts/tests/fixtures/ragas_baseline.json --max-regression 0.05
 
   frontend:
     name: Frontend (Vite)

@@ -23,6 +23,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedWriter;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -130,7 +131,7 @@ public class DatasetGeneratorService {
     @Lazy @Autowired(required = false)
     private DatasetGeneratorService self;
 
-    private final List<TrainingPair> generatedPairs = new CopyOnWriteArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger pairCount = new java.util.concurrent.atomic.AtomicInteger(0);
     /**
      * Tâches de génération. Écriture-traversante : toute mutation est répercutée dans
      * {@code generation_tasks} (cf. {@link fr.spectra.persistence.PersistentTaskMap}). La table
@@ -178,11 +179,17 @@ public class DatasetGeneratorService {
     private void loadPersistedPairs() {
         if (!Files.exists(pairsFile)) return;
         try (var lines = Files.lines(pairsFile)) {
-            lines.forEach(line -> {
-                try { generatedPairs.add(mapper.readValue(line, TrainingPair.class)); }
-                catch (Exception ignored) {}
-            });
-            log.info("Paires SFT restaurées depuis {}: {}", pairsFile.getFileName(), generatedPairs.size());
+            int count = (int) lines.filter(line -> {
+                if (line == null || line.isBlank()) return false;
+                try {
+                    mapper.readValue(line, TrainingPair.class);
+                    return true;
+                } catch (Exception ignored) {
+                    return false;
+                }
+            }).count();
+            pairCount.set(count);
+            log.info("Paires SFT indexées depuis {} (lecture à la demande): {}", pairsFile.getFileName(), count);
         } catch (Exception e) {
             log.warn("Impossible de charger {}: {}", pairsFile, e.getMessage());
         }
@@ -285,7 +292,18 @@ public class DatasetGeneratorService {
     }
 
     public List<TrainingPair> getAllPairs() {
-        return List.copyOf(generatedPairs);
+        if (!Files.exists(pairsFile)) return List.of();
+        List<TrainingPair> loaded = new ArrayList<>();
+        try (var lines = Files.lines(pairsFile)) {
+            lines.forEach(line -> {
+                if (line == null || line.isBlank()) return;
+                try { loaded.add(mapper.readValue(line, TrainingPair.class)); }
+                catch (Exception ignored) {}
+            });
+        } catch (Exception e) {
+            log.warn("Impossible de relire {}: {}", pairsFile, e.getMessage());
+        }
+        return List.copyOf(loaded);
     }
 
     /**
@@ -306,7 +324,7 @@ public class DatasetGeneratorService {
         // runGeneration relâche generationRunning dans son bloc finally.
         runGeneration(taskId, maxChunks);
         GenerationTask result = tasks.get(taskId);
-        return result != null ? result.pairsGenerated() : generatedPairs.size();
+        return result != null ? result.pairsGenerated() : pairCount.get();
     }
 
     @Async
@@ -316,9 +334,8 @@ public class DatasetGeneratorService {
 
     @SuppressWarnings("unchecked")
     private void runGeneration(String taskId, int maxChunks) {
-        // Accumulation LOCALE : le dataset courant (generatedPairs) n'est remplacé qu'en fin
-        // de génération réussie. Le corpus est lu page par page (mémoire bornée).
-        List<TrainingPair> newPairs = new ArrayList<>();
+        // Écriture streamée dans un fichier temporaire : aucune liste complète de paires en RAM.
+        // Le fichier cible (pairsFile) n'est remplacé atomiquement qu'en fin de génération réussie.
         Set<String> seenKeys = new java.util.HashSet<>();
         Path stagingFile = pairsFile.resolveSibling(pairsFile.getFileName() + ".tmp");
         try (var ignoredMdc = fr.spectra.util.TaskMdc.bind("dataset", taskId)) {
@@ -328,7 +345,7 @@ public class DatasetGeneratorService {
             // (un mock Mockito non stubbé renvoie une Map vide {} sans "rawCount").
             Map<String, Object> firstMetaPage = chromaDbClient.getVisibleDocumentMetadatasPaged(collectionId, STREAM_PAGE_SIZE, 0);
             if (firstMetaPage != null && firstMetaPage.containsKey("rawCount")) {
-                runGenerationStreaming(taskId, collectionId, maxChunks, firstMetaPage, newPairs, seenKeys, stagingFile);
+                runGenerationStreaming(taskId, collectionId, maxChunks, firstMetaPage, seenKeys, stagingFile);
                 return;
             }
             Map<String, Object> allDocs = chromaDbClient.getAllDocuments(collectionId);
@@ -379,72 +396,94 @@ public class DatasetGeneratorService {
             log.info("Génération de dataset: {} chunks à traiter", total);
 
             int pairsCount = 0;
+            int uniqueCount = 0;
             int groundedSkipped = 0;
 
-            for (int i = 0; i < documents.size(); i++) {
-                if (cancelledTasks.contains(taskId)) {
-                    log.info("Génération {} annulée à l'itération {}", taskId, i);
-                    tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.CANCELLED,
-                            pairsCount, i, total, "Annulé par l'utilisateur", Instant.now()));
-                    return;
-                }
-
-                String chunkText = documents.get(i);
-                Map<String, String> meta = metadatas.get(i);
-                String sourceFile = meta.getOrDefault("sourceFile", "inconnu");
-                String docCategory = chunkCategories.get(i).equals(UNCLASSIFIED_BUCKET)
-                        ? null : chunkCategories.get(i);
-
-                try {
-                    List<TrainingPair> pairs = generatePairsFromChunk(chunkText, sourceFile, docCategory);
-                    for (TrainingPair p : pairs) {
-                        if (seenKeys.add(dedupKey(p))) newPairs.add(p);
-                    }
-                    pairsCount += pairs.size();
-
-                    TrainingPair refusal = null;
-                    if (refusalEveryN > 0 && i % refusalEveryN == 0) {
-                        refusal = generateRefusalPair(chunkText, sourceFile, i / refusalEveryN, docCategory);
-                        if (refusal != null) {
-                            if (seenKeys.add(dedupKey(refusal))) newPairs.add(refusal);
-                            pairsCount++;
-                        }
+            Files.createDirectories(stagingFile.getParent());
+            try (BufferedWriter writer = Files.newBufferedWriter(stagingFile,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                for (int i = 0; i < documents.size(); i++) {
+                    if (cancelledTasks.contains(taskId)) {
+                        log.info("Génération {} annulée à l'itération {}", taskId, i);
+                        tasks.put(taskId, new GenerationTask(taskId, GenerationTask.Status.CANCELLED,
+                                pairsCount, i, total, "Annulé par l'utilisateur", Instant.now()));
+                        return;
                     }
 
-                    if (groundedEveryN > 0 && i % groundedEveryN == 0) {
-                        List<RagPromptFormat.Passage> distractors =
-                                distractorsFor(i, documents, metadatas, groundedDistractors);
-                        for (TrainingPair pair : pairs) {
-                            TrainingPair twin = groundedVariant(pair, chunkText, sourceFile,
-                                    distractors, i, groundedBudgetChars, contextPlacement);
-                            if (twin != null) {
-                                if (seenKeys.add(dedupKey(twin))) newPairs.add(twin);
-                                pairsCount++;
-                            } else {
-                                groundedSkipped++;
+                    String chunkText = documents.get(i);
+                    Map<String, String> meta = metadatas.get(i);
+                    String sourceFile = meta.getOrDefault("sourceFile", "inconnu");
+                    String docCategory = chunkCategories.get(i).equals(UNCLASSIFIED_BUCKET)
+                            ? null : chunkCategories.get(i);
+
+                    try {
+                        List<TrainingPair> pairs = generatePairsFromChunk(chunkText, sourceFile, docCategory);
+                        for (TrainingPair p : pairs) {
+                            if (seenKeys.add(dedupKey(p))) {
+                                writer.write(mapper.writeValueAsString(p));
+                                writer.newLine();
+                                uniqueCount++;
                             }
                         }
-                        if (refusal != null && !distractors.isEmpty()) {
-                            TrainingPair groundedRefusal =
-                                    groundedRefusal(refusal, distractors, groundedBudgetChars, contextPlacement);
-                            if (groundedRefusal != null) {
-                                if (seenKeys.add(dedupKey(groundedRefusal))) newPairs.add(groundedRefusal);
+                        pairsCount += pairs.size();
+
+                        TrainingPair refusal = null;
+                        if (refusalEveryN > 0 && i % refusalEveryN == 0) {
+                            refusal = generateRefusalPair(chunkText, sourceFile, i / refusalEveryN, docCategory);
+                            if (refusal != null) {
+                                if (seenKeys.add(dedupKey(refusal))) {
+                                    writer.write(mapper.writeValueAsString(refusal));
+                                    writer.newLine();
+                                    uniqueCount++;
+                                }
                                 pairsCount++;
-                            } else {
-                                groundedSkipped++;
                             }
                         }
-                    }
-                } catch (Exception e) {
-                    log.warn("Erreur sur chunk {}: {}", ids.get(i), e.getMessage());
-                }
 
-                final int fp = pairsCount;
-                tasks.put(taskId, new GenerationTask(
-                        taskId, GenerationTask.Status.PROCESSING, fp, i + 1, total, null, Instant.now()));
+                        if (groundedEveryN > 0 && i % groundedEveryN == 0) {
+                            List<RagPromptFormat.Passage> distractors =
+                                    distractorsFor(i, documents, metadatas, groundedDistractors);
+                            for (TrainingPair pair : pairs) {
+                                TrainingPair twin = groundedVariant(pair, chunkText, sourceFile,
+                                        distractors, i, groundedBudgetChars, contextPlacement);
+                                if (twin != null) {
+                                    if (seenKeys.add(dedupKey(twin))) {
+                                        writer.write(mapper.writeValueAsString(twin));
+                                        writer.newLine();
+                                        uniqueCount++;
+                                    }
+                                    pairsCount++;
+                                } else {
+                                    groundedSkipped++;
+                                }
+                            }
+                            if (refusal != null && !distractors.isEmpty()) {
+                                TrainingPair groundedRefusal =
+                                        groundedRefusal(refusal, distractors, groundedBudgetChars, contextPlacement);
+                                if (groundedRefusal != null) {
+                                    if (seenKeys.add(dedupKey(groundedRefusal))) {
+                                        writer.write(mapper.writeValueAsString(groundedRefusal));
+                                        writer.newLine();
+                                        uniqueCount++;
+                                    }
+                                    pairsCount++;
+                                } else {
+                                    groundedSkipped++;
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("Erreur sur chunk {}: {}", ids.get(i), e.getMessage());
+                    }
+
+                    final int fp = pairsCount;
+                    tasks.put(taskId, new GenerationTask(
+                            taskId, GenerationTask.Status.PROCESSING, fp, i + 1, total, null, Instant.now()));
+                }
+                writer.flush();
             }
 
-            finalizeGeneration(taskId, newPairs, pairsCount, total, groundedSkipped, null);
+            finalizeGeneration(taskId, uniqueCount, pairsCount, total, groundedSkipped, stagingFile);
 
         } catch (Exception e) {
             if (cancelledTasks.contains(taskId)) {
@@ -478,7 +517,6 @@ public class DatasetGeneratorService {
                                         String collectionId,
                                         int maxChunks,
                                         Map<String, Object> firstMetaPage,
-                                        List<TrainingPair> newPairs,
                                         Set<String> seenKeys,
                                         Path stagingFile) throws Exception {
         Map<String, String> categoryBySha = loadDocumentCategories();
@@ -530,6 +568,7 @@ public class DatasetGeneratorService {
 
         java.util.ArrayDeque<RagPromptFormat.Passage> distractorRing = new java.util.ArrayDeque<>(DISTRACTOR_WINDOW_SIZE);
         int pairsCount = 0;
+        int uniqueCount = 0;
         int groundedSkipped = 0;
         int visibleIdx = 0;
         int processed = 0;
@@ -592,9 +631,9 @@ public class DatasetGeneratorService {
                             List<TrainingPair> pairs = generatePairsFromChunk(chunkText, sourceFile, docCategory);
                             for (TrainingPair p : pairs) {
                                 if (seenKeys.add(dedupKey(p))) {
-                                    newPairs.add(p);
                                     writer.write(mapper.writeValueAsString(p));
                                     writer.newLine();
+                                    uniqueCount++;
                                 }
                             }
                             pairsCount += pairs.size();
@@ -604,9 +643,9 @@ public class DatasetGeneratorService {
                                 refusal = generateRefusalPair(chunkText, sourceFile, processed / refusalEveryN, docCategory);
                                 if (refusal != null) {
                                     if (seenKeys.add(dedupKey(refusal))) {
-                                        newPairs.add(refusal);
                                         writer.write(mapper.writeValueAsString(refusal));
                                         writer.newLine();
+                                        uniqueCount++;
                                     }
                                     pairsCount++;
                                 }
@@ -620,9 +659,9 @@ public class DatasetGeneratorService {
                                             distractors, processed, groundedBudgetChars, contextPlacement);
                                     if (twin != null) {
                                         if (seenKeys.add(dedupKey(twin))) {
-                                            newPairs.add(twin);
                                             writer.write(mapper.writeValueAsString(twin));
                                             writer.newLine();
+                                            uniqueCount++;
                                         }
                                         pairsCount++;
                                     } else {
@@ -634,9 +673,9 @@ public class DatasetGeneratorService {
                                             groundedRefusal(refusal, distractors, groundedBudgetChars, contextPlacement);
                                     if (groundedRefusal != null) {
                                         if (seenKeys.add(dedupKey(groundedRefusal))) {
-                                            newPairs.add(groundedRefusal);
                                             writer.write(mapper.writeValueAsString(groundedRefusal));
                                             writer.newLine();
+                                            uniqueCount++;
                                         }
                                         pairsCount++;
                                     } else {
@@ -666,38 +705,36 @@ public class DatasetGeneratorService {
             writer.flush();
         }
 
-        finalizeGeneration(taskId, newPairs, pairsCount, totalToProcess, groundedSkipped, stagingFile);
+        finalizeGeneration(taskId, uniqueCount, pairsCount, totalToProcess, groundedSkipped, stagingFile);
     }
 
     private void finalizeGeneration(String taskId,
-                                    List<TrainingPair> unique,
+                                    int uniqueCount,
                                     int pairsCount,
                                     int total,
                                     int groundedSkipped,
-                                    Path stagingFile) {
-        generatedPairs.clear();
-        generatedPairs.addAll(unique);
+                                    Path stagingFile) throws IOException {
+        // Les paires n'existent que dans le fichier temporaire : sans remplacement, l'ancien dataset
+        // reste en place, et la tâche ne doit donc pas être annoncée comme terminée.
+        try {
+            Files.createDirectories(pairsFile.getParent());
+            Files.move(stagingFile, pairsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new IOException("Impossible d'enregistrer le dataset dans " + pairsFile
+                    + " (le dataset précédent est conservé) : " + e, e);
+        }
+        log.info("Paires SFT persistées (streaming): {} → {}", uniqueCount, pairsFile);
+        pairCount.set(uniqueCount);
         tasks.put(taskId, new GenerationTask(
-                taskId, GenerationTask.Status.COMPLETED, unique.size(), total, total, null, Instant.now()));
+                taskId, GenerationTask.Status.COMPLETED, uniqueCount, total, total, null, Instant.now()));
         log.info("Génération terminée: {} paires uniques (sur {} générées) depuis {} chunks",
-                unique.size(), pairsCount, total);
+                uniqueCount, pairsCount, total);
         if (groundedSkipped > 0) {
             log.warn("{} paire(s) ancrée(s) écartée(s) : le passage source dépasse le budget de "
                             + "{} caractères. Réduisez SPECTRA_CHUNK_MAX_TOKENS, ou augmentez "
                             + "ENSEMBLE spectra.dataset.grounded-budget-chars et "
                             + "SPECTRA_TRAIN_MAX_LENGTH.",
                     groundedSkipped, groundedBudgetChars);
-        }
-        if (stagingFile != null && Files.exists(stagingFile)) {
-            try {
-                Files.move(stagingFile, pairsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                log.info("Paires SFT persistées (streaming): {} → {}", unique.size(), pairsFile);
-            } catch (Exception e) {
-                log.warn("Impossible de déplacer {} → {} : {}", stagingFile, pairsFile, e.getMessage());
-                persistPairs();
-            }
-        } else {
-            persistPairs();
         }
     }
 
@@ -1269,22 +1306,6 @@ public class DatasetGeneratorService {
             }
         }
         return unique;
-    }
-
-    private void persistPairs() {
-        try {
-            Files.createDirectories(pairsFile.getParent());
-            try (BufferedWriter writer = Files.newBufferedWriter(pairsFile,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                for (TrainingPair pair : generatedPairs) {
-                    writer.write(mapper.writeValueAsString(pair));
-                    writer.newLine();
-                }
-            }
-            log.info("Paires SFT persistées: {} → {}", generatedPairs.size(), pairsFile);
-        } catch (Exception e) {
-            log.warn("Impossible de persister les paires SFT: {}", e.getMessage());
-        }
     }
 
     /**

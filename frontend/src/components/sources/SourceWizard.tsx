@@ -69,7 +69,7 @@ export function SourceWizard({ source, initialType, catalog, onClose, onSaved }:
         <div className="overflow-y-auto overscroll-contain p-5 sm:p-7 space-y-6 min-h-0">
           {step === 0 && <>
             <div><h3 className="font-semibold">{t('sources.chooseTitle')}</h3><p className="text-sm text-on-surface-variant mt-1">{t('sources.chooseHint')}</p></div>
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {SOURCE_TYPES.map(type => {
                 const available = catalog.find(entry => entry.type === type)?.available === true;
                 return <button key={type} type="button" aria-pressed={request.type === type} disabled={!available} onClick={() => { change(newSource(type)); setExtensions(''); setExclusions(''); }} className={`text-left p-5 rounded-xl border transition-colors disabled:opacity-50 ${request.type === type ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'border-outline-variant/50 hover:border-primary/40 bg-surface-container'}`}>
@@ -92,13 +92,22 @@ export function SourceWizard({ source, initialType, catalog, onClose, onSaved }:
               <div className="grid sm:grid-cols-2 gap-4">{textField('bucket', 'bucket', 'knowledge-base', true)}{textField('prefix', 'prefix', 'documents/')}{textField('endpoint', 'endpoint', 'https://minio.example.com', false, 'endpointHint')}{textField('region', 'region', 'us-east-1', true)}</div>
               <div className="rounded-xl bg-surface-container border border-outline-variant/40 p-4 space-y-4"><div><h4 className="text-sm font-medium">{t('sources.credentialsTitle')}</h4><p className="text-xs text-on-surface-variant mt-1 leading-relaxed">{t('sources.credentialsHint')}</p></div><div className="grid sm:grid-cols-2 gap-4">{textField('accessKeyEnv', 'accessKeyEnv', 'SPECTRA_S3_ACCESS_KEY')}{textField('secretKeyEnv', 'secretKeyEnv', 'SPECTRA_S3_SECRET_KEY')}{textField('sessionTokenEnv', 'sessionTokenEnv', 'SPECTRA_S3_SESSION_TOKEN')}</div></div>
             </div>}
+            {request.type === 'SHAREPOINT' && <div className="space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                {textField('sharepointConnectionId', 'sharepointConnectionId', 'corp', true)}
+                {textField('sharepointDriveId', 'sharepointDriveId', 'b!exampleDriveId', true)}
+                {textField('sharepointSiteUrl', 'sharepointSiteUrl', 'https://sharepoint.example.com/sites/docs')}
+                {textField('sharepointFolderItemId', 'sharepointFolderItemId', 'root')}
+              </div>
+              <p className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-on-surface-variant">{t('sources.sharepointHint')}</p>
+            </div>}
             <div className="grid sm:grid-cols-2 gap-4 border-t border-outline-variant/30 pt-5">
               <Field label={t('sources.fields.intervalMinutes')} description={t('sources.scheduleHint')}>{props => <Select {...props} value={request.intervalMinutes} onChange={e => change({ intervalMinutes: Number(e.target.value) })}>{[0, 5, 15, 30, 60, 360, 1440, 10080].map(value => <option value={value} key={value}>{value === 0 ? t('sources.manual') : value < 60 ? t('sources.everyMinutes', { count: value }) : value < 1440 ? t('sources.everyHours', { count: value / 60 }) : t('sources.everyDays', { count: value / 1440 })}</option>)}</Select>}</Field>
               <Field label={t('sources.fields.extensions')} description={t('sources.extensionsHint')}>{props => <Input {...props} value={extensions} placeholder="pdf, docx, md, txt" onChange={e => { setExtensions(e.target.value); setTest(null); }} />}</Field>
             </div>
             <details className="rounded-xl border border-outline-variant/40 p-4"><summary className="cursor-pointer text-sm font-medium">{t('sources.advanced')}</summary><div className="mt-4 space-y-4">
               <Field label={t('sources.fields.excludePatterns')} description={t('sources.exclusionsHint')}>{props => <Textarea {...props} value={exclusions} placeholder={'**/archive/**\n**/drafts/**'} onChange={e => { setExclusions(e.target.value); setTest(null); }} />}</Field>
-              <div className="grid sm:grid-cols-3 gap-4">{(['maxDocuments', 'maxFileSizeMb', ...(request.type !== 'S3' ? ['maxDepth'] : [])] as const).map(key => <Field key={key} label={t(`sources.fields.${key}`)}>{props => <Input {...props} type="number" required min={key === 'maxDepth' ? 0 : 1} max={key === 'maxDepth' ? 8 : key === 'maxDocuments' ? 10000 : 50} value={String(request.config[key as keyof SourceConfig] ?? '')} onChange={e => config({ [key]: e.target.value === '' ? undefined : Number(e.target.value) })} />}</Field>)}</div>
+              <div className="grid sm:grid-cols-3 gap-4">{(['maxDocuments', 'maxFileSizeMb', ...(request.type !== 'S3' && request.type !== 'SHAREPOINT' ? ['maxDepth'] : [])] as const).map(key => <Field key={key} label={t(`sources.fields.${key}`)}>{props => <Input {...props} type="number" required min={key === 'maxDepth' ? 0 : 1} max={key === 'maxDepth' ? 8 : key === 'maxDocuments' ? 10000 : 50} value={String(request.config[key as keyof SourceConfig] ?? '')} onChange={e => config({ [key]: e.target.value === '' ? undefined : Number(e.target.value) })} />}</Field>)}</div>
               <p className="text-xs text-on-surface-variant">{t('sources.limitHint')}</p>
             </div></details>
           </fieldset>}

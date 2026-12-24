@@ -63,6 +63,15 @@ STOPWORDS = frozenset(
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
 _CITATION_RE = re.compile(r"\[(\d+)\]")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_NEGATION_RE = re.compile(
+    r"(?:^|\b)(?:n['’]|ne|pas|non|jamais|aucun|aucune|rien|sans|interdit|interdite|"
+    r"no|not|never|none|without|forbidden|cannot|can't|don't|doesn't|isn't|aren't)\b"
+)
+
+
+def has_negation(text: str) -> bool:
+    """Detect explicit French or English negation/prohibition polarity."""
+    return bool(_NEGATION_RE.search(normalize_text(text)))
 
 
 def normalize_text(text: str) -> str:
@@ -191,18 +200,78 @@ def score_faithfulness(answer: str, contexts: list[str] | None) -> float:
 
         if citations:
             target_terms: set[str] = set()
+            target_text_parts: list[str] = []
             for idx in citations:
                 target_terms |= per_ctx_terms[idx - 1]
+                target_text_parts.append(ctxs[idx - 1])
+            target_text = " ".join(target_text_parts)
         else:
             target_terms = all_ctx_terms
+            target_text = " ".join(ctxs)
 
         grounded = sum(1 for t in s_terms if _term_matches(t, target_terms))
-        scores.append(grounded / len(s_terms))
+        sent_score = grounded / len(s_terms)
+        # Penalise direct polarity/negation contradictions (e.g. "ne doit pas" vs "doit").
+        if has_negation(clean_sent) != has_negation(target_text):
+            sent_score *= 0.2
+        scores.append(sent_score)
 
     return sum(scores) / len(scores)
 
 
-def evaluate_records(records: list[dict[str, Any]]) -> dict[str, Any]:
+def judge_faithfulness_llm(
+    question: str,
+    answer: str,
+    contexts: list[str],
+    *,
+    judge_url: str,
+    judge_model: str = "default",
+    judge_api_key: str | None = None,
+    timeout: float = 60.0,
+) -> float:
+    """Optional semantic faithfulness judge via an OpenAI-compatible local LLM endpoint."""
+    endpoint = judge_url.rstrip("/") + "/v1/chat/completions"
+    numbered = "\n".join(f"[{i + 1}] {c}" for i, c in enumerate(contexts))
+    prompt = (
+        "Evaluate whether the ANSWER is strictly faithful to the CONTEXTS (no contradictions, "
+        "no negations reversing facts, no unsupported claims). Reply ONLY with JSON "
+        '{"score": <float between 0.0 and 1.0>, "reason": "<short>"}.\n\n'
+        f"QUESTION: {question}\n\nCONTEXTS:\n{numbered}\n\nANSWER: {answer}"
+    )
+    payload = {
+        "model": judge_model,
+        "temperature": 0.0,
+        "messages": [
+            {"role": "system", "content": "You are a strict RAG faithfulness evaluator. Output JSON only."},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if judge_api_key:
+        headers["Authorization"] = f"Bearer {judge_api_key}"
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    content = str(body["choices"][0]["message"]["content"]).strip()
+    match = re.search(r"\{.*\}", content, re.DOTALL)
+    parsed = json.loads(match.group(0) if match else content)
+    raw = float(parsed["score"])
+    return max(0.0, min(1.0, raw))
+
+
+def evaluate_records(
+    records: list[dict[str, Any]],
+    *,
+    judge_url: str | None = None,
+    judge_model: str = "default",
+    judge_api_key: str | None = None,
+    timeout: float = 60.0,
+) -> dict[str, Any]:
     """Evaluate a list of RAG records and return aggregate + per-item metrics."""
     items: list[dict[str, Any]] = []
     for idx, rec in enumerate(records):
@@ -213,7 +282,20 @@ def evaluate_records(records: list[dict[str, Any]]) -> dict[str, Any]:
         expected_sources = list(rec.get("expected_sources") or [])
         reference_answer = rec.get("reference_answer")
 
-        f_score = round(score_faithfulness(answer, contexts), 4)
+        lexical_f = score_faithfulness(answer, contexts)
+        if judge_url:
+            llm_f = judge_faithfulness_llm(
+                question,
+                answer,
+                contexts,
+                judge_url=judge_url,
+                judge_model=judge_model,
+                judge_api_key=judge_api_key,
+                timeout=timeout,
+            )
+            f_score = round(min(lexical_f, llm_f) if lexical_f == 0.0 else llm_f, 4)
+        else:
+            f_score = round(lexical_f, 4)
         rel_score = round(score_context_relevance(question, contexts), 4)
         rec_score = round(
             score_context_recall(expected_sources, sources, contexts, reference_answer),
@@ -412,6 +494,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--api-key", default=None)
     parser.add_argument("--collection", default=None)
     parser.add_argument("--timeout", type=float, default=60.0)
+    parser.add_argument(
+        "--judge-url",
+        default=None,
+        help="Optional OpenAI-compatible local LLM base URL for semantic faithfulness judging.",
+    )
+    parser.add_argument("--judge-model", default="default")
+    parser.add_argument("--judge-api-key", default=None)
     return parser
 
 
@@ -427,7 +516,13 @@ def main(argv: list[str] | None = None) -> int:
             timeout=args.timeout,
         )
 
-    report = evaluate_records(records)
+    report = evaluate_records(
+        records,
+        judge_url=args.judge_url,
+        judge_model=args.judge_model,
+        judge_api_key=args.judge_api_key,
+        timeout=args.timeout,
+    )
     baseline = None
     if args.baseline is not None:
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
