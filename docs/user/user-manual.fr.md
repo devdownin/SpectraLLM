@@ -36,6 +36,8 @@ huggingface-cli download nomic-ai/nomic-embed-text-v1.5-GGUF \
   --local-dir data/models/ --filename embed.gguf
 ```
 
+> **Quel modèle de chat ?** Par défaut, sur CPU, gardez Qwen2.5-7B-Instruct ; un GPU de 8 Go ne change pas ce choix. Qwen3.5-4B et Qwen3.5-9B sont recommandés pour l'agent Kex, sur leurs scores d'appel d'outils ; ils n'ont pas été comparés au modèle par défaut sur le RAG de Spectra (revu le 2026-12-25).
+
 > **Pas de GPU requis** pour l'ingestion, le RAG et l'interrogation. Le fine-tuning avec poids LoRA réels est optionnel et nécessite Python + CUDA.
 
 ---
