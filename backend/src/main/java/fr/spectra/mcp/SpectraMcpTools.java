@@ -97,10 +97,11 @@ public class SpectraMcpTools {
             description = """
             Retrieve the passages of the indexed corpus most relevant to a question, with their
             source file and scores. Does not call the language model: use it to find and cite
-            evidence. Optional `componentId` and `docType` (DEX, DAT, DAA, SPEC, ADR…) scope the
-            search to Argos Architect deliverables indexed via synchronized sources. An empty
-            `passages` list means nothing in the collection matched, not that the collection is
-            empty — call spectra_list_documents to tell the two apart.
+            evidence. Optional `componentId` and `docType` (DEX, DAT, DAA, SPEC, ADR, POSTMORTEM,
+            RUNBOOK…) scope the search to Argos Architect deliverables and Argos Supervisor
+            operational feedback indexed via synchronized sources. An empty `passages` list means
+            nothing in the collection matched, not that the collection is empty — call
+            spectra_list_documents to tell the two apart.
             """)
     public SearchResult search(
             @McpToolParam(description = "The question or keywords to search for") String question,
