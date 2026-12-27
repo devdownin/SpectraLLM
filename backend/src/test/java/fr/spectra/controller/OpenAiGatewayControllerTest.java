@@ -112,4 +112,84 @@ class OpenAiGatewayControllerTest {
         filter.doFilter(req2, res2, chain);
         assertThat(res2.getStatus()).isEqualTo(429);
     }
+
+    @Test
+    void listModelsRelaysUpstreamWhenAvailable() {
+        WebClient client = WebClient.builder()
+                .exchangeFunction(req -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"object\":\"list\",\"data\":[{\"id\":\"qwen-local\",\"object\":\"model\"}]}")
+                        .build()))
+                .build();
+        LlmChatClient llm = mock(LlmChatClient.class);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
+        OpenAiGatewayController controller = new OpenAiGatewayController(client, llm, Duration.ofSeconds(5), registry);
+        ResponseEntity<Map<String, Object>> response = controller.listModels();
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsEntry("object", "list");
+        assertThat(registry.get("spectra.openai.gateway.requests")
+                .tag("operation", "models").tag("outcome", "ok").counter().count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void chatCompletionsStreamsSseAndHandlesUpstreamErrors() {
+        WebClient streamClient = WebClient.builder()
+                .exchangeFunction(req -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header("Content-Type", MediaType.TEXT_EVENT_STREAM_VALUE)
+                        .body("data: {\"choices\":[]}\n\n")
+                        .build()))
+                .build();
+        LlmChatClient llm = mock(LlmChatClient.class);
+        when(llm.getActiveModel()).thenReturn("qwen2.5-7b-instruct");
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
+        OpenAiGatewayController streamCtrl = new OpenAiGatewayController(streamClient, llm, Duration.ofSeconds(5), registry);
+        ResponseEntity<?> streamed = streamCtrl.chatCompletions(Map.of(
+                "stream", true,
+                "messages", List.of(Map.of("role", "user", "content", "hi"))));
+        assertThat(streamed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(streamed.getHeaders().getContentType()).isEqualTo(MediaType.TEXT_EVENT_STREAM);
+
+        WebClient badGatewayClient = WebClient.builder()
+                .exchangeFunction(req -> Mono.error(new RuntimeException("down")))
+                .build();
+        OpenAiGatewayController errCtrl = new OpenAiGatewayController(badGatewayClient, llm, Duration.ofSeconds(5), registry);
+        ResponseEntity<?> errResp = errCtrl.chatCompletions(Map.of(
+                "model", "spectra",
+                "messages", List.of(Map.of("role", "user", "content", "hi"))));
+        assertThat(errResp.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+
+        WebClient http400Client = WebClient.builder()
+                .exchangeFunction(req -> Mono.just(ClientResponse.create(HttpStatus.BAD_REQUEST)
+                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"error\":\"bad\"}")
+                        .build()))
+                .build();
+        OpenAiGatewayController badReqCtrl = new OpenAiGatewayController(http400Client, llm, Duration.ofSeconds(5), registry);
+        ResponseEntity<?> badReqResp = badReqCtrl.chatCompletions(Map.of(
+                "model", "custom-model",
+                "messages", List.of(Map.of("role", "user", "content", "hi"))));
+        assertThat(badReqResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void apiKeyFilterRejectsWrongBearerAndMcpRateLimiterIsolatesCallers() throws Exception {
+        ApiKeyFilter filter = new ApiKeyFilter("secret-key");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v1/chat/completions");
+        request.addHeader("Authorization", "Bearer wrong-key");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+        assertThat(response.getStatus()).isEqualTo(401);
+
+        fr.spectra.mcp.McpRateLimiter limiter = new fr.spectra.mcp.McpRateLimiter(60, 1);
+        limiter.acquire("agent-a", "spectra_search");
+        // agent-b conserve son propre seau malgré l'épuisement de agent-a
+        limiter.acquire("agent-b", "spectra_search");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> limiter.acquire("agent-a", "spectra_search"))
+                .isInstanceOf(fr.spectra.mcp.McpRateLimiter.McpRateLimited.class);
+    }
 }
