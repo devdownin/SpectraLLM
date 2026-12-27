@@ -13,6 +13,10 @@ public class SourceController {
     public SourceController(SourceSyncService sources) { this.sources = sources; }
     @GetMapping public List<SourceModels.Source> list() { return sources.list(); }
     @GetMapping("/catalog") public List<SourceModels.Catalog> catalog() { return sources.catalog(); }
+    @GetMapping("/argos-freshness")
+    public List<SourceModels.ArgosComponentFreshness> argosFreshness(@RequestParam(required = false) String collection) {
+        return sources.argosFreshness(collection);
+    }
     @PostMapping("/test") public SourceModels.ConnectionTest test(@Valid @RequestBody SourceModels.Request request) { return sources.test(request); }
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
     public SourceModels.Source create(@Valid @RequestBody SourceModels.Request request) { return sources.create(request); }

@@ -283,9 +283,14 @@ class SpectraMcpToolsTest {
         runbook.sourceId = "src-feedback";
         runbook.argosComponentId = null;
         runbook.argosDocType = "RUNBOOK";
+        var prImpact = new fr.spectra.sources.SourceDocument();
+        prImpact.id = "doc-pr";
+        prImpact.sourceId = "src-arch";
+        prImpact.argosComponentId = "order-service";
+        prImpact.argosDocType = "PR_IMPACT";
 
         when(docs.findBySourceIdInAndIndexedAtIsNotNull(List.of("src-arch", "src-feedback")))
-                .thenReturn(List.of(dex, postmortem, runbook));
+                .thenReturn(List.of(dex, postmortem, runbook, prImpact));
         when(ragService.retrieveContext(any(QueryRequest.class))).thenReturn(context(List.of(
                 new QueryResponse.Source("Session 4821 terminée", postmortem.sourceKey(), 0.04))));
 
@@ -296,7 +301,9 @@ class SpectraMcpToolsTest {
 
         ArgumentCaptor<QueryRequest> rbCaptor = ArgumentCaptor.forClass(QueryRequest.class);
         tools.search("procédure lag", "docs", 5, null, "RUNBOOK", exchange);
-        verify(ragService, org.mockito.Mockito.times(2)).retrieveContext(rbCaptor.capture());
+        tools.search("changements PR", "docs", 5, "order-service", "PR_IMPACT", exchange);
+        verify(ragService, org.mockito.Mockito.times(3)).retrieveContext(rbCaptor.capture());
         assertThat(rbCaptor.getAllValues().get(1).filter().sources()).containsExactly(runbook.sourceKey());
+        assertThat(rbCaptor.getAllValues().get(2).filter().sources()).containsExactly(prImpact.sourceKey());
     }
 }
