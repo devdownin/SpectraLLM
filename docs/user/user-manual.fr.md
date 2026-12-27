@@ -1,6 +1,8 @@
-# Manuel Utilisateur : Spectra (Domain LLM Builder)
+# Manuel Utilisateur : Argos RAG (anciennement SpectraLLM)
 
-Spectra vous permet de créer votre propre assistant d'intelligence artificielle spécialisé dans **votre domaine métier**, à partir de vos propres documents. L'assistant fonctionne **entièrement en local** — aucune donnée ne quitte votre poste.
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+
+Argos RAG vous permet de créer votre propre assistant d'intelligence artificielle spécialisé dans **votre domaine métier**, à partir de vos propres documents. L'assistant fonctionne **entièrement en local** — aucune donnée ne quitte votre poste.
 
 L'inférence LLM est assurée par [llama-cpp-turboquant](https://github.com/TheTom/llama-cpp-turboquant), un fork de llama.cpp optimisé pour la quantization. Les modèles sont au format **GGUF**, le standard de facto pour l'inférence locale.
 

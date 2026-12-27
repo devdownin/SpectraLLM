@@ -1,6 +1,11 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Spectra LLM — transformez n'importe quel document en IA experte" width="360">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rag-dark.svg">
+  <img src="docs/assets/brand/rag.svg" alt="" width="96">
+</picture>
+
+# Argos RAG
 
 ### Transformez vos documents en IA privée et fine-tunée avec une application tout en un.
 
@@ -13,19 +18,25 @@
 [![Java 25](https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white)](backend/pom.xml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-[Site web](https://devdownin.github.io/SpectraLLM/) · [Démarrage rapide](#-démarrage-rapide) · [Pourquoi Spectra](#-pourquoi-spectra) · [Comment ça marche](#-comment-ça-marche) · [Documentation](#-documentation) · [Écosystème](#-écosystème) · [English](./README.md)
+[Site web](https://devdownin.github.io/SpectraLLM/) · [Démarrage rapide](#-démarrage-rapide) · [Pourquoi Argos RAG](#-pourquoi-argos-rag) · [Comment ça marche](#-comment-ça-marche) · [Documentation](#-documentation) · [Écosystème](#-écosystème) · [English](./README.md)
 
-<img src="docs/assets/dashboard.png" alt="Spectra — l'atelier local pour transformer vos documents en modèle" width="100%">
+<img src="docs/assets/dashboard.png" alt="Argos RAG — l'atelier local pour transformer vos documents en modèle" width="100%">
 
 </div>
 
 ---
 
+> **Argos RAG est le nouveau nom de SpectraLLM.** Il fait partie de la [suite Argos](#la-suite-argos)
+> (code `AS-RAG`). Seul le nom affiché change : le dépôt
+> [devdownin/SpectraLLM](https://github.com/devdownin/SpectraLLM), les images
+> `compagnonsdudev/spectrallm`, les outils MCP `spectra_*` et les clés de configuration
+> `SPECTRA_*` gardent leurs identifiants.
+
 Le savoir de votre organisation vit dans des PDF, des documents Word, des wikis et des exports. Les LLM généralistes n'en connaissent rien — et envoyer vos documents internes à une API cloud est souvent exclu.
 
-> **Spectra lit vos documents, y répond à vos questions, puis fine-tune un modèle local qui connaît définitivement votre domaine — exporté en un fichier unique, exécutable partout, même hors ligne.**
+> **Argos RAG lit vos documents, répond à vos questions avec sources citées, puis fine-tune un modèle local qui connaît définitivement votre domaine — exporté en un fichier unique, exécutable partout, même hors ligne.**
 
-La plupart des outils vous donnent le RAG *ou* le fine-tuning, et vous laissent l'intégration. Spectra fait tout le parcours — automatiquement, sur votre matériel :
+La plupart des outils vous donnent le RAG *ou* le fine-tuning, et vous laissent l'intégration. Argos RAG fait tout le parcours — automatiquement, sur votre matériel :
 
 ```mermaid
 flowchart LR
@@ -47,7 +58,7 @@ git clone https://github.com/devdownin/SpectraLLM.git && cd SpectraLLM
 ./scripts/start.sh --first-run --hub      # Windows : scripts\start.bat --first-run --hub
 ```
 
-Spectra télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le modèle de chat, 81 Mo pour l'embedding), démarre la stack et ouvre l'interface sur **http://localhost**. Déposez un PDF sur la page Ingestion et posez vos questions. Un téléchargement interrompu reprend où il s'est arrêté : relancez la même commande.
+Argos RAG télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le modèle de chat, 81 Mo pour l'embedding), démarre la stack et ouvre l'interface sur **http://localhost**. Déposez un PDF sur la page Ingestion et posez vos questions. Un téléchargement interrompu reprend où il s'est arrêté : relancez la même commande.
 
 > **`--hub` tire les images publiées** ([`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) et [`spectrallm-frontend`](https://hub.docker.com/r/compagnonsdudev/spectrallm-frontend), `amd64` + `arm64`) au lieu de les construire : ni `mvn package`, ni build Vite sur votre machine — et plus d'échec derrière un réseau qui filtre Maven Central ou le registre npm. Retirez le drapeau pour construire depuis les sources, ce qu'il faut faire dès que vous modifiez le code.
 
@@ -55,9 +66,9 @@ Spectra télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le mo
 
 > **Fine-tuning :** ajoutez `--trainer` pour qu'il soit disponible (`./scripts/start.sh --trainer`). Le moteur d'entraînement vit dans une image dédiée — plusieurs Go, torch compris — que la stack par défaut ne démarre pas. Sans ce drapeau, une soumission est refusée avec la marche à suivre.
 
-## 🏆 Pourquoi Spectra
+## 🏆 Pourquoi Argos RAG
 
-| | Spectra | LangChain | Haystack | Open WebUI |
+| | Argos RAG | LangChain | Haystack | Open WebUI |
 |---|:--------:|:---------:|:---------:|:---------:|
 | Plateforme de bout en bout | ✅ | ❌ | ❌ | ❌ |
 | RAG hybride avancé | ✅ | ⚠️ | ✅ | ❌ |
@@ -71,7 +82,7 @@ Spectra télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le mo
 
 > ✅ Intégré &nbsp; ⚠️ Intégration à développer &nbsp; ❌ Indisponible
 
-Construire cela vous-même, c'est assembler un framework d'orchestration, une base vectorielle, un chunker, un serveur d'embeddings, un pipeline de fine-tuning, un harnais d'évaluation et un frontend — chacun avec sa configuration et ses modes de panne. Spectra livre le tout, intégré.
+Construire cela vous-même, c'est assembler un framework d'orchestration, une base vectorielle, un chunker, un serveur d'embeddings, un pipeline de fine-tuning, un harnais d'évaluation et un frontend — chacun avec sa configuration et ses modes de panne. Argos RAG livre le tout, intégré.
 
 ## ⚙️ Comment ça marche
 
@@ -80,7 +91,7 @@ Quatre étapes, un flux continu — le tout piloté par une interface web guidé
 - **📥 Ingestion** — PDF, DOCX, HTML, Markdown, CSV, JSON, XML, Avro, TXT, ZIP, URLs, et même des flux Kafka en continu. Le parsing préserve tableaux et titres.
 - **🔌 Sources synchronisées** — dossiers locaux, buckets S3/MinIO et sites web/sitemaps, avec configuration guidée, planification, suivi des documents et reprise persistante. Voir le [guide des connecteurs](docs/user/data-sources.fr.md).
 - **🔍 Questions** — Recherche hybride (mots-clés + vecteurs) avec re-ranking et **sources citées**. Six stratégies de récupération choisies adaptativement par question — jusqu'à une boucle agentique ReAct pour le raisonnement multi-étapes. **Voyez exactement comment chaque réponse a été construite** : étapes du pipeline en direct, timeline mesurée côté serveur, interrupteurs par module et comparaison A/B d'un module en un clic.
-- **🎓 Fine-tuning** — Spectra construit un dataset d'entraînement à partir de votre corpus, puis grave le savoir dans les poids du modèle (QLoRA/DPO, CPU ou GPU). Les réponses approuvées alimentent une boucle d'apprentissage continu.
+- **🎓 Fine-tuning** — Argos RAG construit un dataset d'entraînement à partir de votre corpus, puis grave le savoir dans les poids du modèle (QLoRA/DPO, CPU ou GPU). Les réponses approuvées alimentent une boucle d'apprentissage continu.
 - **📦 Déploiement** — En sortie, un fichier GGUF unique, exécutable partout (llama.cpp, Ollama, LM Studio…). Évaluation intégrée, comparaison A/B et benchmarks d'ablation prouvent le gain à chaque étape.
 - **🧹 Désherber (Cleanup)** — Module optionnel 100 % lecture seule (`/cleanup`) analysant les dossiers locaux du serveur et **SharePoint Online** pour repérer copies exactes, quasi-copies texte (MinHash LSH) et anciennes versions, avec révision sécurisée, annulation atomique et export streaming `archive.xlsx`. Voir le [guide Désherber](docs/user/cleaning.fr.md) ([EN](docs/user/cleaning.en.md)).
 
@@ -121,6 +132,18 @@ Activez `SPECTRA_MCP_ENABLED=true` et configurez `SPECTRA_API_KEY` pour exposer 
 
 Sur une instance partagée, `SPECTRA_MCP_CALLERS_JSON` attribue à chaque appelant une clé et des collections autorisées. Voir [Architecture › Serveur MCP](docs/ARCHITECTURE.md#9-serveur-mcp).
 
+## La suite Argos
+
+**Argos RAG** (`AS-RAG`) est l'une des cinq applications de la [suite Argos](https://devdownin.github.io/Argos/) ([présentation du projet](https://github.com/devdownin/Argos/blob/main/argos.md)). Chacune fonctionne aussi seule.
+
+| Application | Code | Rôle | Dépôt |
+|---|---|---|---|
+| [Argos Portal](https://devdownin.github.io/Argos/) | `AS-PTL` | Point d'entrée, socle d'interface commun et pile Docker | [`devdownin/Argos`](https://github.com/devdownin/Argos) |
+| [Argos Architect](https://devdownin.github.io/myarchitect/) | `AS-ARC` | Conception : lecture de code, dossiers d'architecture, manifeste de supervision | [`devdownin/myarchitect`](https://github.com/devdownin/myarchitect) |
+| [Argos Explorer](https://devdownin.github.io/Kafkaexplorer/) | `AS-EXP` | Observation : Kafka, Flink SQL, suivi de flux, MCP en lecture seule | [`devdownin/Kafkaexplorer`](https://github.com/devdownin/Kafkaexplorer) |
+| [Argos Supervisor](https://devdownin.github.io/Kex-anHarness/) | `AS-SUP` | Supervision : agent IA gouverné, validations humaines, analyse d'anomalies | [`devdownin/Kex-anHarness`](https://github.com/devdownin/Kex-anHarness) |
+| **Argos RAG** *(ce projet)* | `AS-RAG` | Connaissance : RAG local cité, fine-tuning QLoRA/DPO, MCP en lecture seule | [`devdownin/SpectraLLM`](https://github.com/devdownin/SpectraLLM) |
+
 <!-- ecosystem:start -->
 ## 🧩 Écosystème
 
@@ -128,11 +151,11 @@ Trois projets open source, publiés sous le même espace Docker Hub, utilisables
 
 | Projet | Ce qu'il fait | Image | Licence |
 |---|---|---|---|
-| [Kafka SQL Explorer](https://github.com/devdownin/Kafkaexplorer) | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
-| **SpectraLLM** *(ce projet)* | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
+| [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
+| **Argos RAG** *(ce projet)* | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
+| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-Comment ils s'emboîtent : Kex-anHarness lit Kafka par le serveur MCP de Kafka SQL Explorer et cherche dans les documents par celui de SpectraLLM ; Kafka SQL Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.
+Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui d'Argos RAG ; Argos Explorer peut prendre Argos RAG comme fournisseur de LLM privé.
 
 **Les trois ensemble**, depuis les images publiées — rien n'est construit :
 
@@ -142,12 +165,12 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Les ports, un seul plan pour les trois : **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
+Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API Argos RAG · **9092** Kafka. La stack propre d'Argos RAG garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
 <!-- ecosystem:end -->
 
 ## 🤝 Contribuer
 
-Issues et pull requests bienvenues — voir [CONTRIBUTING.md](CONTRIBUTING.md). Curieux de la suite ? → **[Évolutions](docs/EVOLUTIONS.md)**. Si Spectra vous est utile, une ⭐ aide les autres à le découvrir.
+Issues et pull requests bienvenues — voir [CONTRIBUTING.md](CONTRIBUTING.md). Curieux de la suite ? → **[Évolutions](docs/EVOLUTIONS.md)**. Si Argos RAG vous est utile, une ⭐ aide les autres à le découvrir.
 
 ## 📄 Licence
 

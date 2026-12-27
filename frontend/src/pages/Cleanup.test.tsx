@@ -1047,7 +1047,7 @@ describe('Cleanup page (Lot 2)', () => {
     expect(mockImportArchive).toHaveBeenCalledTimes(1);
     expect(mockImportArchive).toHaveBeenCalledWith(xlsx, false);
     fireEvent.click(apply);
-    expect(await screen.findByText(/1 document\(s\) (archivé\(s\)|archived) (dans|in) SpectraLLM/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 document\(s\) (archivé\(s\)|archived) (dans|in) Argos RAG/)).toBeInTheDocument();
     expect(mockImportArchive).toHaveBeenLastCalledWith(xlsx, true);
     expect(screen.queryByRole('button', { name: /Archiver 1 document|Archive 1 document/ })).not.toBeInTheDocument();
   });

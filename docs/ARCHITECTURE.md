@@ -1,6 +1,8 @@
-# Architecture de Spectra
+# Architecture d'Argos RAG (anciennement SpectraLLM)
 
-Ce document est la **référence technique unique** de Spectra. Il décrit ce qui tourne, ce que fait
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+
+Ce document est la **référence technique unique** d'Argos RAG (dépôt `SpectraLLM`). Il décrit ce qui tourne, ce que fait
 chaque composant et comment les données circulent. L'historique des changements est dans le
 [CHANGELOG](../CHANGELOG.md) et le cap à venir dans [EVOLUTIONS.md](EVOLUTIONS.md). La valeur par
 défaut de chaque variable est commentée dans [`.env.example`](../.env.example) et

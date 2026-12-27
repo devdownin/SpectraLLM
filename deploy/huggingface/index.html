@@ -4,8 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f0e8">
-    <meta name="description" content="SpectraLLM transforme vos documents en assistant IA spécialisé. Recherche hybride, fine-tuning et déploiement local.">
-    <title>SpectraLLM — Votre expertise, votre IA privée</title>
+    <meta name="description" content="Argos RAG (anciennement SpectraLLM) transforme vos documents en assistant IA spécialisé. Recherche hybride, fine-tuning et déploiement local — membre de la suite Argos.">
+    <title>Argos RAG — Votre expertise, votre IA privée</title>
+    <link rel="icon" type="image/svg+xml" href="assets/brand/rag.svg">
+    <link rel="alternate icon" type="image/png" href="assets/brand/rag-32.png">
+    <link rel="apple-touch-icon" href="assets/brand/rag-180.png">
     <style>
         :root {
             color-scheme: light;
@@ -183,7 +186,7 @@
     <a class="skip button" href="#main">Aller au contenu</a>
     <header class="site-header wrap">
         <nav class="nav glass" aria-label="Navigation principale">
-            <a class="brand" href="#top"><span aria-hidden="true">S</span> SpectraLLM</a>
+            <a class="brand" href="#top"><img src="assets/brand/rag.svg" alt="" style="width:2rem;height:2rem;border-radius:.45rem"> Argos RAG</a>
             <div class="nav-links">
                 <a href="#about">À propos</a>
                 <a href="#pipeline">Ingestion</a>
@@ -191,7 +194,7 @@
                 <a href="#specialization">Fine-tuning</a>
                 <a href="#cleanup">Désherber</a>
                 <a href="#architecture">Architecture</a>
-                <a href="#ecosystem">Écosystème</a>
+                <a href="#ecosystem">Suite Argos</a>
             </div>
             <a class="button button-dark" href="https://github.com/devdownin/SpectraLLM">GitHub <span aria-hidden="true">↗</span></a>
         </nav>
@@ -200,9 +203,9 @@
     <main id="main" class="wrap" tabindex="-1">
         <section class="hero glass" aria-labelledby="title">
             <div>
-                <p class="eyebrow"><span class="dot"></span> IA locale · Open source</p>
+                <p class="eyebrow"><span class="dot"></span> Suite Argos (AS-RAG) · IA locale · Open source</p>
                 <h1 id="title">Vos documents.<br> <em>Votre IA privée.</em></h1>
-                <p class="intro">Transformez votre documentation métier en un assistant spécialisé. Recherchez des réponses sourcées et affinez votre modèle sur votre infrastructure.</p>
+                <p class="intro">Argos RAG (anciennement SpectraLLM) transforme votre documentation métier en un assistant spécialisé. Recherchez des réponses sourcées, affinez votre modèle en local et exposez votre corpus en MCP.</p>
                 <div class="actions">
                     <a class="button button-primary" href="https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md#-démarrage-rapide">Démarrage rapide <span aria-hidden="true">↗</span></a>
                     <a class="button button-secondary" href="#pipeline">Explorer le pipeline <span aria-hidden="true">↓</span></a>
@@ -210,7 +213,7 @@
             </div>
             <figure class="hero-preview">
                 <div class="preview-bar"><span aria-hidden="true" class="dot"></span> APERÇU DU PRODUIT</div>
-                <img src="assets/playground.png" width="3200" height="2000" alt="Playground de recherche SpectraLLM">
+                <img src="assets/playground.png" width="3200" height="2000" alt="Playground de recherche Argos RAG">
                 <figcaption><span>Playground de recherche</span><span>RAG</span></figcaption>
             </figure>
         </section>
@@ -219,7 +222,7 @@
             <div class="section-heading">
                 <p class="eyebrow">01 / Le projet</p>
                 <h2>Du document à l’expertise métier</h2>
-                <p>SpectraLLM construit un assistant spécialisé à partir de votre documentation interne.</p>
+                <p>Argos RAG construit un assistant spécialisé à partir de votre documentation interne.</p>
             </div>
             <div class="grid three">
                 <article class="glass">
@@ -285,7 +288,7 @@
                     </article>
                     <article class="glass">
                         <h3><span class="index" aria-hidden="true">03</span>RAG Agentique (ReAct)</h3>
-                        <p>Pour les questions complexes, Spectra active une boucle de raisonnement : le LLM peut décider d'effectuer plusieurs recherches affinées successives.</p>
+                        <p>Pour les questions complexes, Argos RAG active une boucle de raisonnement : le LLM peut décider d'effectuer plusieurs recherches affinées successives.</p>
                     </article>
             </div>
         </section>
@@ -339,7 +342,7 @@
         <section id="architecture" class="section">
             <div class="section-heading">
                 <p class="eyebrow">06 / Architecture</p>
-                <h2>Les composants de SpectraLLM</h2>
+                <h2>Les composants d'Argos RAG</h2>
             </div>
             <ul class="stack">
                 <li class="glass"><strong>Java 25</strong>Spring Boot et threads virtuels</li>
@@ -350,7 +353,7 @@
             <div class="feature-dark split">
                 <div>
                     <h3>Auto-détection matérielle</h3>
-                    <p>Spectra analyse le CPU, la RAM et le GPU au démarrage pour ajuster les threads, les couches GPU et la taille du contexte de <code>llama-server</code>.</p>
+                    <p>Argos RAG analyse le CPU, la RAM et le GPU au démarrage pour ajuster les threads, les couches GPU et la taille du contexte de <code>llama-server</code>.</p>
                     <ul>
                         <li>Cgroups v2 et Procfs</li>
                         <li>Cache KV quantifié (q8_0 / iq4_nl)</li>
@@ -365,7 +368,7 @@
   ]
 }</code></pre>
                 </div>
-                <figure class="media"><img src="assets/dashboard.png" width="1561" height="1600" loading="lazy" alt="Tableau de bord de SpectraLLM"><figcaption>Tableau de bord système</figcaption></figure>
+                <figure class="media"><img src="assets/dashboard.png" width="1561" height="1600" loading="lazy" alt="Tableau de bord d'Argos RAG"><figcaption>Tableau de bord système</figcaption></figure>
             </div>
         </section>
 
@@ -403,33 +406,36 @@
 
         <section id="ecosystem" class="section">
             <div class="section-heading">
-                <p class="eyebrow">07 / Écosystème</p>
-                <h2>Trois projets reliés par MCP</h2>
-                <p>Chaque projet fonctionne de façon autonome. Ils peuvent aussi être lancés ensemble à partir des images Docker publiées.</p>
+                <p class="eyebrow">07 / Suite Argos</p>
+                <h2>La suite Argos — cinq applications reliées par MCP</h2>
+                <p>Argos RAG (<code>AS-RAG</code>, anciennement SpectraLLM) appartient à la <a href="https://devdownin.github.io/Argos/">suite Argos</a>. Chaque application fonctionne seule ou en pile Docker avec les autres.</p>
             </div>
             <div class="grid three">
-                <a class="glass project" href="https://github.com/devdownin/Kafkaexplorer"><h3>Kafka SQL Explorer</h3><p>Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule. Peut prendre Spectra comme fournisseur de LLM privé.</p><small>compagnonsdudev/kafkaexplorer · AGPL-3.0</small></a>
-                <a class="glass project" href="https://github.com/devdownin/SpectraLLM"><h3>SpectraLLM <small>· ce projet</small></h3><p>Recherche RAG locale, fine-tuning et MCP en lecture seule. Les agents peuvent retrouver un passage, relire la révision citée et parcourir le document. Sur une instance partagée, chaque clé peut être limitée à ses collections.</p><small>compagnonsdudev/spectrallm · AGPL-3.0</small></a>
-                <a class="glass project" href="https://github.com/devdownin/Kex-anHarness"><h3>Kex-anHarness</h3><p>Un agent IA gouverné qui agit par des outils MCP — il lit Kafka par l'Explorer et cherche dans vos documents par Spectra, sous supervision humaine.</p><small>compagnonsdudev/kex-agent-ai · GPL-3.0</small></a>
+                <a class="glass project" href="https://devdownin.github.io/Argos/"><h3>Argos Portal <small>· AS-PTL</small></h3><p>Point d'entrée de la suite Argos, documentation commune, socle d'interface partagé et pile Docker unifiée (incluant l'overlay <code>compose.rag.yml</code>).</p><small>devdownin/Argos · GPL-3.0</small></a>
+                <a class="glass project" href="https://devdownin.github.io/myarchitect/"><h3>Argos Architect <small>· AS-ARC</small></h3><p>Lecture de code, dossiers d'architecture sourcés et export des manifestes de supervision Kafka.</p><small>devdownin/myarchitect · AGPL-3.0</small></a>
+                <a class="glass project" href="https://devdownin.github.io/Kafkaexplorer/"><h3>Argos Explorer <small>· AS-EXP</small></h3><p>Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule. Peut prendre Argos RAG comme fournisseur de LLM privé.</p><small>compagnonsdudev/kafkaexplorer · AGPL-3.0</small></a>
+                <a class="glass project" href="https://devdownin.github.io/Kex-anHarness/"><h3>Argos Supervisor <small>· AS-SUP</small></h3><p>Un agent IA gouverné qui agit par des outils MCP — il lit Kafka par Argos Explorer et cherche dans vos documents par Argos RAG, sous supervision humaine.</p><small>compagnonsdudev/kex-agent-ai · GPL-3.0</small></a>
+                <a class="glass project" href="https://github.com/devdownin/SpectraLLM"><h3>Argos RAG <small>· AS-RAG · ce projet</small></h3><p>Recherche RAG locale avec sources citées, fine-tuning QLoRA/DPO et serveur MCP en lecture seule. Sur une instance partagée, chaque clé peut être limitée à ses collections.</p><small>compagnonsdudev/spectrallm · AGPL-3.0</small></a>
             </div>
             <div class="launch glass">
-                <h3>Lancer les trois projets</h3>
+                <h3>Lancer Argos Explorer, Argos Supervisor et Argos RAG ensemble</h3>
                 <pre tabindex="0" aria-label="Commandes Docker Compose"><code>git clone https://github.com/devdownin/Kafkaexplorer.git &amp;&amp; cd Kafkaexplorer
 docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d</code></pre>
-                <p>Ports utilisés · <code>8080</code> Kafka SQL Explorer · <code>8081</code> Kex-anHarness · <code>8088 / 8089</code> interface / API Spectra · <code>9092</code> Kafka.</p>
+                <p>Ports utilisés · <code>8080</code> Argos Explorer · <code>8081</code> Argos Supervisor · <code>8088 / 8089</code> interface / API Argos RAG · <code>9092</code> Kafka.</p>
             </div>
         </section>
     </main>
 
     <footer class="wrap footer">
-        <a class="brand" href="#top"><span aria-hidden="true">S</span> SpectraLLM</a>
+        <a class="brand" href="#top"><img src="assets/brand/rag.svg" alt="" style="width:2rem;height:2rem;border-radius:.45rem"> Argos RAG</a>
         <div>
+            <a href="https://devdownin.github.io/Argos/">Suite Argos</a>
             <a href="https://github.com/devdownin/SpectraLLM/tree/main/docs">Documentation</a>
             <a href="https://hub.docker.com/r/compagnonsdudev/spectrallm">Docker Hub</a>
             <a href="https://github.com/devdownin/SpectraLLM/blob/main/LICENSE">Licence AGPL-3.0</a>
         </div>
-        <p>© 2026 Les contributeurs SpectraLLM</p>
+        <p>© 2026 Les contributeurs Argos RAG (SpectraLLM)</p>
     </footer>
 </body>
 </html>

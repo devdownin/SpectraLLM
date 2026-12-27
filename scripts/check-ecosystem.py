@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The « Ecosystem » section three repositories share, checked against one definition.
 
-Kafka SQL Explorer, SpectraLLM and Kex-anHarness each present the other two — in their README
+Argos Explorer, Argos RAG and Argos Supervisor each present the other two — in their README
 (EN and FR) and on their Docker Hub page — with the same table, the same ports and the same
 command to run the three together. Written by hand three times, those copies drift on the first
 edit made in one repository only: a renamed image, a moved port, a licence written two ways.
 That is the state this section was introduced to end, so it is generated, not maintained.
 
-THIS FILE IS IDENTICAL IN THE THREE REPOSITORIES (docs/ in Kafka SQL Explorer, scripts/ in the
+THIS FILE IS IDENTICAL IN THE THREE REPOSITORIES (docs/ in Argos Explorer, scripts/ in the
 other two). Change it in one, copy it to the other two in the same round of pull requests, and
 run it with --write in each: the projects, ports and command below are the single definition.
 
@@ -38,15 +38,15 @@ START, END = "<!-- ecosystem:start -->", "<!-- ecosystem:end -->"
 
 # (key, name, repository, image, licence, what it does in English, in French)
 PROJECTS = [
-    ("kafka", "Kafka SQL Explorer", "https://github.com/devdownin/Kafkaexplorer", "kafkaexplorer",
+    ("kafka", "Argos Explorer", "https://github.com/devdownin/Kafkaexplorer", "kafkaexplorer",
      "AGPL-3.0-or-later",
      "Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server",
      "Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule"),
-    ("spectra", "SpectraLLM", "https://github.com/devdownin/SpectraLLM", "spectrallm",
+    ("spectra", "Argos RAG", "https://github.com/devdownin/SpectraLLM", "spectrallm",
      "AGPL-3.0-or-later",
      "Turn your documents into a private, fine-tuned AI — local RAG, fine-tuning, and an MCP server over the corpus",
      "Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus"),
-    ("kex", "Kex-anHarness", "https://github.com/devdownin/Kex-anHarness", "kex-agent-ai",
+    ("kex", "Argos Supervisor", "https://github.com/devdownin/Kex-anHarness", "kex-agent-ai",
      "GPL-3.0-or-later",
      "A governed AI agent that works through MCP tools — supervision, human approvals, audit trail",
      "Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit"),
@@ -64,18 +64,18 @@ TEXT = {
         "intro": "Three open-source projects, published under the same Docker Hub namespace, each usable on its own and wired to the others through MCP:",
         "columns": "| Project | What it does | Image | License |",
         "self": " *(this project)*",
-        "fit": "How they fit: Kex-anHarness reads Kafka through Kafka SQL Explorer's MCP server and searches documents through SpectraLLM's; Kafka SQL Explorer can use SpectraLLM as its private LLM provider.",
+        "fit": "How they fit: Argos Supervisor reads Kafka through Argos Explorer's MCP server and searches documents through Argos RAG's; Argos Explorer can use Argos RAG as its private LLM provider.",
         "together": "**All three together**, from published images — nothing is built:",
-        "ports": "Ports, one plan for the three: **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** SpectraLLM UI / API · **9092** Kafka. SpectraLLM's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.",
+        "ports": "Ports, one plan for the three: **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** Argos RAG UI / API · **9092** Kafka. Argos RAG's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.",
     },
     "fr": {
         "heading": "## 🧩 Écosystème",
         "intro": "Trois projets open source, publiés sous le même espace Docker Hub, utilisables seuls et branchés entre eux par MCP :",
         "columns": "| Projet | Ce qu'il fait | Image | Licence |",
         "self": " *(ce projet)*",
-        "fit": "Comment ils s'emboîtent : Kex-anHarness lit Kafka par le serveur MCP de Kafka SQL Explorer et cherche dans les documents par celui de SpectraLLM ; Kafka SQL Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.",
+        "fit": "Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui d'Argos RAG ; Argos Explorer peut prendre Argos RAG comme fournisseur de LLM privé.",
         "together": "**Les trois ensemble**, depuis les images publiées — rien n'est construit :",
-        "ports": "Les ports, un seul plan pour les trois : **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.",
+        "ports": "Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API Argos RAG · **9092** Kafka. La stack propre d'Argos RAG garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.",
     },
 }
 

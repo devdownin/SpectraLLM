@@ -1,5 +1,7 @@
 # Cleanup Module (« Désherber »)
 
+> Part of the [Argos suite](https://devdownin.github.io/Argos/) (`AS-RAG`): [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+
 The **Cleanup** page (`/cleanup`) analyzes local server folders and **SharePoint Online** document libraries to surface **exact copies**, **text near-copies**, and **old versions**, then produces an actionable review and export (`CSV`, `XLSX`, `archive.xlsx`).
 
 > 🌍 Version française : **[cleaning.fr.md](cleaning.fr.md)**.
