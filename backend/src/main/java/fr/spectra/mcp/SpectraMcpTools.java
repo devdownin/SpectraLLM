@@ -6,17 +6,24 @@ import fr.spectra.dto.CitationReport;
 import fr.spectra.dto.QueryRequest;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import fr.spectra.dto.QueryResponse;
+import fr.spectra.dto.RetrievalFilter;
 import fr.spectra.dto.SystemStatusResponse;
 import fr.spectra.service.ChromaDbClient;
 import fr.spectra.service.GedService;
 import fr.spectra.service.RagService;
+import fr.spectra.sources.SourceDocument;
+import fr.spectra.sources.SourceDocumentRepository;
+import fr.spectra.sources.SourceInstance;
+import fr.spectra.sources.SourceInstanceRepository;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -46,6 +53,8 @@ public class SpectraMcpTools {
     private final StatusController statusController;
     private final McpCallJournal journal;
     private final String defaultCollection;
+    private SourceInstanceRepository sourceInstances;
+    private SourceDocumentRepository sourceDocuments;
 
     public SpectraMcpTools(RagService ragService, ChromaDbClient chromaDbClient, GedService gedService,
                            StatusController statusController, McpCallJournal journal,
@@ -56,6 +65,12 @@ public class SpectraMcpTools {
         this.statusController = statusController;
         this.journal = journal;
         this.defaultCollection = properties.chromadb().effectiveCollection();
+    }
+
+    @Autowired(required = false)
+    void setSourceRepositories(SourceInstanceRepository sourceInstances, SourceDocumentRepository sourceDocuments) {
+        this.sourceInstances = sourceInstances;
+        this.sourceDocuments = sourceDocuments;
     }
 
     public record Passage(int rank, String sourceFile, String text, boolean textTruncated,
@@ -73,24 +88,47 @@ public class SpectraMcpTools {
 
     public record DocumentPreview(String sha256, List<String> chunks, boolean truncated) {}
 
+    SearchResult search(String question, String collection, Integer maxPassages, McpSyncServerExchange exchange) {
+        return search(question, collection, maxPassages, null, null, exchange);
+    }
+
     @McpTool(name = "spectra_search", annotations = @McpTool.McpAnnotations(
             readOnlyHint = true, destructiveHint = false, openWorldHint = false),
             description = """
             Retrieve the passages of the indexed corpus most relevant to a question, with their
             source file and scores. Does not call the language model: use it to find and cite
-            evidence. An empty `passages` list means nothing in the collection matched, not that
-            the collection is empty — call spectra_list_documents to tell the two apart.
+            evidence. Optional `componentId` and `docType` (DEX, DAT, DAA, SPEC, ADR…) scope the
+            search to Argos Architect deliverables indexed via synchronized sources. An empty
+            `passages` list means nothing in the collection matched, not that the collection is
+            empty — call spectra_list_documents to tell the two apart.
             """)
     public SearchResult search(
             @McpToolParam(description = "The question or keywords to search for") String question,
             @McpToolParam(required = false, description = "Collection name; the configured default when omitted")
             String collection,
             @McpToolParam(required = false, description = "Passages to return, 1 to 20; default 5")
-            Integer maxPassages, McpSyncServerExchange exchange) {
-        return journal.record("spectra_search", arguments("question", question, "collection", collection, "maxPassages", maxPassages),
+            Integer maxPassages,
+            @McpToolParam(required = false, description = "Optional Argos component_id to scope the search (e.g. 'order-service')")
+            String componentId,
+            @McpToolParam(required = false, description = "Optional Argos document type to scope the search (e.g. 'DEX', 'DAT', 'DAA', 'SPEC', 'ADR')")
+            String docType,
+            McpSyncServerExchange exchange) {
+        return journal.record("spectra_search", arguments("question", question, "collection", collection,
+                        "maxPassages", maxPassages, "componentId", componentId, "docType", docType),
                 () -> McpToolFailure.guard("spectra_search", () -> {
             String coll = authorizedCollection(collection, exchange);
-            RagService.RagContext ctx = ragService.retrieveContext(request(question, coll, clamp(maxPassages)));
+            String wantedComp = normalizeFilter(componentId);
+            String wantedType = normalizeFilter(docType);
+            RetrievalFilter filter = null;
+            if (wantedComp != null || wantedType != null) {
+                List<String> matchedSources = resolveArgosSources(coll, wantedComp, wantedType);
+                if (matchedSources.isEmpty()) {
+                    return new SearchResult(coll, List.of(), false, false,
+                            noArgosMatchNote(coll, wantedComp, wantedType));
+                }
+                filter = new RetrievalFilter(null, matchedSources, null, null);
+            }
+            RagService.RagContext ctx = ragService.retrieveContext(request(question, coll, clamp(maxPassages), filter));
             List<Passage> passages = passages(coll, ctx.sources());
             String note = passages.isEmpty()
                     ? "No passage matched in collection '%s'.".formatted(coll) : null;
@@ -211,6 +249,10 @@ public class SpectraMcpTools {
     }
 
     private QueryRequest request(String question, String collection, int max) {
+        return request(question, collection, max, null);
+    }
+
+    private QueryRequest request(String question, String collection, int max, RetrievalFilter filter) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("question must not be blank");
         }
@@ -220,7 +262,40 @@ public class SpectraMcpTools {
             throw new IllegalArgumentException(
                     "collection '%s' does not exist; spectra_list_documents names the default one".formatted(collection));
         }
-        return new QueryRequest(question, max, null, collection, null, null, null, true);
+        return new QueryRequest(question, max, null, collection, null, null, null, true, null, filter);
+    }
+
+    private List<String> resolveArgosSources(String collection, String wantedComp, String wantedType) {
+        if (sourceInstances == null || sourceDocuments == null) {
+            return List.of();
+        }
+        List<String> sourceIds = sourceInstances.findAllByOrderByNameAsc().stream()
+                .filter(s -> collection.equals(s.collection))
+                .map(s -> s.id)
+                .toList();
+        if (sourceIds.isEmpty()) {
+            return List.of();
+        }
+        return sourceDocuments.findBySourceIdInAndIndexedAtIsNotNull(sourceIds).stream()
+                .filter(d -> wantedComp == null || (d.argosComponentId != null
+                        && d.argosComponentId.equalsIgnoreCase(wantedComp)))
+                .filter(d -> wantedType == null || (d.argosDocType != null
+                        && d.argosDocType.equalsIgnoreCase(wantedType)))
+                .map(SourceDocument::sourceKey)
+                .toList();
+    }
+
+    private static String normalizeFilter(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        return raw.trim();
+    }
+
+    private static String noArgosMatchNote(String collection, String componentId, String docType) {
+        StringBuilder sb = new StringBuilder("No indexed Argos document matched");
+        if (componentId != null) sb.append(" componentId='").append(componentId).append("'");
+        if (docType != null) sb.append(" docType='").append(docType.toUpperCase(Locale.ROOT)).append("'");
+        sb.append(" in collection '").append(collection).append("'.");
+        return sb.toString();
     }
 
     private boolean collectionExists(String name) {

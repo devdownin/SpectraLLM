@@ -62,6 +62,17 @@ spectra:
     local-roots: ${SPECTRA_SOURCES_LOCAL_ROOTS:/app/sources}
     allowed-hosts: ${SPECTRA_SOURCES_ALLOWED_HOSTS:}
     max-concurrent: ${SPECTRA_SOURCES_MAX_CONCURRENT:2}
+  # Synchronisation événementielle Argos Architect → Argos RAG sur argos.manifests.published.
+  # Désactivée par défaut : aucune connexion Kafka n'est ouverte tant que enabled != true.
+  argos:
+    manifest-sync:
+      enabled: ${SPECTRA_ARGOS_MANIFEST_SYNC_ENABLED:false}
+      bootstrap-servers: ${SPECTRA_ARGOS_MANIFEST_SYNC_BOOTSTRAP_SERVERS:kafka:29092}
+      topic: ${SPECTRA_ARGOS_MANIFEST_SYNC_TOPIC:argos.manifests.published}
+      group-id: ${SPECTRA_ARGOS_MANIFEST_SYNC_GROUP_ID:spectra-argos-manifest-sync}
+      collection: ${SPECTRA_ARGOS_MANIFEST_SYNC_COLLECTION:argos_architecture}
+      source-ids: ${SPECTRA_ARGOS_MANIFEST_SYNC_SOURCE_IDS:}
+      cooldown-seconds: ${SPECTRA_ARGOS_MANIFEST_SYNC_COOLDOWN_SECONDS:15}
   # Serveur MCP en lecture seule (outils spectra_*) sur /mcp. Exige SPECTRA_API_KEY : sans clé,
   # ApiKeyFilter laisse tout passer, et /mcp répond alors 503 plutôt que d'exposer le corpus.
   mcp:
