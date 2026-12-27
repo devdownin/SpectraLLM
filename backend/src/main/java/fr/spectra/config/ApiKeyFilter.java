@@ -160,6 +160,14 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         if (header != null && !header.isBlank() && constantTimeEquals(expectedKey, header)) {
             return true;
         }
+        // 1b. Authorization: Bearer <clé> pour les clients OpenAI standard (/v1/chat/completions, /v1/models)
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String bearer = authHeader.substring(7).trim();
+            if (!bearer.isEmpty() && constantTimeEquals(expectedKey, bearer)) {
+                return true;
+            }
+        }
         if (hasUiSession(request)) {
             return true;
         }

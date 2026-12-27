@@ -23,11 +23,27 @@ import java.util.function.LongSupplier;
 @ConditionalOnProperty(name = "spectra.mcp.enabled", havingValue = "true")
 public class McpRateLimiter {
 
+    private static final int MAX_CALLER_BUCKETS = 256;
+
     private final int callsPerMinute;
     private final double capacity;
     private final LongSupplier nanoClock;
-    private double tokens;
-    private long lastRefill;
+    private final java.util.Map<String, Bucket> buckets = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Bucket> eldest) {
+            return size() > MAX_CALLER_BUCKETS;
+        }
+    };
+
+    private static final class Bucket {
+        double tokens;
+        long lastRefill;
+
+        Bucket(double tokens, long lastRefill) {
+            this.tokens = tokens;
+            this.lastRefill = lastRefill;
+        }
+    }
 
     // @Autowired désigne le constructeur à Spring : le second, à horloge injectable, sert aux tests.
     @Autowired
@@ -40,26 +56,31 @@ public class McpRateLimiter {
         this.callsPerMinute = callsPerMinute;
         this.capacity = Math.max(1, burst);
         this.nanoClock = nanoClock;
-        this.tokens = capacity;
-        this.lastRefill = nanoClock.getAsLong();
     }
 
-    /** Consomme un jeton, ou lève {@link McpRateLimited} avec l'attente nécessaire. 0 désactive la limite. */
+    /** Consomme un jeton sur le seau par défaut (rétrocompatibilité). */
     public void acquire(String tool) {
+        acquire(McpCaller.LEGACY.id(), tool);
+    }
+
+    /** Consomme un jeton pour un appelant MCP identifié, ou lève {@link McpRateLimited}. 0 désactive la limite. */
+    public void acquire(String callerId, String tool) {
         if (callsPerMinute <= 0) {
             return;
         }
+        String key = (callerId == null || callerId.isBlank()) ? McpCaller.LEGACY.id() : callerId;
         long waitMs;
         synchronized (this) {
             double perNano = callsPerMinute / 60e9;
             long now = nanoClock.getAsLong();
-            tokens = Math.min(capacity, tokens + (now - lastRefill) * perNano);
-            lastRefill = now;
-            if (tokens >= 1) {
-                tokens -= 1;
+            Bucket bucket = buckets.computeIfAbsent(key, ignored -> new Bucket(capacity, now));
+            bucket.tokens = Math.min(capacity, bucket.tokens + (now - bucket.lastRefill) * perNano);
+            bucket.lastRefill = now;
+            if (bucket.tokens >= 1) {
+                bucket.tokens -= 1;
                 return;
             }
-            waitMs = (long) Math.ceil((1 - tokens) / perNano / 1e6);
+            waitMs = (long) Math.ceil((1 - bucket.tokens) / perNano / 1e6);
         }
         throw new McpRateLimited(("%s refused: this server allows %d MCP calls per minute (burst %d). "
                 + "Wait about %d ms before the next call; calling again sooner is refused the same way.")
