@@ -51,7 +51,7 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
           <span aria-hidden="true" className="material-symbols-outlined text-[22px]">menu</span>
         </button>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] text-on-surface-variant select-none">Spectra</span>
+          <span className="text-[13px] text-on-surface-variant select-none">Argos RAG</span>
           {pageName && (
             <>
               <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>

@@ -12,23 +12,6 @@ interface SidebarProps {
   onMobileClose?: () => void;
 }
 
-const NeuralIcon: FC<{ size?: number }> = ({ size = 22 }) => (
-  <svg width={size} height={size} viewBox="0 0 22 22" fill="none" aria-hidden="true">
-    <circle cx="3.5" cy="5"   r="1.8" fill="currentColor" opacity="0.65" />
-    <circle cx="3.5" cy="11"  r="1.8" fill="currentColor" opacity="0.65" />
-    <circle cx="3.5" cy="17"  r="1.8" fill="currentColor" opacity="0.65" />
-    <circle cx="11"  cy="7.5" r="1.8" fill="currentColor" />
-    <circle cx="11"  cy="14.5"r="1.8" fill="currentColor" />
-    <circle cx="18.5"cy="11"  r="1.8" fill="currentColor" opacity="0.65" />
-    <line x1="5.3"  y1="5"    x2="9.2" y2="7.5"  stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-    <line x1="5.3"  y1="11"   x2="9.2" y2="7.5"  stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-    <line x1="5.3"  y1="11"   x2="9.2" y2="14.5" stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-    <line x1="5.3"  y1="17"   x2="9.2" y2="14.5" stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-    <line x1="12.8" y1="7.5"  x2="16.7"y2="11"   stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-    <line x1="12.8" y1="14.5" x2="16.7"y2="11"   stroke="currentColor" strokeWidth="0.8" opacity="0.35" />
-  </svg>
-);
-
 /** Regroupe les entrées de navigation en sections ordonnées (groupKey → items). */
 function groupNavItems(items: NavItem[]): { groupKey?: string; items: NavItem[] }[] {
   const sections: { groupKey?: string; items: NavItem[] }[] = [];
@@ -66,16 +49,12 @@ const Sidebar: FC<SidebarProps> = ({ isCollapsed, onToggle, mobileOpen = false, 
       <div className={`flex items-center mb-6 ${isCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
         {!isCollapsed && (
           <div className="flex items-center gap-2.5 animate-in fade-in duration-300">
-            <span className="text-primary shrink-0">
-              <NeuralIcon size={20} />
-            </span>
-            <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Spectra</span>
+            <img src="/brand/rag-dark.svg" alt="" className="w-6 h-6 shrink-0 rounded" />
+            <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Argos RAG</span>
           </div>
         )}
         {isCollapsed && (
-          <span className="text-primary">
-            <NeuralIcon size={20} />
-          </span>
+          <img src="/brand/rag-dark.svg" alt="Argos RAG" className="w-6 h-6 rounded" />
         )}
         {!isCollapsed && (
           <button

@@ -1,5 +1,7 @@
 # Sources de données synchronisées
 
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+
 La page **Données → Connecteurs** (`/sources`) alimente le RAG depuis un dossier du serveur, un bucket S3/MinIO ou un site web. L'ingestion ponctuelle de fichiers et d'URL reste disponible dans **Ingestion**.
 
 ## Connecter une source
