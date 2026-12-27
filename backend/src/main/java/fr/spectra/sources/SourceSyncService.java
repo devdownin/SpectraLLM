@@ -296,6 +296,25 @@ public class SourceSyncService {
                 if (filename != null && filename.toLowerCase(Locale.ROOT).matches(".*\\.(html?|md|markdown|pdf)$")) {
                     metadata.put("structureVersion", "1");
                 }
+                byte[] indexContent = item.content();
+                if (ArgosFrontmatterParser.isMarkdownFilename(filename)) {
+                    ArgosFrontmatterParser.Parsed parsed = ArgosFrontmatterParser.parse(item.content());
+                    if (parsed.argosDocument()) {
+                        document.argosComponentId = SourceSupport.bounded(parsed.componentId(), 128);
+                        document.argosDocType = SourceSupport.bounded(parsed.docType(), 32);
+                        document.argosCommitSha = SourceSupport.bounded(parsed.commitSha(), 128);
+                        metadata.putAll(parsed.metadata());
+                        indexContent = parsed.cleanContent();
+                    } else {
+                        document.argosComponentId = null;
+                        document.argosDocType = null;
+                        document.argosCommitSha = null;
+                    }
+                } else {
+                    document.argosComponentId = null;
+                    document.argosDocType = null;
+                    document.argosCommitSha = null;
+                }
                 String metadataJson = json.writeValueAsString(metadata);
                 String fingerprint = SourceSupport.hash(SourceSupport.hash(item.content()) + "\n" + metadataJson);
                 if (fingerprint.equals(document.fingerprint) && document.indexedAt != null) {
@@ -312,8 +331,8 @@ public class SourceSyncService {
                 job.revision = item.revision();
                 job.fingerprint = fingerprint;
                 job.metadataJson = metadataJson;
-                job.content = item.content();
-                enqueue(job, item.content().length);
+                job.content = indexContent;
+                enqueue(job, indexContent.length);
             }
 
             @Override public void deleted(String externalId) throws Exception {

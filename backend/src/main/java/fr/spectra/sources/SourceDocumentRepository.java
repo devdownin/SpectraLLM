@@ -8,4 +8,5 @@ public interface SourceDocumentRepository extends JpaRepository<SourceDocument, 
     Page<SourceDocument> findBySourceIdOrderByTitleAsc(String sourceId, Pageable page);
     Page<SourceDocument> findBySourceIdAndSeenRunNot(String sourceId, String seenRun, Pageable page);
     List<SourceDocument> findBySourceId(String sourceId);
+    List<SourceDocument> findBySourceIdInAndIndexedAtIsNotNull(List<String> sourceIds);
 }

@@ -249,9 +249,14 @@ CREATE TABLE IF NOT EXISTS source_documents (
     external_id VARCHAR(2048), title VARCHAR(512), source_url VARCHAR(2048),
     revision VARCHAR(128), fingerprint VARCHAR(64),
     indexed_at TIMESTAMP WITH TIME ZONE, last_seen_at TIMESTAMP WITH TIME ZONE,
-    seen_run VARCHAR(255), status VARCHAR(255), error VARCHAR(1000)
+    seen_run VARCHAR(255), status VARCHAR(255), error VARCHAR(1000),
+    argos_component_id VARCHAR(128), argos_doc_type VARCHAR(32), argos_commit_sha VARCHAR(128)
 );
+ALTER TABLE source_documents ADD COLUMN IF NOT EXISTS argos_component_id VARCHAR(128);
+ALTER TABLE source_documents ADD COLUMN IF NOT EXISTS argos_doc_type VARCHAR(32);
+ALTER TABLE source_documents ADD COLUMN IF NOT EXISTS argos_commit_sha VARCHAR(128);
 CREATE INDEX IF NOT EXISTS idx_source_docs_instance ON source_documents(source_id);
+CREATE INDEX IF NOT EXISTS idx_source_docs_argos_comp ON source_documents(argos_component_id);
 CREATE TABLE IF NOT EXISTS source_runs (
     id VARCHAR(255) PRIMARY KEY,
     source_id VARCHAR(255) NOT NULL REFERENCES source_instances(id),

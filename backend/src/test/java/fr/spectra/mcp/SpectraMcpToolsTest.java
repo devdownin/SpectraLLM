@@ -201,4 +201,56 @@ class SpectraMcpToolsTest {
         assertThat(next.chunks().getFirst().text()).hasSize(full.length() - 256);
         assertThat(next.nextCursor()).isNull();
     }
+
+    @Test
+    void searchScopesRetrievalFilterByArgosComponentIdAndDocType() {
+        var instances = mock(fr.spectra.sources.SourceInstanceRepository.class);
+        var docs = mock(fr.spectra.sources.SourceDocumentRepository.class);
+        tools.setSourceRepositories(instances, docs);
+
+        var src = new fr.spectra.sources.SourceInstance();
+        src.id = "src-arch";
+        src.collection = "docs";
+        when(instances.findAllByOrderByNameAsc()).thenReturn(List.of(src));
+
+        var dex = new fr.spectra.sources.SourceDocument();
+        dex.id = "doc-dex";
+        dex.sourceId = "src-arch";
+        dex.argosComponentId = "order-service";
+        dex.argosDocType = "DEX";
+        var dat = new fr.spectra.sources.SourceDocument();
+        dat.id = "doc-dat";
+        dat.sourceId = "src-arch";
+        dat.argosComponentId = "order-service";
+        dat.argosDocType = "DAT";
+        var other = new fr.spectra.sources.SourceDocument();
+        other.id = "doc-other";
+        other.sourceId = "src-arch";
+        other.argosComponentId = "billing-api";
+        other.argosDocType = "DEX";
+        when(docs.findBySourceIdInAndIndexedAtIsNotNull(List.of("src-arch"))).thenReturn(List.of(dex, dat, other));
+        when(ragService.retrieveContext(any(QueryRequest.class))).thenReturn(context(List.of(
+                new QueryResponse.Source("Relancer le consumer", dex.sourceKey(), 0.05))));
+
+        ArgumentCaptor<QueryRequest> captor = ArgumentCaptor.forClass(QueryRequest.class);
+        var result = tools.search("escalade lag", "docs", 5, "order-service", "dex", exchange);
+
+        verify(ragService).retrieveContext(captor.capture());
+        assertThat(captor.getValue().filter().sources()).containsExactly(dex.sourceKey());
+        assertThat(result.passages()).hasSize(1);
+    }
+
+    @Test
+    void searchReturnsDiagnosticNoteWhenNoIndexedArgosDocumentMatchesFilter() {
+        var instances = mock(fr.spectra.sources.SourceInstanceRepository.class);
+        var docs = mock(fr.spectra.sources.SourceDocumentRepository.class);
+        tools.setSourceRepositories(instances, docs);
+        when(instances.findAllByOrderByNameAsc()).thenReturn(List.of());
+
+        var result = tools.search("escalade", "docs", 5, "unknown-service", "DEX", exchange);
+
+        assertThat(result.passages()).isEmpty();
+        assertThat(result.note()).contains("unknown-service").contains("DEX").contains("docs");
+        verify(ragService, never()).retrieveContext(any(QueryRequest.class));
+    }
 }
