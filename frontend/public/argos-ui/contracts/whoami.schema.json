@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdownin.github.io/Argos/ui/contracts/whoami.schema.json",
+  "title": "Identity, GET /api/whoami",
+  "description": "Who is using the application. Added fields are ignored by older readers; a removed or renamed field is a major version.",
+  "type": "object",
+  "required": [
+    "mode",
+    "displayName",
+    "roles",
+    "features"
+  ],
+  "properties": {
+    "mode": {
+      "description": "local: single user on this machine, no sign-in. sso: signed in through the identity provider.",
+      "enum": [
+        "local",
+        "sso"
+      ]
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "roles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "viewer",
+          "operator",
+          "admin",
+          "service",
+          "alerts"
+        ]
+      }
+    },
+    "tenant": {
+      "description": "Data isolation tenant when multi-tenancy or API-key scoping is active.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionExpiresAt": {
+      "description": "UTC. Absent or null in local mode.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "features": {
+      "description": "Optional features mounted on this instance.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "mode": {
+        "const": "sso"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "sessionExpiresAt"
+    ],
+    "properties": {
+      "sessionExpiresAt": {
+        "type": "string"
+      }
+    }
+  }
+}

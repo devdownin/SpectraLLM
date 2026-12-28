@@ -49,12 +49,16 @@ const Sidebar: FC<SidebarProps> = ({ isCollapsed, onToggle, mobileOpen = false, 
       <div className={`flex items-center mb-6 ${isCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
         {!isCollapsed && (
           <div className="flex items-center gap-2.5 animate-in fade-in duration-300">
-            <img src="/brand/rag-dark.svg" alt="" className="w-6 h-6 shrink-0 rounded" />
+            <img src="/argos-ui/dist/brand/rag.svg" alt="" className="w-6 h-6 shrink-0 rounded brand-light" />
+            <img src="/argos-ui/dist/brand/rag-dark.svg" alt="" className="w-6 h-6 shrink-0 rounded brand-dark" />
             <span className="text-[15px] font-semibold tracking-tight text-on-surface leading-none">Argos RAG</span>
           </div>
         )}
         {isCollapsed && (
-          <img src="/brand/rag-dark.svg" alt="Argos RAG" className="w-6 h-6 rounded" />
+          <>
+            <img src="/argos-ui/dist/brand/rag.svg" alt="Argos RAG" className="w-6 h-6 rounded brand-light" />
+            <img src="/argos-ui/dist/brand/rag-dark.svg" alt="Argos RAG" className="w-6 h-6 rounded brand-dark" />
+          </>
         )}
         {!isCollapsed && (
           <button

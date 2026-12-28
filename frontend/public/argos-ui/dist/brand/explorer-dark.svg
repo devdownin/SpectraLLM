@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Argos Explorer">
+  <rect width="512" height="512" rx="96" fill="#0B1220"/>
+  <g>
+    <line x1="256" y1="240" x2="112" y2="148" stroke="#008BF8" stroke-width="22" stroke-linecap="round"/>
+    <line x1="256" y1="240" x2="400" y2="148" stroke="#008BF8" stroke-width="22" stroke-linecap="round"/>
+    <line x1="256" y1="240" x2="124" y2="352" stroke="#008BF8" stroke-width="22" stroke-linecap="round"/>
+    <line x1="330" y1="314" x2="416" y2="400" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round"/>
+    <circle cx="256" cy="240" r="96" fill="#0B1220" stroke="#FFFFFF" stroke-width="28"/>
+    <circle cx="256" cy="240" r="32" fill="#008BF8"/>
+    <circle cx="112" cy="148" r="28" fill="#008BF8"/>
+    <circle cx="400" cy="148" r="28" fill="#008BF8"/>
+    <circle cx="124" cy="352" r="26" fill="#00B4D8"/>
+  </g>
+</svg>

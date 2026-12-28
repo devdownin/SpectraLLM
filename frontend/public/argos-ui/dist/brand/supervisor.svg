@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Argos Supervisor">
+  <rect width="512" height="512" rx="96" fill="#FFFFFF"/>
+  <g>
+    <circle cx="256" cy="256" r="154" fill="none" stroke="#071B3A" stroke-width="26"/>
+    <path d="M 256 256 L 256 122 A 134 134 0 0 1 378 200 Z" fill="#F38D18" fill-opacity="0.88"/>
+    <circle cx="256" cy="256" r="92" fill="none" stroke="#071B3A" stroke-width="18" stroke-dasharray="14 14"/>
+    <circle cx="256" cy="256" r="26" fill="#071B3A"/>
+    <circle cx="378" cy="378" r="64" fill="#F38D18" stroke="#FFFFFF" stroke-width="16"/>
+    <path d="M 350 378 L 370 398 L 408 358" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

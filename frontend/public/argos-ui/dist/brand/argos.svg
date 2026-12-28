@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Argos">
+  <path d="M 64 256 C 128 148, 384 148, 448 256 C 384 364, 128 364, 64 256 Z" fill="none" stroke="#071B3A" stroke-width="28" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="88" fill="none" stroke="#008BF8" stroke-width="26"/>
+  <circle cx="256" cy="256" r="42" fill="#00B4D8"/>
+  <line x1="256" y1="72" x2="256" y2="128" stroke="#008BF8" stroke-width="24" stroke-linecap="round"/>
+  <line x1="256" y1="384" x2="256" y2="440" stroke="#008BF8" stroke-width="24" stroke-linecap="round"/>
+  <line x1="56" y1="256" x2="108" y2="256" stroke="#071B3A" stroke-width="20" stroke-linecap="round"/>
+  <line x1="404" y1="256" x2="456" y2="256" stroke="#071B3A" stroke-width="20" stroke-linecap="round"/>
+</svg>
