@@ -15,7 +15,7 @@
 
 [GitHub](https://github.com/devdownin/SpectraLLM) · [Argos suite](https://devdownin.github.io/Argos/) · [**compagnonsdudev/spectrallm** (the backend, and the project's main page)](https://hub.docker.com/r/compagnonsdudev/spectrallm) · AGPL-3.0
 
-![Argos RAG dashboard](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/dashboard.png)
+![Argos RAG Playground](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png)
 
 ---
 

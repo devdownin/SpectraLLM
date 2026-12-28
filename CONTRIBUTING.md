@@ -1,8 +1,8 @@
-# Contributing to Spectra — Domain LLM Builder
+# Contributing to Argos RAG (`AS-RAG`, SpectraLLM)
 
-First off, thanks for taking the time to contribute! It's people like you that make Spectra such a great tool.
+First off, thanks for taking the time to contribute! It's people like you that make **Argos RAG (SpectraLLM)** such a great open-source tool.
 
-The following is a set of guidelines for contributing to Spectra.
+The following is a set of guidelines for contributing to Argos RAG.
 
 ## Local development
 

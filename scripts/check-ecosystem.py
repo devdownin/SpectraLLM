@@ -60,22 +60,22 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \\
 
 TEXT = {
     "en": {
-        "heading": "## 🧩 Ecosystem",
-        "intro": "Three open-source projects, published under the same Docker Hub namespace, each usable on its own and wired to the others through MCP:",
+        "heading": "### Quick-Launch Docker Hub Stack",
+        "intro": "Three `compagnonsdudev` MCP images wired together (part of the 6-app [ARGOS suite](https://github.com/devdownin/Argos)):",
         "columns": "| Project | What it does | Image | License |",
         "self": " *(this project)*",
-        "fit": "How they fit: Argos Supervisor reads Kafka through Argos Explorer's MCP server and searches documents through Argos RAG's; Argos Explorer can use Argos RAG as its private LLM provider.",
-        "together": "**All three together**, from published images — nothing is built:",
-        "ports": "Ports, one plan for the three: **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** Argos RAG UI / API · **9092** Kafka. Argos RAG's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.",
+        "fit": "Supervisor reads Kafka via Explorer's MCP and searches docs via RAG's; Explorer can use RAG as its private LLM.",
+        "together": "**Launch all three from published images** (no build):",
+        "ports": "Ports: **8080** Explorer · **8081** Supervisor · **8088**/**8089** RAG UI/API (`SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089`) · **9092** Kafka. Full 6-app stack: [Argos Portal](https://github.com/devdownin/Argos).",
     },
     "fr": {
-        "heading": "## 🧩 Écosystème",
-        "intro": "Trois projets open source, publiés sous le même espace Docker Hub, utilisables seuls et branchés entre eux par MCP :",
+        "heading": "### Pile rapide Docker Hub",
+        "intro": "Trois images MCP `compagnonsdudev` reliées entre elles (au sein de la [suite ARGOS](https://github.com/devdownin/Argos) à 6 applications) :",
         "columns": "| Projet | Ce qu'il fait | Image | Licence |",
         "self": " *(ce projet)*",
-        "fit": "Comment ils s'emboîtent : Argos Supervisor lit Kafka par le serveur MCP d'Argos Explorer et cherche dans les documents par celui d'Argos RAG ; Argos Explorer peut prendre Argos RAG comme fournisseur de LLM privé.",
-        "together": "**Les trois ensemble**, depuis les images publiées — rien n'est construit :",
-        "ports": "Les ports, un seul plan pour les trois : **8080** Argos Explorer · **8081** Argos Supervisor · **8088** / **8089** interface / API Argos RAG · **9092** Kafka. La stack propre d'Argos RAG garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.",
+        "fit": "Supervisor lit Kafka via le MCP d'Explorer et interroge les documents via celui de RAG ; Explorer peut utiliser RAG comme LLM privé.",
+        "together": "**Lancer les trois depuis les images publiées** (sans build) :",
+        "ports": "Ports : **8080** Explorer · **8081** Supervisor · **8088**/**8089** RAG UI/API (`SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089`) · **9092** Kafka. Pile complète : [Argos Portal](https://github.com/devdownin/Argos).",
     },
 }
 
