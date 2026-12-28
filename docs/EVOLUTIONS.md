@@ -1,6 +1,6 @@
 # Évolutions d'Argos RAG (anciennement SpectraLLM)
 
-> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG** · [Argos Pocket](https://github.com/devdownin/kex-pocket)
 
 Ce document décrit ce qui est **prévu ou envisagé**. Ce qui est **livré** figure dans le
 [CHANGELOG](../CHANGELOG.md), qui reste la source de vérité ; le fonctionnement actuel est décrit

@@ -20,7 +20,7 @@
 
 [GitHub](https://github.com/devdownin/SpectraLLM) · [Website](https://devdownin.github.io/SpectraLLM/) · [Argos suite](https://devdownin.github.io/Argos/) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
 
-![Argos RAG dashboard](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/dashboard.png)
+![Argos RAG Playground](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png)
 
 Your organization's knowledge lives in PDFs, Word docs, wikis and exports. Generic LLMs know none of it — and shipping internal documents to a cloud API is often a non-starter.
 
@@ -131,15 +131,15 @@ Full list: [`.env.example`](https://github.com/devdownin/SpectraLLM/blob/main/.e
 ## What you get
 
 - **📥 Ingest** — PDF, DOCX, HTML, Markdown, CSV, JSON, XML, Avro, TXT, ZIP, URLs, even live Kafka streams. Layout-aware parsing keeps tables and headings intact.
-- **🔍 Ask** — Hybrid search (keyword + vector) with reranking and **cited sources**. Six retrieval strategies, picked adaptively per question, up to an agentic ReAct loop for multi-hop reasoning — with a live view of how each answer was built.
+- **🔍 Ask** — Hybrid search (keyword + vector) with in-JVM ONNX reranking and **cited sources**. Three adaptive routing strategies (`DIRECT`, `STANDARD`, `AGENTIC`) plus composable pipeline modules — with a live view of how each answer was built.
 - **🎓 Fine-tune** — Spectra builds a training dataset from your own corpus, then bakes the knowledge into the model's weights (QLoRA/DPO, CPU or GPU). Approved answers feed a continuous-learning loop.
 - **📦 Deploy** — Out comes a single GGUF file, runnable anywhere (llama.cpp, Ollama, LM Studio…), with built-in evaluation and A/B comparison to prove the gain.
 - **🧹 Clean up** *(optional, off by default)* — A read-only analysis of server folders and **SharePoint Online** libraries finds exact copies, near-copies and old versions, honours M365 retention labels and synced OneDrive folders, and exports a reviewable plan (CSV, XLSX, `archive.xlsx`). It never deletes or moves a file. [Cleanup guide](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md).
 
 | | |
 |:---:|:---:|
-| ![Ask your documents](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png) | ![Fine-tune a local model](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/training.png) |
-| **Ask** your documents — answers with cited sources | **Fine-tune** a model that keeps the knowledge |
+| ![Algorithm Trace](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground-trace.png) | ![RAG A/B Comparison](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/rag-ab-comparison.png) |
+| **Trace** every retrieval and grading stage in real time | **Compare** pipeline optimizations side by side |
 
 ---
 

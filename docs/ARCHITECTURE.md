@@ -1,6 +1,6 @@
 # Architecture d'Argos RAG (anciennement SpectraLLM)
 
-> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG** · [Argos Pocket](https://github.com/devdownin/kex-pocket)
 
 Ce document est la **référence technique unique** d'Argos RAG (dépôt `SpectraLLM`). Il décrit ce qui tourne, ce que fait
 chaque composant et comment les données circulent. L'historique des changements est dans le
@@ -79,13 +79,13 @@ Spring Boot 4.1 sur Java 25, threads virtuels pour les tâches asynchrones. Code
 
 | Paquet | Contenu |
 |---|---|
-| `controller` | API REST : `/api/documents`, `/api/query`, `/api/dataset`, `/api/fine-tuning`, `/api/ged`, `/api/evaluation`, `/api/ablation`, `/api/benchmark`, `/api/quality-benchmark`, `/api/config`, `/api/metrics`, `/api/status`, `/api/health`, `/api/sse` |
+| `controller` | API REST : `/api/documents`, `/api/query`, `/api/dataset`, `/api/fine-tuning`, `/api/ged`, `/api/evaluation`, `/api/ablation`, `/api/benchmark`, `/api/quality-benchmark`, `/api/config`, `/api/metrics`, `/api/status`, `/api/health`, `/api/sse`, ainsi que la passerelle OpenAI gouvernée (`OpenAiGatewayController` : `/v1/models`, `/v1/chat/completions`) |
 | `service` | Cœur métier : ingestion, RAG, embeddings, registre de modèles, orchestration llama.cpp, évaluation |
 | `service/extraction` | Extracteurs par format : PDF (PDFBox ou docparser), DOCX/DOC (POI), HTML (jsoup), JSON, XML, Avro, TXT |
 | `service/reranker` | Cross-encoder exécuté dans la JVM (ONNX Runtime) et métriques |
 | `service/training` | `TrainingRunner` : exécution locale (`process`) ou distante (`http`, service `trainer`) |
 | `service/dataset` | Génération de paires SFT et DPO, export JSONL |
-| `sources` | Connecteurs synchronisés : dossier local, S3/MinIO, site web/sitemap |
+| `sources` | Connecteurs synchronisés : dossier local, S3/MinIO, site web/sitemap et SharePoint Online (`SharePointSourceConnector`), plus parseur `argos-rag-doc/v1` et synchronisation Kafka ARGOS |
 | `cleaning` | Module « Désherber » : copies exactes, quasi-copies, versions, plan de tri |
 | `mcp` | Serveur MCP en lecture seule et son journal d'appels |
 | `persistence` | Entités JPA et dépôts (H2) |

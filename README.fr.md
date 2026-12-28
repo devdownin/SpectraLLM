@@ -274,7 +274,7 @@ Voir [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) pour la feuille de route détail
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture technique complète & référence des paquets (FR) |
 | [`docs/user/user-manual.en.md`](docs/user/user-manual.en.md) · [`docs/user/user-manual.fr.md`](docs/user/user-manual.fr.md) | Manuel utilisateur (EN / FR) |
 | [`docs/user/cleaning.en.md`](docs/user/cleaning.en.md) · [`docs/user/cleaning.fr.md`](docs/user/cleaning.fr.md) | Guide du module « Désherber » en lecture seule (EN / FR) |
-| [`docs/user/data-sources.fr.md`](docs/user/data-sources.fr.md) | Guide des sources de données synchronisées (FR) |
+| [`docs/user/data-sources.en.md`](docs/user/data-sources.en.md) · [`docs/user/data-sources.fr.md`](docs/user/data-sources.fr.md) | Guide des sources de données synchronisées (EN / FR) |
 | [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) | Feuille de route détaillée & hors périmètre (FR) |
 | [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | Posture de sécurité & historique des versions |
 

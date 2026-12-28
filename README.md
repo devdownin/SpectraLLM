@@ -274,7 +274,7 @@ See [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) for the detailed roadmap.
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Complete technical architecture & package reference (FR) |
 | [`docs/user/user-manual.en.md`](docs/user/user-manual.en.md) · [`docs/user/user-manual.fr.md`](docs/user/user-manual.fr.md) | End-user manual (EN / FR) |
 | [`docs/user/cleaning.en.md`](docs/user/cleaning.en.md) · [`docs/user/cleaning.fr.md`](docs/user/cleaning.fr.md) | Read-only Cleanup ("Désherber") guide (EN / FR) |
-| [`docs/user/data-sources.fr.md`](docs/user/data-sources.fr.md) | Synchronized data sources guide (FR) |
+| [`docs/user/data-sources.en.md`](docs/user/data-sources.en.md) · [`docs/user/data-sources.fr.md`](docs/user/data-sources.fr.md) | Synchronized data sources guide (EN / FR) |
 | [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) | Detailed roadmap & out-of-scope boundaries (FR) |
 | [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) | Security posture & release history |
 
