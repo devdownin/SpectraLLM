@@ -14,15 +14,6 @@ interface SuiteApp {
 
 const SUITE_APPS: SuiteApp[] = [
   {
-    code: 'AS-PTL',
-    short: 'PTL',
-    name: 'Argos Portal',
-    iconBase: '/argos-ui/dist/brand/portal',
-    href: 'https://devdownin.github.io/Argos/',
-    descKey: 'header.suitePortal',
-    descFallback: 'Suite hub & Compose stack',
-  },
-  {
     code: 'AS-ARC',
     short: 'ARC',
     name: 'Argos Architect',
@@ -58,15 +49,6 @@ const SUITE_APPS: SuiteApp[] = [
     current: true,
     descKey: 'header.suiteCurrent',
     descFallback: 'Current application',
-  },
-  {
-    code: 'AS-PKT',
-    short: 'PKT',
-    name: 'Argos Pocket',
-    iconBase: '/argos-ui/dist/brand/pocket',
-    href: 'https://devdownin.github.io/kex-pocket/',
-    descKey: 'header.suitePocket',
-    descFallback: 'Android SRE cockpit',
   },
 ];
 

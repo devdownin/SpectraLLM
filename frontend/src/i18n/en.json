@@ -1161,6 +1161,7 @@
     "noResults": "No matching command",
     "uploadDocs": "Upload documents",
     "newEvaluation": "New evaluation",
+    "switchTheme": "Switch theme (System / Light / Dark)",
     "switchLanguage": "Switch language (FR/EN)"
   },
   "workspace": {

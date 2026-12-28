@@ -1161,6 +1161,7 @@
     "noResults": "Aucune commande correspondante",
     "uploadDocs": "Téléverser des documents",
     "newEvaluation": "Nouvelle évaluation",
+    "switchTheme": "Changer de thème (Système / Clair / Sombre)",
     "switchLanguage": "Changer de langue (FR/EN)"
   },
   "workspace": {
