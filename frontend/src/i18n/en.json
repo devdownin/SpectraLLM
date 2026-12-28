@@ -20,6 +20,17 @@
   },
   "header": {
     "switchLanguage": "Switch language",
+    "switchTheme": "Switch theme (current: {{theme}})",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "suiteSwitcher": "Argos applications",
+    "suiteCurrent": "Current application",
+    "suitePortal": "Suite hub & Compose stack",
+    "suiteArchitect": "Architecture audit & manifests",
+    "suiteExplorer": "Kafka & Flink SQL observation",
+    "suiteSupervisor": "Governed supervision & AMIS",
+    "suitePocket": "Android SRE cockpit",
     "help": "Help for this page",
     "activeModelHint": "Active model — open the Playground to switch"
   },
@@ -1150,6 +1161,7 @@
     "noResults": "No matching command",
     "uploadDocs": "Upload documents",
     "newEvaluation": "New evaluation",
+    "switchTheme": "Switch theme (System / Light / Dark)",
     "switchLanguage": "Switch language (FR/EN)"
   },
   "workspace": {

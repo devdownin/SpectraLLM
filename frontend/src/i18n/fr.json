@@ -20,6 +20,17 @@
   },
   "header": {
     "switchLanguage": "Changer de langue",
+    "switchTheme": "Changer de thème (actuel : {{theme}})",
+    "themeSystem": "Système",
+    "themeLight": "Clair",
+    "themeDark": "Sombre",
+    "suiteSwitcher": "Applications Argos",
+    "suiteCurrent": "Application courante",
+    "suitePortal": "Portail & pile Compose",
+    "suiteArchitect": "Audit d'architecture & manifestes",
+    "suiteExplorer": "Observation Kafka & Flink SQL",
+    "suiteSupervisor": "Supervision gouvernée & AMIS",
+    "suitePocket": "Cockpit SRE Android",
     "help": "Aide sur cette page",
     "activeModelHint": "Modèle actif — ouvrir le Playground pour en changer"
   },
@@ -1150,6 +1161,7 @@
     "noResults": "Aucune commande correspondante",
     "uploadDocs": "Téléverser des documents",
     "newEvaluation": "Nouvelle évaluation",
+    "switchTheme": "Changer de thème (Système / Clair / Sombre)",
     "switchLanguage": "Changer de langue (FR/EN)"
   },
   "workspace": {

@@ -1,0 +1,73 @@
+[
+  {
+    "code": "AS-PTL",
+    "name": "Argos Portal",
+    "token": "ar-id-portal",
+    "badge": "ar-mark--ptl",
+    "icon": "brand/portal",
+    "repository": "devdownin/Argos",
+    "formerNames": [
+      "ARGOS portal"
+    ]
+  },
+  {
+    "code": "AS-EXP",
+    "name": "Argos Explorer",
+    "token": "ar-id-explorer",
+    "badge": "ar-mark--exp",
+    "icon": "brand/explorer",
+    "repository": "devdownin/Kafkaexplorer",
+    "formerNames": [
+      "Kafka Explorer",
+      "Kafka SQL Explorer"
+    ]
+  },
+  {
+    "code": "AS-SUP",
+    "name": "Argos Supervisor",
+    "token": "ar-id-supervisor",
+    "badge": "ar-mark--sup",
+    "icon": "brand/supervisor",
+    "repository": "devdownin/Kex-anHarness",
+    "formerNames": [
+      "Kex",
+      "Kex Agent AI"
+    ]
+  },
+  {
+    "code": "AS-ARC",
+    "name": "Argos Architect",
+    "token": "ar-id-architect",
+    "badge": "ar-mark--arc",
+    "icon": "brand/architect",
+    "repository": "devdownin/myarchitect",
+    "formerNames": [
+      "MyArchitect",
+      "MyArchitec"
+    ]
+  },
+  {
+    "code": "AS-RAG",
+    "name": "Argos RAG",
+    "token": "ar-id-rag",
+    "badge": "ar-mark--rag",
+    "icon": "brand/rag",
+    "repository": "devdownin/SpectraLLM",
+    "formerNames": [
+      "SpectraLLM",
+      "Spectra"
+    ]
+  },
+  {
+    "code": "AS-PKT",
+    "name": "Argos Pocket",
+    "token": "ar-id-pocket",
+    "badge": "ar-mark--pkt",
+    "icon": "brand/pocket",
+    "repository": "devdownin/kex-pocket",
+    "formerNames": [
+      "Kex Pocket",
+      "kex-pocket"
+    ]
+  }
+]

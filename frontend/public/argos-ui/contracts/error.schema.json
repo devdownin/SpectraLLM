@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdownin.github.io/Argos/ui/contracts/error.schema.json",
+  "title": "Error, RFC 9457 problem details with ARGOS members",
+  "description": "The interface translates code and shows reference. It never shows detail, which stays in the server logs' vocabulary.",
+  "type": "object",
+  "required": [
+    "type",
+    "title",
+    "status",
+    "code",
+    "reference",
+    "retryable"
+  ],
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 400,
+      "maximum": 599
+    },
+    "detail": {
+      "type": "string"
+    },
+    "code": {
+      "description": "Stable and translatable. An unknown code gives the generic message.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "reference": {
+      "description": "Application code, then an identifier found in the logs.",
+      "type": "string",
+      "pattern": "^AS-[A-Z]{3}-[A-Z0-9]{6,}$"
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "code"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        }
+      }
+    }
+  }
+}

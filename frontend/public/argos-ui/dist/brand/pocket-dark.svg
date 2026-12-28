@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Argos Pocket">
+  <rect width="512" height="512" rx="96" fill="#0B1220"/>
+  <g>
+    <rect x="148" y="76" width="216" height="360" rx="36" fill="none" stroke="#FFFFFF" stroke-width="26"/>
+    <line x1="224" y1="120" x2="288" y2="120" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+    <polyline points="184,264 216,264 236,210 264,312 286,252 328,252" fill="none" stroke="#F472B6" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="388" r="14" fill="#FFFFFF"/>
+  </g>
+</svg>

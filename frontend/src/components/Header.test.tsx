@@ -88,4 +88,23 @@ describe('Header', () => {
     expect(screen.getByText('Chat')).toBeInTheDocument();
     expect(screen.queryByText('llama-3-8b')).toBeNull();
   });
+
+  it('cycles theme and persists argos_theme cookie', () => {
+    document.cookie = 'argos_theme=; path=/; max-age=0';
+    renderHeader();
+    const btn = screen.getByRole('button', { name: /switch theme|changer de thème/i });
+    fireEvent.click(btn);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(document.cookie).toContain('argos_theme=light');
+    fireEvent.click(btn);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('opens the Argos suite switcher and highlights Argos RAG as current', () => {
+    renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: /argos applications|applications argos/i }));
+    const nav = screen.getByRole('navigation', { name: /argos applications|applications argos/i });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /argos rag/i })).toHaveAttribute('aria-current', 'page');
+  });
 });

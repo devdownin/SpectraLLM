@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+!public/argos-ui/dist/
 dist-ssr
 *.local
 
