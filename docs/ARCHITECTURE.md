@@ -17,16 +17,16 @@ ingestion → recherche augmentée (RAG) citée → génération de dataset → 
 modèle GGUF servi par llama.cpp. Aucun appel à une API LLM externe n'est nécessaire.
 
 ```
-                 Navigateur                         Agents (MCP)
-                     │ HTTP :80                          │ /mcp (Streamable HTTP)
-            ┌────────▼─────────┐                         │
-            │ frontend (nginx) │── /api, /api/sse ──┐    │
-            │ React 19 + Vite  │                    │    │
-            └──────────────────┘           ┌────────▼────▼──────────────────────────┐
+                 Navigateur                     Agents (MCP) / Clients OpenAI
+                     │ HTTP :80                      │ /mcp · /v1/chat/completions
+            ┌────────▼─────────┐                     │ (X-API-Key ou Bearer)
+            │ frontend (nginx) │─ /api, /mcp, /v1 ─┐ │
+            │ React 19 + Vite  │  (/api/sse)       │ │
+            └──────────────────┘           ┌───────▼─▼──────────────────────────────┐
                                            │ spectra-api  :8080                     │
                                            │ Spring Boot 4.1 · Java 25 · H2 fichier │
                                            │ ingestion · RAG · GED · dataset ·      │
-                                           │ fine-tuning · sources · Désherber · MCP│
+                                           │ fine-tuning · sources · MCP · /v1 LLM  │
                                            └──┬────────┬────────┬────────┬─────────┘
                                               │        │        │        │
                         ┌─────────────────────▼┐ ┌─────▼────┐ ┌─▼──────┐ ┌▼───────────────┐
@@ -45,8 +45,8 @@ par nom de service sur le réseau Compose.
 
 | Service | Image / build | Rôle | Démarrage |
 |---|---|---|---|
-| `spectra-api` | `deploy/docker/Dockerfile` | Backend : toute la logique métier, API REST, SSE, MCP | toujours |
-| `frontend` | `frontend/Dockerfile` | nginx : SPA React et relais `/api` (SSE sans tampon) | toujours |
+| `spectra-api` | `deploy/docker/Dockerfile` | Backend : logique métier, API REST, SSE, MCP (limitation par appelant) et passerelle OpenAI gouvernée (`/v1/models`, `/v1/chat/completions`, `X-API-Key` ou `Bearer`) | toujours |
+| `frontend` | `frontend/Dockerfile` | nginx : SPA React et relais `/api`, `/api/sse`, `/mcp` et `/v1/` (sans tampon pour SSE/air-gap) | toujours |
 | `llm-chat` | `ghcr.io/ggml-org/llama.cpp:server-b12110` | Inférence de chat (OpenAI-compatible), port interne 8081 | toujours |
 | `llm-embed` | même image | Embeddings (`nomic-embed-text` par défaut), port interne 8082 | toujours |
 | `qdrant` | `qdrant/qdrant:v1.20.3` | Base vectorielle, réseau interne uniquement | toujours |

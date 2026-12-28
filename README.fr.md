@@ -142,7 +142,8 @@ Sur une instance partagée, `SPECTRA_MCP_CALLERS_JSON` attribue à chaque appela
 | [Argos Architect](https://devdownin.github.io/myarchitect/) | `AS-ARC` | Conception : lecture de code, dossiers d'architecture, manifeste de supervision | [`devdownin/myarchitect`](https://github.com/devdownin/myarchitect) |
 | [Argos Explorer](https://devdownin.github.io/Kafkaexplorer/) | `AS-EXP` | Observation : Kafka, Flink SQL, suivi de flux, MCP en lecture seule | [`devdownin/Kafkaexplorer`](https://github.com/devdownin/Kafkaexplorer) |
 | [Argos Supervisor](https://devdownin.github.io/Kex-anHarness/) | `AS-SUP` | Supervision : agent IA gouverné, validations humaines, analyse d'anomalies | [`devdownin/Kex-anHarness`](https://github.com/devdownin/Kex-anHarness) |
-| **Argos RAG** *(ce projet)* | `AS-RAG` | Connaissance : RAG local cité, fine-tuning QLoRA/DPO, MCP en lecture seule | [`devdownin/SpectraLLM`](https://github.com/devdownin/SpectraLLM) |
+| **Argos RAG** *(ce projet)* | `AS-RAG` | Connaissance : RAG local cité, fine-tuning QLoRA/DPO, MCP en lecture seule et passerelle OpenAI gouvernée | [`devdownin/SpectraLLM`](https://github.com/devdownin/SpectraLLM) |
+| [Argos Pocket](https://devdownin.github.io/kex-pocket/) | `AS-PKT` | Cockpit mobile SRE : client natif Android 15+ pour Argos Supervisor | [`devdownin/kex-pocket`](https://github.com/devdownin/kex-pocket) |
 
 <!-- ecosystem:start -->
 ## 🧩 Écosystème

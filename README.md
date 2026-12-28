@@ -135,15 +135,16 @@ For shared instances, set `SPECTRA_MCP_CALLERS_JSON` to grant each caller its ow
 
 ## The Argos suite
 
-**Argos RAG** (`AS-RAG`) is one of the five applications of the [Argos suite](https://devdownin.github.io/Argos/) ([project overview](https://github.com/devdownin/Argos/blob/main/argos.md)). Each works on its own.
+**Argos RAG** (`AS-RAG`) is one of the six applications of the [Argos suite](https://devdownin.github.io/Argos/) ([project overview](https://github.com/devdownin/Argos/blob/main/argos.md)). Each works on its own.
 
 | Application | Code | Role | Repository |
 |---|---|---|---|
-| [Argos Portal](https://devdownin.github.io/Argos/) | `AS-PTL` | Suite overview, shared UI base and Docker stack | [`devdownin/Argos`](https://github.com/devdownin/Argos) |
+| [Argos Portal](https://devdownin.github.io/Argos/) | `AS-PTL` | Suite overview, shared UI base, canonical contracts and Docker stack | [`devdownin/Argos`](https://github.com/devdownin/Argos) |
 | [Argos Architect](https://devdownin.github.io/myarchitect/) | `AS-ARC` | Design: code reading, architecture dossiers, supervision manifest | [`devdownin/myarchitect`](https://github.com/devdownin/myarchitect) |
 | [Argos Explorer](https://devdownin.github.io/Kafkaexplorer/) | `AS-EXP` | Observation: Kafka, Flink SQL, flow tracing, read-only MCP | [`devdownin/Kafkaexplorer`](https://github.com/devdownin/Kafkaexplorer) |
 | [Argos Supervisor](https://devdownin.github.io/Kex-anHarness/) | `AS-SUP` | Supervision: governed AI agent, approvals, anomaly analysis | [`devdownin/Kex-anHarness`](https://github.com/devdownin/Kex-anHarness) |
-| **Argos RAG** *(this project)* | `AS-RAG` | Knowledge: local cited RAG, QLoRA/DPO fine-tuning, read-only MCP | [`devdownin/SpectraLLM`](https://github.com/devdownin/SpectraLLM) |
+| **Argos RAG** *(this project)* | `AS-RAG` | Knowledge: local cited RAG, QLoRA/DPO fine-tuning, read-only MCP & governed OpenAI gateway | [`devdownin/SpectraLLM`](https://github.com/devdownin/SpectraLLM) |
+| [Argos Pocket](https://devdownin.github.io/kex-pocket/) | `AS-PKT` | Mobile SRE cockpit: native Android 15+ client for Argos Supervisor | [`devdownin/kex-pocket`](https://github.com/devdownin/kex-pocket) |
 
 <!-- ecosystem:start -->
 ## 🧩 Ecosystem
