@@ -37,21 +37,28 @@ public class McpRequiresApiKeyFilter extends OncePerRequestFilter {
     private final byte[] sessionSigningKey;
     private final Map<String, McpCaller> scopedKeys;
     private final String endpoint;
+    private final Set<String> allowedOrigins;
 
     record CallerConfig(String key, Set<String> collections) {}
 
     @Autowired
     public McpRequiresApiKeyFilter(@Value("${SPECTRA_API_KEY:}") String apiKey,
                                    @Value("${SPECTRA_MCP_CALLERS_JSON:}") String callersJson,
-                                   @Value("${spring.ai.mcp.server.streamable-http.mcp-endpoint:/mcp}") String endpoint) {
+                                   @Value("${spring.ai.mcp.server.streamable-http.mcp-endpoint:/mcp}") String endpoint,
+                                   @Value("${spectra.mcp.allowed-origins:}") String allowedOrigins) {
         keyConfigured = !apiKey.isBlank();
         sessionSigningKey = apiKey.getBytes(StandardCharsets.UTF_8);
         this.endpoint = endpoint;
-        scopedKeys = parseCallers(callersJson, apiKey);
+        this.scopedKeys = parseCallers(callersJson, apiKey);
+        this.allowedOrigins = parseOrigins(allowedOrigins);
     }
 
     McpRequiresApiKeyFilter(String apiKey) {
-        this(apiKey, "", "/mcp");
+        this(apiKey, "", "/mcp", "");
+    }
+
+    McpRequiresApiKeyFilter(String apiKey, String allowedOrigins) {
+        this(apiKey, "", "/mcp", allowedOrigins);
     }
 
     public static boolean hasAuthenticatedScopedCaller(HttpServletRequest request) {
@@ -67,6 +74,17 @@ public class McpRequiresApiKeyFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        String origin = request.getHeader("Origin");
+        if (origin != null) {
+            String normalised = normaliseOrigin(origin);
+            if (normalised == null || !allowedOrigins.contains(normalised)) {
+                response.setStatus(403);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write(
+                        "{\"error\":\"mcp_origin_forbidden\",\"message\":\"Origin is not in spectra.mcp.allowed-origins\"}");
+                return;
+            }
+        }
         if (!keyConfigured) {
             response.setStatus(503);
             response.setContentType("application/json;charset=UTF-8");
@@ -152,6 +170,48 @@ public class McpRequiresApiKeyFilter extends OncePerRequestFilter {
 
     private static boolean sameSecret(String expected, String actual) {
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Set<String> parseOrigins(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        var origins = new java.util.LinkedHashSet<String>();
+        for (String part : raw.split(",")) {
+            String normalised = normaliseOrigin(part);
+            if (normalised != null) {
+                origins.add(normalised);
+            }
+        }
+        return Set.copyOf(origins);
+    }
+
+    static String normaliseOrigin(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || "*".equals(trimmed) || "null".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(trimmed);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            if ((uri.getPath() != null && !uri.getPath().isEmpty() && !"/".equals(uri.getPath()))
+                    || uri.getQuery() != null || uri.getFragment() != null) {
+                return null;
+            }
+            int port = uri.getPort();
+            return port > 0
+                    ? scheme.toLowerCase(java.util.Locale.ROOT) + "://" + host.toLowerCase(java.util.Locale.ROOT) + ":" + port
+                    : scheme.toLowerCase(java.util.Locale.ROOT) + "://" + host.toLowerCase(java.util.Locale.ROOT);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private String sign(String callerId, String session) {

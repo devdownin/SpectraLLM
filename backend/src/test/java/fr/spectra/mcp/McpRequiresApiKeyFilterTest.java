@@ -47,4 +47,31 @@ class McpRequiresApiKeyFilterTest {
         assertThat(call("secret", "/mcp", chain).getStatus()).isEqualTo(200);
         verify(chain).doFilter(any(), any());
     }
+
+    @Test
+    void unknownBrowserOriginIsRejectedWith403BeforeAuth() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/mcp");
+        request.addHeader("Origin", "https://evil.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new McpRequiresApiKeyFilter("secret", "http://localhost:8088").doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("mcp_origin_forbidden");
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void configuredBrowserOriginIsAllowed() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/mcp");
+        request.addHeader("Origin", "http://localhost:8088/");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new McpRequiresApiKeyFilter("secret", "http://localhost:8088").doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(chain).doFilter(any(), any());
+    }
 }
