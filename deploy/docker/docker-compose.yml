@@ -132,7 +132,7 @@ services:
 
   # ── Qdrant ────────────────────────────────────────────────────────────────
   qdrant:
-    image: qdrant/qdrant:${QDRANT_IMAGE_TAG:-v1.20.3}
+    image: qdrant/qdrant:${QDRANT_IMAGE_TAG:-v1.21.0}
     container_name: spectra-qdrant
     deploy:
       resources:
@@ -142,6 +142,9 @@ services:
       - ./data/qdrant:/qdrant/storage
     environment:
       QDRANT__TELEMETRY_DISABLED: "true"
+      # Depuis la 1.21, PiPNN construit les grands segments et ignore ef_construct : seul
+      # cet effort règle leur précision (défaut de Qdrant : medium).
+      QDRANT__STORAGE__HNSW_INDEX__INDEXING_EFFORT: ${QDRANT_INDEXING_EFFORT:-high}
     healthcheck:
       test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
       interval: 20s
@@ -414,6 +417,7 @@ services:
       - SPECTRA_QDRANT_HNSW_EF=${SPECTRA_QDRANT_HNSW_EF:-0}
       - SPECTRA_QDRANT_HNSW_M=${SPECTRA_QDRANT_HNSW_M:-0}
       - SPECTRA_QDRANT_HNSW_EF_CONSTRUCT=${SPECTRA_QDRANT_HNSW_EF_CONSTRUCT:-200}
+      - SPECTRA_QDRANT_INDEXING_EFFORT=${QDRANT_INDEXING_EFFORT:-high}
       - SPECTRA_QDRANT_EXACT=${SPECTRA_QDRANT_EXACT:-false}
       - SPECTRA_QDRANT_ACORN=${SPECTRA_QDRANT_ACORN:-false}
       - SPECTRA_QDRANT_ACORN_MAX_SELECTIVITY=${SPECTRA_QDRANT_ACORN_MAX_SELECTIVITY:-0.4}

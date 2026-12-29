@@ -15,6 +15,11 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+### Modifié — Qdrant 1.21.0
+
+- **Qdrant passe de v1.20.3 à v1.21.0** (Compose, overlay pilote, CI, `scripts/qdrant-upgrade.sh`). Depuis la 1.20, `start.sh` laisse Qdrant migrer au démarrage, **sans sauvegarde** : copier `data/qdrant` avant, ou lancer `./scripts/qdrant-upgrade.sh`, qui la fait.
+- **`QDRANT_INDEXING_EFFORT` (défaut `high`) :** la 1.21 construit les grands segments avec PiPNN, qui ignore `ef_construct`. Au défaut de Qdrant (`medium`), le rappel@10 mesuré avec TurboQuant 4 bits tombait de 0,999 à 0,986 (40 000 vecteurs synthétiques) ; avec `high`, 0,996. Les collections nouvelles héritent du réglage du serveur ; les collections existantes sans valeur la reçoivent à leur première ouverture.
+
 ### Corrigé & ajouté — Clôture audit des évolutions (Lots 1, 2 et 3)
 
 - **Lot 1 — Correctifs P0/P1 exploitation, sécurité & Qdrant :**
