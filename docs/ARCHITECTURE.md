@@ -49,7 +49,7 @@ par nom de service sur le réseau Compose.
 | `frontend` | `frontend/Dockerfile` | nginx : SPA React et relais `/api`, `/api/sse`, `/mcp` et `/v1/` (sans tampon pour SSE/air-gap) | toujours |
 | `llm-chat` | `ghcr.io/ggml-org/llama.cpp:server-b12110` | Inférence de chat (OpenAI-compatible), port interne 8081 | toujours |
 | `llm-embed` | même image | Embeddings (`nomic-embed-text` par défaut), port interne 8082 | toujours |
-| `qdrant` | `qdrant/qdrant:v1.20.3` | Base vectorielle, réseau interne uniquement | toujours |
+| `qdrant` | `qdrant/qdrant:v1.21.0` | Base vectorielle, réseau interne uniquement | toujours |
 | `docparser` | `services/docparser` | PDF → Markdown structuré (PyMuPDF4LLM, Docling en option) | profil `layout-parser` |
 | `reranker` | `services/reranker` | Cross-encoder HTTP (Python), en cours de retrait au profit d'ONNX | profil `reranker` |
 | `trainer` | `services/trainer` | Moteur QLoRA/DPO (Unsloth / PEFT) exposé en HTTP | profil `trainer` |
@@ -374,7 +374,11 @@ résultats incohérents. On monte donc en charge **verticalement** (CPU, RAM,
 être externalisés (`SPECTRA_QDRANT_BASE_URL`, `SPECTRA_QDRANT_API_KEY`).
 
 Qdrant ne saute pas de version mineure : [`scripts/qdrant-upgrade.sh`](../scripts/qdrant-upgrade.sh)
-migre un stockage existant étape par étape, et `start.sh` refuse un écart de plus d'une mineure.
+migre un stockage existant étape par étape, et `start.sh` refuse un écart de plus d'une mineure. Pour une seule mineure d'écart, Qdrant migre au
+démarrage **sans sauvegarde** : copier `data/qdrant` avant, ou lancer le script, qui la fait.
+
+Depuis Qdrant 1.21, les grands segments sont construits par PiPNN, que `ef_construct` ne règle pas :
+`QDRANT_INDEXING_EFFORT` (défaut `high`) fixe leur précision, pour les collections nouvelles et existantes.
 
 ---
 
