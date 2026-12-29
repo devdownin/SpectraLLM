@@ -50,8 +50,8 @@ and its storage layout depend on that release. Qdrant uses `data/qdrant` on a fr
 | Tag | Meaning |
 |---|---|
 | `latest` | The most recent release. |
-| `0.22` | The 0.22 series. |
-| `0.22.0` | An exact version. **Pin this in production.** |
+| `0.30` | The 0.30 series. |
+| `0.30.0` | An exact version. **Pin this in production.** |
 
 **Architectures:** `linux/amd64` and `linux/arm64`.
 
