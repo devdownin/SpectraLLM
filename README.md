@@ -47,15 +47,13 @@ You need Docker with Compose v2, 16 GB of RAM and about 5 GB of disk for the def
 
 ```bash
 git clone https://github.com/devdownin/SpectraLLM.git && cd SpectraLLM
-git switch --detach v0.22.0             # the release the published images were built from
+git switch --detach v0.30.0             # the release the published images were built from
 ./scripts/start.sh --first-run --hub    # downloads the models and images, then opens the browser
 ```
 
 Drop a PDF on the **Ingestion** page, then ask your first question in the **Playground**. On a processor alone, expect 20 to 60 seconds for an answer.
 
 The ports stay on your machine by default. Before sharing the instance, set `SPECTRA_API_KEY` in `.env`: without it, there is no authentication. On Windows, use `scripts\start.bat`.
-
-Three features described below are newer than `v0.22.0` and exist only on `main`: SharePoint as a source of answers, the `/v1` gateway, and the history kept with each trained model. To try them, stay on `main` and leave out `--hub`: the images are then built on your machine.
 
 ## A guided tour
 
@@ -139,7 +137,7 @@ Hybrid search and reranking are on from the start. The heavier strategies (agent
 
 | Status | Capability |
 |---|---|
-| **Implemented** | Everything described above, with the three features noted in the quick start waiting for a release |
+| **Implemented** | Everything described above |
 | **In Progress** | Measuring search quality on a real corpus; trying the cleanup analysis on a real SharePoint site |
 | **Planned** | User accounts, roles and per-document rights; Confluence, Google Drive and OneDrive connectors |
 | **Under Consideration** | Several instances, team workspaces, search inside images and diagrams |
@@ -163,7 +161,7 @@ Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [`CODE_OF_CONDUCT.md`](C
 
 ## License and status
 
-Actively developed, latest release `v0.22.0`, images for `linux/amd64` and `linux/arm64`. [GNU Affero General Public License v3.0](LICENSE). Argos RAG was formerly named SpectraLLM: the repository, the `spectrallm` images, the `spectra_*` tools and the `SPECTRA_*` settings keep that name.
+Actively developed, latest release `v0.30.0`, images for `linux/amd64` and `linux/arm64`. [GNU Affero General Public License v3.0](LICENSE). Argos RAG was formerly named SpectraLLM: the repository, the `spectrallm` images, the `spectra_*` tools and the `SPECTRA_*` settings keep that name.
 
 ---
 
