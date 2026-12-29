@@ -16,7 +16,7 @@
 
 **100% local · No cloud · No API keys · No subscriptions**
 
-> **Argos RAG is the new name of SpectraLLM.** It is part of the [Argos suite](https://devdownin.github.io/Argos/) (`AS-RAG`). The `devdownin/SpectraLLM` repository, `compagnonsdudev/spectrallm` images and `SPECTRA_*` settings keep their technical identifiers.
+> **Argos RAG is the new name of SpectraLLM.** The `devdownin/SpectraLLM` repository, `compagnonsdudev/spectrallm` images and `SPECTRA_*` settings keep their technical identifiers.
 
 [GitHub](https://github.com/devdownin/SpectraLLM) · [Website](https://devdownin.github.io/SpectraLLM/) · [Argos suite](https://devdownin.github.io/Argos/) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
 
@@ -124,7 +124,7 @@ Full list: [`.env.example`](https://github.com/devdownin/SpectraLLM/blob/main/.e
 
 **Volume.** This image reads and writes `/app/data` — the document store, the H2 database, the GGUF models, the fine-tuning jobs and the logs. In the stack it is bind-mounted to `./data`, alongside the vector index: one directory, one backup, one reset. The container runs as the non-root user `spectra`, so that directory must be writable by others.
 
-**Ports.** By default every port is published on the loopback only. The web UI (80) and the API (8080) are the two you need; 8000/8091/8092 are there for diagnostics. `SPECTRA_UI_PORT`, `SPECTRA_API_PORT`, `SPECTRA_LLM_CHAT_PORT` and `SPECTRA_LLM_EMBED_PORT` move them — `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` runs Spectra beside Kafka SQL Explorer and Kex-anHarness.
+**Ports.** By default every port is published on the loopback only. The web UI (80) and the API (8080) are the two you need; 8000/8091/8092 are there for diagnostics. `SPECTRA_UI_PORT`, `SPECTRA_API_PORT`, `SPECTRA_LLM_CHAT_PORT` and `SPECTRA_LLM_EMBED_PORT` move them — `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` runs it beside Argos Explorer and Argos Supervisor.
 
 ---
 
@@ -165,9 +165,7 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 | [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) | Complete walkthrough of the web interface |
 | [Cleanup module](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md) | Read-only duplicate, near-copy and old-version analysis, SharePoint Online included |
 
-## The Argos suite
-
-**Argos RAG** (`AS-RAG`) is one of the five applications of the [Argos suite](https://devdownin.github.io/Argos/) ([project overview](https://github.com/devdownin/Argos/blob/main/argos.md)): [Argos Portal](https://github.com/devdownin/Argos) (`AS-PTL`), [Argos Architect](https://github.com/devdownin/myarchitect) (`AS-ARC`), [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) (`AS-EXP`), [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) (`AS-SUP`), and **Argos RAG** (`AS-RAG`).
+## Run it with Argos Explorer and Argos Supervisor
 
 <!-- ecosystem:start -->
 ### Quick-Launch Docker Hub Stack
