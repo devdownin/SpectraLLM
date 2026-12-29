@@ -105,7 +105,7 @@ Démarrez le service d'entraînement avec `./scripts/start.sh --trainer`. Un pro
 
 Deux portes, toutes deux sous votre contrôle :
 
-- **Un serveur MCP, en lecture seule et désactivé par défaut.** Six outils permettent à un assistant de chercher, interroger, lister et lire les documents, avec leurs citations. Chaque appelant peut avoir sa clé, ses collections et sa limite de débit. Activez-le avec `SPECTRA_MCP_ENABLED=true` et une clé d'API.
+- **Un serveur MCP, en lecture seule et désactivé par défaut.** Six outils permettent à un assistant de chercher, interroger, lister et lire les documents, avec leurs citations. Des ressources donnent l'état du service et les collections, et deux prompts guident une réponse sourcée. Chaque appelant peut avoir sa clé, ses collections et sa limite de débit, et une page de navigateur est refusée tant que vous n'autorisez pas son origine. Activez-le avec `SPECTRA_MCP_ENABLED=true` et une clé d'API.
 - **Une passerelle compatible OpenAI sur `/v1`.** Vos outils internes utilisent le modèle local par une adresse limitée en débit et mesurée, sans atteindre directement le serveur de modèles.
 
 ## Sous le capot
@@ -127,7 +127,7 @@ flowchart LR
 | Couche | Technologies |
 |---|---|
 | **Backend** | Java 25, Spring Boot 4.1, Spring AI 2.0 (MCP), H2, Micrometer |
-| **Recherche** | Qdrant 1.20, BM25 persisté, fusion RRF, reclassement ONNX dans la JVM |
+| **Recherche** | Qdrant 1.21, BM25 persisté, fusion RRF, reclassement ONNX dans la JVM |
 | **Modèles** | llama.cpp, Qwen2.5-7B-Instruct et nomic-embed-text par défaut, Unsloth ou PEFT pour l'entraînement |
 | **Interface** | React 19, TypeScript, Vite, Tailwind CSS, en français et en anglais |
 

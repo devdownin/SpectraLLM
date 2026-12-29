@@ -302,8 +302,26 @@ sources par Spectra.
 `spectra_search`, `spectra_ask`, `spectra_list_documents`, `spectra_preview_document`,
 `spectra_read_document` et `spectra_status`. Activation par `SPECTRA_MCP_ENABLED`, et seulement si
 `SPECTRA_API_KEY` est défini (sinon `/mcp` répond 503). `SPECTRA_MCP_CALLERS_JSON` donne à chaque
-appelant sa clé et ses collections autorisées ; un seau à jetons limite le débit ; les 500 derniers
-appels sont consultables sur `GET /api/mcp/calls`.
+appelant sa clé et ses collections autorisées ; un seau à jetons par appelant limite le débit (un seul
+seau pour l'instance en mode clé unique) ; les 500 derniers appels sont consultables sur
+`GET /api/mcp/calls`.
+
+Trois ressources, au même périmètre et au même quota que les outils (`SpectraMcpResources`) :
+
+| URI | Contenu |
+|---|---|
+| `spectra://status` | État du modèle, des embeddings, du magasin vectoriel et des services facultatifs |
+| `spectra://collections` | Collections visibles par l'appelant |
+| `spectra://collections/{collection}/documents` | Documents d'une collection autorisée et leur nombre de chunks |
+
+Deux prompts (`SpectraMcpPrompts`), qui n'appellent pas le modèle : `spectra_ground_answer(question,
+collection?)` pour une réponse sourcée, `spectra_argos_lookup(componentId, docType?)` pour les
+documents ARGOS d'un composant.
+
+Toute requête portant un en-tête `Origin` absent de `spectra.mcp.allowed-origins` reçoit un 403
+(protection contre le DNS rebinding) ; un client sans `Origin` n'est pas concerné. La liste se règle
+par `SPECTRA_MCP_ALLOWED_ORIGINS`, séparée par des virgules et vide par défaut. Le fichier Compose ne
+transmet pas encore cette variable au conteneur : l'ajouter à `environment` dans une surcouche.
 
 ---
 
