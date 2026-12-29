@@ -1,6 +1,6 @@
 # Manuel Utilisateur : Argos RAG (anciennement SpectraLLM)
 
-> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG**
+> Guide d'[Argos RAG](../../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
 
 Argos RAG vous permet de créer votre propre assistant d'intelligence artificielle spécialisé dans **votre domaine métier**, à partir de vos propres documents. L'assistant fonctionne **entièrement en local** — aucune donnée ne quitte votre poste.
 

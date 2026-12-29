@@ -271,6 +271,32 @@ class QdrantPilotIntegrationTest {
         org.mockito.Mockito.verifyNoInteractions(fts);
     }
 
+    /** Une collection sans effort (créée avant Qdrant 1.21) le reçoit ; une valeur choisie est gardée. */
+    @Test
+    void existingCollectionsAdoptIndexingEffortOnceAndKeepAnOperatorChoice() {
+        String url = System.getenv("SPECTRA_TEST_QDRANT_URL");
+        var http = WebClient.builder().baseUrl(url).build();
+        String name = "effort_" + UUID.randomUUID().toString().replace("-", "");
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        new QdrantStore(http, url, mapper, new SimpleMeterRegistry()).resolve(name, Map.of());
+        assertThat(indexingEffort(http, name)).isNull();
+
+        new QdrantStore(http, url, mapper, new SimpleMeterRegistry()).resolve(name, Map.of());
+        assertThat(indexingEffort(http, name)).isEqualTo("high");
+
+        var other = new QdrantStore(http, url, mapper, new SimpleMeterRegistry());
+        other.configureIndexingEffort("low");
+        other.resolve(name, Map.of());
+        assertThat(indexingEffort(http, name)).isEqualTo("high");
+    }
+
+    private static Object indexingEffort(WebClient http, String name) {
+        var body = http.get().uri("/collections/spectra_data_" + name).retrieve().bodyToMono(Map.class)
+                .block(Duration.ofSeconds(15));
+        var config = (Map<?, ?>) ((Map<?, ?>) body.get("result")).get("config");
+        return ((Map<?, ?>) config.get("hnsw_config")).get("indexing_effort");
+    }
+
     @Test
     void gedSignalsOrderResults_ignoreFutureDates_andSurviveReindexing() {
         String url = System.getenv("SPECTRA_TEST_QDRANT_URL");

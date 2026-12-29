@@ -55,6 +55,9 @@ spectra:
   qdrant:
     base-url: ${SPECTRA_QDRANT_BASE_URL:http://qdrant:6333}
     api-key: ${SPECTRA_QDRANT_API_KEY:}
+    # Précision des graphes PiPNN (Qdrant >= 1.21) posée sur les collections antérieures :
+    # low, medium, high ou xhigh.
+    indexing-effort: ${SPECTRA_QDRANT_INDEXING_EFFORT:high}
     hybrid-strategy: ${SPECTRA_QDRANT_HYBRID_STRATEGY:rrf}
     rrf-k: ${SPECTRA_QDRANT_RRF_K:60}
     lexical-candidates: ${SPECTRA_QDRANT_LEXICAL_CANDIDATES:0}

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The « Ecosystem » section three repositories share, checked against one definition.
 
-Argos Explorer, Argos RAG and Argos Supervisor each present the other two — in their README
-(EN and FR) and on their Docker Hub page — with the same table, the same ports and the same
-command to run the three together. Written by hand three times, those copies drift on the first
+Argos Explorer, Argos RAG and Argos Supervisor each present the other two on their Docker Hub
+page (Argos RAG in its README as well) with the same table, the same ports and the same command
+to run the three together. The READMEs of Argos Explorer and Argos Supervisor no longer carry it:
+each presents its own product, and the suite is presented once, in the Argos repository. Written by hand three times, those copies drift on the first
 edit made in one repository only: a renamed image, a moved port, a licence written two ways.
 That is the state this section was introduced to end, so it is generated, not maintained.
 
@@ -84,8 +85,6 @@ TEXT = {
 # which resolves no relative link.
 REPOSITORIES = [
     ("docs/check-ecosystem.py", "kafka", [
-        ("README.md", "en"),
-        ("README.fr.md", "fr"),
         ("docs/DOCKERHUB.md", "en"),
     ]),
     ("deploy/docker/hub/spectrallm.md", "spectra", [
@@ -94,8 +93,6 @@ REPOSITORIES = [
         ("deploy/docker/hub/spectrallm.md", "en"),
     ]),
     ("DOCKERHUB.md", "kex", [
-        ("README.md", "en"),
-        ("README.fr.md", "fr"),
         ("DOCKERHUB.md", "en"),
     ]),
 ]
