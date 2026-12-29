@@ -73,12 +73,15 @@ spectra:
       collection: ${SPECTRA_ARGOS_MANIFEST_SYNC_COLLECTION:argos_architecture}
       source-ids: ${SPECTRA_ARGOS_MANIFEST_SYNC_SOURCE_IDS:}
       cooldown-seconds: ${SPECTRA_ARGOS_MANIFEST_SYNC_COOLDOWN_SECONDS:15}
-  # Serveur MCP en lecture seule (outils spectra_*) sur /mcp. Exige SPECTRA_API_KEY : sans clé,
-  # ApiKeyFilter laisse tout passer, et /mcp répond alors 503 plutôt que d'exposer le corpus.
+  # Serveur MCP en lecture seule (outils spectra_*, resources, prompts) sur /mcp. Exige SPECTRA_API_KEY :
+  # sans clé, ApiKeyFilter laisse tout passer, et /mcp répond alors 503 plutôt que d'exposer le corpus.
   mcp:
     enabled: ${SPECTRA_MCP_ENABLED:false}
-    # Seau à jetons unique pour l'instance (Spectra n'a qu'une clé : rien ne distingue deux
-    # agents). Le refus dit combien attendre. 0 appel/minute désactive la limite.
+    # Origines navigateur autorisées (séparées par des virgules) pour /mcp ; tout en-tête Origin
+    # non listé reçoit 403 (protection DNS rebinding MCP). Les clients CLI/serveur sans Origin passent.
+    allowed-origins: ${SPECTRA_MCP_ALLOWED_ORIGINS:}
+    # Seau à jetons par appelant (via SPECTRA_MCP_CALLERS_JSON) ou seau d'instance en mode clé unique.
+    # Le refus dit combien attendre. 0 appel/minute désactive la limite.
     rate-limit:
       calls-per-minute: ${SPECTRA_MCP_RATE_LIMIT_PER_MINUTE:60}
       burst: ${SPECTRA_MCP_RATE_LIMIT_BURST:10}

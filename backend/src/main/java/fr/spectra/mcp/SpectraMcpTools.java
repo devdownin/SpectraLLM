@@ -93,7 +93,7 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_search", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             Retrieve the passages of the indexed corpus most relevant to a question, with their
             source file and scores. Does not call the language model: use it to find and cite
@@ -114,10 +114,11 @@ public class SpectraMcpTools {
             @McpToolParam(required = false, description = "Optional Argos document type to scope the search (e.g. 'DEX', 'DAT', 'DAA', 'SPEC', 'ADR', 'PR_IMPACT', 'POSTMORTEM', 'RUNBOOK')")
             String docType,
             McpSyncServerExchange exchange) {
-        return journal.record("spectra_search", arguments("question", question, "collection", collection,
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_search", arguments("question", question, "collection", collection,
                         "maxPassages", maxPassages, "componentId", componentId, "docType", docType),
                 () -> McpToolFailure.guard("spectra_search", () -> {
-            String coll = authorizedCollection(collection, exchange);
+            String coll = authorizedCollection(collection, caller);
             String wantedComp = normalizeFilter(componentId);
             String wantedType = normalizeFilter(docType);
             RetrievalFilter filter = null;
@@ -138,7 +139,7 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_ask", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             Answer a question with retrieval-augmented generation over the indexed corpus, and
             return the answer with the passages it was grounded on. Slower than spectra_search
@@ -151,9 +152,10 @@ public class SpectraMcpTools {
             String collection,
             @McpToolParam(required = false, description = "Context passages, 1 to 20; default 5")
             Integer maxPassages, McpSyncServerExchange exchange) {
-        return journal.record("spectra_ask", arguments("question", question, "collection", collection, "maxPassages", maxPassages),
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_ask", arguments("question", question, "collection", collection, "maxPassages", maxPassages),
                 () -> McpToolFailure.guard("spectra_ask", () -> {
-            String coll = authorizedCollection(collection, exchange);
+            String coll = authorizedCollection(collection, caller);
             QueryResponse response = ragService.query(request(question, coll, clamp(maxPassages)));
             return new AskResult(coll, response.answer(), passages(coll, response.sources()), response.durationMs(),
                     response.rerankApplied(), response.hybridSearchApplied(), response.citations());
@@ -161,7 +163,7 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_list_documents", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             List the source files indexed in a collection with their chunk count. A collection
             that does not exist is reported as such (`collectionExists: false`) rather than
@@ -170,9 +172,10 @@ public class SpectraMcpTools {
     public DocumentList listDocuments(
             @McpToolParam(required = false, description = "Collection name; the configured default when omitted")
             String collection, McpSyncServerExchange exchange) {
-        return journal.record("spectra_list_documents", arguments("collection", collection),
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_list_documents", arguments("collection", collection),
                 () -> McpToolFailure.guard("spectra_list_documents", () -> {
-            String coll = authorizedCollection(collection, exchange);
+            String coll = authorizedCollection(collection, caller);
             // Lister ne doit pas créer : getOrCreateCollection matérialiserait une collection vide
             // sous un nom mal orthographié, et la réponse dirait « aucun document » au lieu de
             // « cette collection n'existe pas ».
@@ -186,7 +189,7 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_preview_document", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             Return the first indexed chunks of one document, identified by its SHA-256. At most
             12 chunks of 2000 characters; `truncated` says the document holds more.
@@ -194,9 +197,9 @@ public class SpectraMcpTools {
     public DocumentPreview previewDocument(
             @McpToolParam(description = "SHA-256 of the document, as listed in the document registry")
             String sha256, McpSyncServerExchange exchange) {
-        return journal.record("spectra_preview_document", arguments("sha256", sha256),
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_preview_document", arguments("sha256", sha256),
                 () -> McpToolFailure.guard("spectra_preview_document", () -> {
-            McpCaller caller = McpCaller.from(exchange);
             GedService.DocumentPreview preview = caller.scoped()
                     ? gedService.preview(sha256, caller.collections()) : gedService.preview(sha256);
             return new DocumentPreview(sha256, preview.chunks(), preview.truncated());
@@ -204,7 +207,7 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_read_document", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             Read indexed text from the exact document revision returned by spectra_search or spectra_ask.
             Use aroundChunk to start near a cited chunk, or pass nextCursor back as cursor to continue.
@@ -215,9 +218,10 @@ public class SpectraMcpTools {
             @McpToolParam(required = false, description = "Continuation cursor from the previous page") String cursor,
             @McpToolParam(required = false, description = "Character budget between 256 and 16000, default 4000")
             Integer maxChars, McpSyncServerExchange exchange) {
-        return journal.record("spectra_read_document", Map.of(), () -> McpToolFailure.guard("spectra_read_document", () -> {
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_read_document", Map.of(), () -> McpToolFailure.guard("spectra_read_document", () -> {
             var ref = McpDocumentRead.parseReference(documentId);
-            McpCaller.from(exchange).requireCollection(ref.collection());
+            caller.requireCollection(ref.collection());
             String collectionId = chromaDbClient.listCollections().stream()
                     .filter(collection -> ref.collection().equals(collection.get("name")))
                     .map(collection -> collection.get("id"))
@@ -229,15 +233,15 @@ public class SpectraMcpTools {
     }
 
     @McpTool(name = "spectra_status", annotations = @McpTool.McpAnnotations(
-            readOnlyHint = true, destructiveHint = false, openWorldHint = false),
+            readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             description = """
             Report whether each service Spectra depends on (language model, embeddings, vector
             store, and the optional layout parser and reranker) is reachable. Check it before
             concluding that an empty answer means the corpus holds nothing.
             """)
     public SystemStatusResponse status(McpSyncServerExchange exchange) {
-        McpCaller.from(exchange);
-        return journal.record("spectra_status", Map.of(), statusController::getStatus);
+        McpCaller caller = McpCaller.from(exchange);
+        return journal.record(caller.id(), "spectra_status", Map.of(), statusController::getStatus);
     }
 
     /** Paires nom/valeur, nulles comprises : le journal écarte lui-même les absentes. */
@@ -304,8 +308,7 @@ public class SpectraMcpTools {
                 .anyMatch(c -> name.equals(c.get("name")));
     }
 
-    private String authorizedCollection(String collection, McpSyncServerExchange exchange) {
-        McpCaller caller = McpCaller.from(exchange);
+    private String authorizedCollection(String collection, McpCaller caller) {
         String resolved = collection == null || collection.isBlank() ? defaultCollection : collection.trim();
         if ((collection == null || collection.isBlank()) && caller.scoped()
                 && !caller.collections().contains(resolved) && caller.collections().size() == 1) {

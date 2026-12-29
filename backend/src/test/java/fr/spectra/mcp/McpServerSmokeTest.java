@@ -114,4 +114,52 @@ class McpServerSmokeTest {
                 .header("X-API-Key", "alice-key").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(rest.statusCode()).isEqualTo(401);
     }
+
+    @Test
+    void resourcesAndPromptsAreServedOverStreamableHttp() throws Exception {
+        var init = post("""
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
+                "capabilities":{},"clientInfo":{"name":"primitives","version":"1"}}}""", null, "alice-key");
+        assertThat(init.statusCode()).isEqualTo(200);
+        String session = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+        post("""
+                {"jsonrpc":"2.0","method":"notifications/initialized"}""", session, "alice-key");
+
+        var resources = post("""
+                {"jsonrpc":"2.0","id":2,"method":"resources/list"}""", session, "alice-key");
+        assertThat(resources.statusCode()).isEqualTo(200);
+        assertThat(resources.body()).contains("spectra://status", "spectra://collections");
+
+        var templates = post("""
+                {"jsonrpc":"2.0","id":3,"method":"resources/templates/list"}""", session, "alice-key");
+        assertThat(templates.statusCode()).isEqualTo(200);
+        assertThat(templates.body()).contains("spectra://collections/{collection}/documents");
+
+        var prompts = post("""
+                {"jsonrpc":"2.0","id":4,"method":"prompts/list"}""", session, "alice-key");
+        assertThat(prompts.statusCode()).isEqualTo(200);
+        assertThat(prompts.body()).contains("spectra_ground_answer", "spectra_argos_lookup");
+
+        var rendered = post("""
+                {"jsonrpc":"2.0","id":5,"method":"prompts/get","params":{"name":"spectra_argos_lookup","arguments":{"componentId":"order-service","docType":"DEX"}}}""",
+                session, "alice-key");
+        assertThat(rendered.statusCode()).isEqualTo(200);
+        assertThat(rendered.body()).contains("order-service", "DEX", "spectra_search");
+    }
+
+    @Test
+    void unapprovedBrowserOriginIsRejectedWith403() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .header("Accept", ACCEPT)
+                .header("Origin", "https://untrusted.example")
+                .header("X-API-Key", "alice-key")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"jsonrpc":"2.0","id":1,"method":"tools/list"}"""))
+                .build();
+        HttpResponse<String> response = http.send(req, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(response.body()).contains("mcp_origin_forbidden");
+    }
 }

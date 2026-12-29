@@ -79,10 +79,10 @@ ARGOS RAG unifies **document governance, transparent hybrid retrieval, local fin
 - **Single-File GGUF Export & Lineage:** exports quantized GGUF (`Q8_0` default, `Q5_K_M`, `Q4_K_M`) with `<model>.gguf.lineage.json` version lineage, served locally by dual `llama-server` (`Qwen2.5-7B-Instruct-Q4_K_M` + `nomic-embed-text-v1.5.Q4_K_M`, `q8_0` KV cache).
 
 ### Read-Only MCP Server, Governed OpenAI Gateway & ARGOS Integration
-- **6 Read-Only MCP Tools (`/mcp`):** opt-in (`SPECTRA_MCP_ENABLED=true`), requires `SPECTRA_API_KEY`, per-caller keys & allowed collections (`SPECTRA_MCP_CALLERS_JSON`), per-caller rate limiting, call journal (`GET /api/mcp/calls`), and unbuffered Nginx air-gap proxying:
-  - `spectra_search(question, collection?, maxPassages?, componentId?, docType?)` — hybrid passages & scores (no LLM call), scoped by ARGOS component & doc type.
-  - `spectra_ask(question, collection?, maxPassages?)` — grounded RAG answer + passages + `CitationReport`.
-  - `spectra_list_documents(collection?)`, `spectra_preview_document(sha256)`, `spectra_read_document(documentId, aroundChunk?, cursor?, maxChars?)`, and `spectra_status()`.
+- **Read-Only MCP Server (`/mcp`):** opt-in (`SPECTRA_MCP_ENABLED=true`), fail-closed without `SPECTRA_API_KEY` (`503`), `Origin` allowlist protection against DNS rebinding (`SPECTRA_MCP_ALLOWED_ORIGINS`, `403`), per-caller keys & allowed collections (`SPECTRA_MCP_CALLERS_JSON`), per-caller rate limiting, call journal (`GET /api/mcp/calls`), and unbuffered Nginx air-gap proxying:
+  - **6 Read-Only Tools:** `spectra_search(question, collection?, maxPassages?, componentId?, docType?)`, `spectra_ask(question, collection?, maxPassages?)`, `spectra_list_documents(collection?)`, `spectra_preview_document(sha256)`, `spectra_read_document(documentId, aroundChunk?, cursor?, maxChars?)`, and `spectra_status()` (all annotated `readOnlyHint=true, idempotentHint=true`).
+  - **3 Resources & Templates:** `spectra://status`, `spectra://collections`, `spectra://collections/{collection}/documents` (caller-scoped).
+  - **2 Guided Prompts:** `spectra_ground_answer(question, collection?)` and `spectra_argos_lookup(componentId, docType?)`.
 - **Governed OpenAI-Compatible Gateway (`/v1`):** `GET /v1/models` and `POST /v1/chat/completions` (blocking + SSE streaming) authenticated via `X-API-Key`/`Bearer`, rate-limited, and metered in Prometheus — never exposing `llama-server` directly.
 - **Native ARGOS Sync & Freshness:** safe scalar-only parser for `argos-rag-doc/v1` YAML frontmatter, opt-in Kafka listener on `argos.manifests.published` (`SPECTRA_ARGOS_MANIFEST_SYNC_ENABLED`), and pure-SQL `GET /api/sources/argos-freshness` inventory.
 
@@ -260,7 +260,7 @@ See [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md) for the detailed roadmap.
 |---|---|
 | **Implemented** | 100% local hybrid RAG (Qdrant `v1.20.3`, INT8/TurboQuant, BM25+RRF, native hybrid, in-JVM ONNX cross-encoder, exact-ID expansion, 3 adaptive routing strategies + composable pipeline modules, `CitationVerifier`, `RagQueryCache`), GED lifecycle, optional read-only Cleanup ("Désherber") for local + SharePoint Online |
 | **Implemented** | Multi-format ingestion + PDF OCR + 4 synchronized connectors (Local, S3/MinIO, Web/Sitemap, SharePoint Online), streaming SFT/DPO & QLoRA/DPO fine-tuning to quantized GGUF (`Q4_K_M`/`Q5_K_M`/`Q8_0`) with model lineage, Playground Trace / A/B comparison / RAG Advisor / offline RAGAS CI gate |
-| **Implemented** | Read-only MCP server (6 `spectra_*` tools, per-caller keys/collections/rate limits, Nginx air-gap proxy), governed OpenAI `/v1` gateway, `argos-rag-doc/v1` frontmatter parser, Kafka `argos.manifests.published` sync, `GET /api/sources/argos-freshness` |
+| **Implemented** | Read-only MCP server (6 `spectra_*` tools, 3 resources/templates, 2 prompts, `Origin` check, per-caller keys/collections/rate limits, Nginx air-gap proxy), governed OpenAI `/v1` gateway, `argos-rag-doc/v1` frontmatter parser, Kafka `argos.manifests.published` sync, `GET /api/sources/argos-freshness` |
 | **In Progress** | Real-corpus retrieval benchmark calibration (`retrieval_eval.py`), live CI RAGAS judge runs (`--mode live`), field validation of SharePoint Cleanup & quantization quality retention |
 | **Planned** | Multi-user OIDC/JWT authentication, RBAC & per-document ACLs in RAG and MCP; Confluence, Google Drive & OneDrive connectors; versioned DB migrations (Flyway/Liquibase) |
 | **Under Consideration** | Multi-instance horizontal scaling (PostgreSQL replacing H2, distributed lexical index), team workspaces, knowledge-graph multi-hop RAG, multimodal image/diagram indexing, OpenTelemetry distributed tracing |
