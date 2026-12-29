@@ -15,6 +15,8 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+## [0.30.0] — 2026-12-29
+
 ### Ajouté — Serveur MCP
 
 - **Ressources et prompts :** `spectra://status`, `spectra://collections` et `spectra://collections/{collection}/documents` ; prompts `spectra_ground_answer` et `spectra_argos_lookup` (#577).
