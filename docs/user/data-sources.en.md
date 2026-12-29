@@ -1,6 +1,6 @@
 # Synchronized Data Sources
 
-> Part of the [ARGOS suite](https://devdownin.github.io/Argos/) (`AS-RAG`): [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG** · [Argos Pocket](https://github.com/devdownin/kex-pocket)
+> Guide to [Argos RAG](../../README.md), part of the [ARGOS suite](https://devdownin.github.io/Argos/).
 
 The **Data → Connectors** (`/sources`) page feeds the RAG corpus from a server folder, an S3/MinIO bucket, a website/sitemap, or a SharePoint Online library. One-off file and URL uploads remain available under **Ingestion**.
 

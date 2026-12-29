@@ -1,6 +1,6 @@
 # Architecture d'Argos RAG (anciennement SpectraLLM)
 
-> Fait partie de la [suite Argos](https://devdownin.github.io/Argos/) (`AS-RAG`) : [Argos Portal](https://github.com/devdownin/Argos) · [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) · [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) · [Argos Architect](https://github.com/devdownin/myarchitect) · **Argos RAG** · [Argos Pocket](https://github.com/devdownin/kex-pocket)
+> Guide d'[Argos RAG](../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
 
 Ce document est la **référence technique unique** d'Argos RAG (dépôt `SpectraLLM`). Il décrit ce qui tourne, ce que fait
 chaque composant et comment les données circulent. L'historique des changements est dans le

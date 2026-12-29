@@ -64,7 +64,7 @@ Keep this image and `compagnonsdudev/spectrallm` on the **same tag**: they are b
 - [Architecture (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md)
 - [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) · [FR](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.fr.md)
 
-Part of the [Argos suite](https://devdownin.github.io/Argos/) (`AS-RAG`) and published under `compagnonsdudev` alongside [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) and [Argos Supervisor](https://github.com/devdownin/Kex-anHarness): see the [backend image's page](https://hub.docker.com/r/compagnonsdudev/spectrallm).
+The full presentation is on the [backend image's page](https://hub.docker.com/r/compagnonsdudev/spectrallm). Argos RAG is part of the [ARGOS suite](https://github.com/devdownin/Argos).
 
 **License:** GNU AGPL-3.0 — [full text](https://github.com/devdownin/SpectraLLM/blob/main/LICENSE).
 
