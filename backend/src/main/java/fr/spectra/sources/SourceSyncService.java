@@ -155,6 +155,63 @@ public class SourceSyncService {
         return documents.findById(documentId).filter(d -> d.sourceId.equals(sourceId))
                 .map(SourceDocument::toDto).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Source document not found"));
     }
+
+    /**
+     * Inventaire de fraîcheur par composant Argos ({@code argos_component_id}) calculé en base
+     * sans interroger Qdrant : permet à Argos Supervisor de comparer le {@code argos_commit_sha}
+     * indexé dans Argos RAG au commit du manifeste en vigueur (détection {@code STALE}/{@code MISSING}).
+     */
+    public List<SourceModels.ArgosComponentFreshness> argosFreshness(String collection) {
+        String wantedCollection = collection == null || collection.isBlank() ? null : collection.strip();
+        Map<String, String> collectionBySource = new LinkedHashMap<>();
+        for (SourceInstance instance : sources.findAllByOrderByNameAsc()) {
+            if (wantedCollection == null || wantedCollection.equals(instance.collection)) {
+                collectionBySource.put(instance.id, instance.collection);
+            }
+        }
+        if (collectionBySource.isEmpty()) {
+            return List.of();
+        }
+        List<SourceDocument> indexed = documents.findBySourceIdInAndIndexedAtIsNotNull(List.copyOf(collectionBySource.keySet()));
+        Map<String, List<SourceDocument>> grouped = new java.util.TreeMap<>();
+        for (SourceDocument doc : indexed) {
+            if (doc.argosComponentId == null || doc.argosComponentId.isBlank()) {
+                continue;
+            }
+            String col = collectionBySource.getOrDefault(doc.sourceId, "");
+            String key = doc.argosComponentId.strip() + "\u0000" + col;
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(doc);
+        }
+        List<SourceModels.ArgosComponentFreshness> result = new ArrayList<>(grouped.size());
+        for (Map.Entry<String, List<SourceDocument>> entry : grouped.entrySet()) {
+            List<SourceDocument> docs = entry.getValue();
+            SourceDocument sample = docs.getFirst();
+            String componentId = sample.argosComponentId.strip();
+            String col = collectionBySource.getOrDefault(sample.sourceId, "");
+            java.util.Set<String> docTypes = new java.util.TreeSet<>();
+            Instant latestIndexed = null;
+            Instant latestCommitAt = null;
+            String latestCommitSha = null;
+            for (SourceDocument doc : docs) {
+                if (doc.argosDocType != null && !doc.argosDocType.isBlank()) {
+                    docTypes.add(doc.argosDocType.strip().toUpperCase(Locale.ROOT));
+                }
+                if (doc.indexedAt != null && (latestIndexed == null || doc.indexedAt.isAfter(latestIndexed))) {
+                    latestIndexed = doc.indexedAt;
+                }
+                if (doc.argosCommitSha != null && !doc.argosCommitSha.isBlank()) {
+                    if (latestCommitSha == null
+                            || (doc.indexedAt != null && (latestCommitAt == null || doc.indexedAt.isAfter(latestCommitAt)))) {
+                        latestCommitSha = doc.argosCommitSha.strip();
+                        latestCommitAt = doc.indexedAt;
+                    }
+                }
+            }
+            result.add(new SourceModels.ArgosComponentFreshness(
+                    componentId, col, latestCommitSha, List.copyOf(docTypes), docs.size(), latestIndexed));
+        }
+        return List.copyOf(result);
+    }
     public synchronized void delete(String id) {
         SourceInstance source = source(id); idle(source);
         // Disable first: a partial cleanup is visible and can be safely retried.
@@ -296,6 +353,25 @@ public class SourceSyncService {
                 if (filename != null && filename.toLowerCase(Locale.ROOT).matches(".*\\.(html?|md|markdown|pdf)$")) {
                     metadata.put("structureVersion", "1");
                 }
+                byte[] indexContent = item.content();
+                if (ArgosFrontmatterParser.isMarkdownFilename(filename)) {
+                    ArgosFrontmatterParser.Parsed parsed = ArgosFrontmatterParser.parse(item.content());
+                    if (parsed.argosDocument()) {
+                        document.argosComponentId = SourceSupport.bounded(parsed.componentId(), 128);
+                        document.argosDocType = SourceSupport.bounded(parsed.docType(), 32);
+                        document.argosCommitSha = SourceSupport.bounded(parsed.commitSha(), 128);
+                        metadata.putAll(parsed.metadata());
+                        indexContent = parsed.cleanContent();
+                    } else {
+                        document.argosComponentId = null;
+                        document.argosDocType = null;
+                        document.argosCommitSha = null;
+                    }
+                } else {
+                    document.argosComponentId = null;
+                    document.argosDocType = null;
+                    document.argosCommitSha = null;
+                }
                 String metadataJson = json.writeValueAsString(metadata);
                 String fingerprint = SourceSupport.hash(SourceSupport.hash(item.content()) + "\n" + metadataJson);
                 if (fingerprint.equals(document.fingerprint) && document.indexedAt != null) {
@@ -312,8 +388,8 @@ public class SourceSyncService {
                 job.revision = item.revision();
                 job.fingerprint = fingerprint;
                 job.metadataJson = metadataJson;
-                job.content = item.content();
-                enqueue(job, item.content().length);
+                job.content = indexContent;
+                enqueue(job, indexContent.length);
             }
 
             @Override public void deleted(String externalId) throws Exception {

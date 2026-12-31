@@ -1,5 +1,7 @@
 # Cleanup Module (« Désherber »)
 
+> Guide to [Argos RAG](../../README.md), part of the [ARGOS suite](https://devdownin.github.io/Argos/).
+
 The **Cleanup** page (`/cleanup`) analyzes local server folders and **SharePoint Online** document libraries to surface **exact copies**, **text near-copies**, and **old versions**, then produces an actionable review and export (`CSV`, `XLSX`, `archive.xlsx`).
 
 > 🌍 Version française : **[cleaning.fr.md](cleaning.fr.md)**.

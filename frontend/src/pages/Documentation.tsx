@@ -1029,7 +1029,7 @@ const sectionPersonalisation = () => (
           <p className="text-green-400"># Search the logs</p>
           <p>docker compose logs spectra-api | grep "ALERTE REGISTRE"</p>
           <p className="text-green-400 mt-2"># Check the active model on the server side</p>
-          <p>curl http://localhost:8081/v1/models | jq '.data[].id'</p>
+          <p>curl http://localhost:8089/v1/models | jq '.data[].id'</p>
         </div>
       </div>
     </div>
@@ -1445,7 +1445,7 @@ const sectionTroubleshooting = () => (
           {
             q: "'REGISTRY/SERVER ALERT' warning in the logs?",
             a: 'The model activated in the registry (registry.json) does not match what llama-server is serving. Restart llama-server with the correct GGUF file, or activate the correct model in Model Hub.',
-            code: 'curl http://localhost:8081/v1/models | jq \'.data[].id\'',
+            code: 'curl http://localhost:8089/v1/models | jq \'.data[].id\'',
           },
           {
             q: 'DPO export returns 0 pairs?',

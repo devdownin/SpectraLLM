@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Argos RAG">
+  <rect width="512" height="512" rx="96" fill="#0B1220"/>
+  <g>
+    <path d="M 124 96 L 280 96 L 348 164 L 348 416 L 124 416 Z" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linejoin="round"/>
+    <path d="M 280 96 L 280 164 L 348 164 Z" fill="#A78BFA" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="20" stroke-linejoin="round"/>
+    <line x1="168" y1="212" x2="292" y2="212" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+    <line x1="168" y1="266" x2="304" y2="266" stroke="#A78BFA" stroke-width="26" stroke-linecap="round"/>
+    <line x1="168" y1="320" x2="244" y2="320" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="364" cy="356" r="80" fill="#7C5CFF" stroke="#0B1220" stroke-width="18"/>
+    <path d="M 364 310 L 376 344 L 410 356 L 376 368 L 364 402 L 352 368 L 318 356 L 352 344 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

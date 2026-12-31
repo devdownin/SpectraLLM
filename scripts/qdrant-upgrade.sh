@@ -6,9 +6,9 @@
 # POURQUOI
 # Qdrant n'accepte pas de sauter des versions mineures, même sur un seul nœud : chaque
 # version mineure applique ses migrations de stockage et ne garantit la lecture que des
-# données de la mineure précédente. Passer de 1.16.3 à 1.20.3 d'un coup peut donc laisser
+# données de la mineure précédente. Passer de 1.16.3 à 1.21.0 d'un coup peut donc laisser
 # des migrations non appliquées. On passe par le dernier correctif de chaque mineure :
-#   v1.16.3 → v1.17.1 → v1.18.3 → v1.19.2 → v1.20.3
+#   v1.16.3 → v1.17.1 → v1.18.3 → v1.19.2 → v1.20.4 → v1.21.0
 #
 # CE QUE FAIT LE SCRIPT
 #   1. arrête spectra-api (seul écrivain de l'index) et le service qdrant ;
@@ -36,7 +36,7 @@ cd "$SCRIPT_DIR/.."
 source "$SCRIPT_DIR/lib/compose.sh"
 
 # Dernier correctif de chaque version mineure, dans l'ordre de passage.
-CHAIN=(v1.16.3 v1.17.1 v1.18.3 v1.19.2 v1.20.3)
+CHAIN=(v1.16.3 v1.17.1 v1.18.3 v1.19.2 v1.20.4 v1.21.0)
 LEGACY_DEFAULT=v1.16.3
 DATA_DIR="data/qdrant"
 MARKER="data/qdrant-version"

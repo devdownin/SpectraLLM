@@ -1,4 +1,4 @@
-<!-- short: SpectraLLM web interface — React UI for the local RAG and fine-tuning stack -->
+<!-- short: Argos RAG (formerly SpectraLLM) web interface — React UI for the local RAG stack -->
 <!--
   Page de présentation Docker Hub de compagnonsdudev/spectrallm-frontend.
   Poussée par .github/workflows/docker-publish.yml (job « describe »).
@@ -9,13 +9,13 @@
   le projet — plutôt que d'en dupliquer le contenu, qui divergerait.
 -->
 
-<img src="https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/logo.png" alt="Spectra LLM" width="280">
+<img src="https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/brand/rag.svg" alt="Argos RAG" width="96">
 
-### The web interface of Spectra LLM — React 19, served by Nginx.
+### The web interface of Argos RAG (formerly SpectraLLM) — React 19, served by Nginx.
 
-[GitHub](https://github.com/devdownin/SpectraLLM) · [**compagnonsdudev/spectrallm** (the backend, and the project's main page)](https://hub.docker.com/r/compagnonsdudev/spectrallm) · AGPL-3.0
+[GitHub](https://github.com/devdownin/SpectraLLM) · [Argos suite](https://devdownin.github.io/Argos/) · [**compagnonsdudev/spectrallm** (the backend, and the project's main page)](https://hub.docker.com/r/compagnonsdudev/spectrallm) · AGPL-3.0
 
-![Spectra dashboard](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/dashboard.png)
+![Argos RAG Playground](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png)
 
 ---
 
@@ -50,8 +50,8 @@ and its storage layout depend on that release. Qdrant uses `data/qdrant` on a fr
 | Tag | Meaning |
 |---|---|
 | `latest` | The most recent release. |
-| `0.22` | The 0.22 series. |
-| `0.22.0` | An exact version. **Pin this in production.** |
+| `0.30` | The 0.30 series. |
+| `0.30.0` | An exact version. **Pin this in production.** |
 
 **Architectures:** `linux/amd64` and `linux/arm64`.
 
@@ -64,7 +64,7 @@ Keep this image and `compagnonsdudev/spectrallm` on the **same tag**: they are b
 - [Architecture (FR)](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md)
 - [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) · [FR](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.fr.md)
 
-Part of an ecosystem of three projects published under `compagnonsdudev` — [Kafka SQL Explorer](https://github.com/devdownin/Kafkaexplorer), SpectraLLM and [Kex-anHarness](https://github.com/devdownin/Kex-anHarness): see the [backend image's page](https://hub.docker.com/r/compagnonsdudev/spectrallm).
+The full presentation is on the [backend image's page](https://hub.docker.com/r/compagnonsdudev/spectrallm). Argos RAG is part of the [ARGOS suite](https://github.com/devdownin/Argos).
 
 **License:** GNU AGPL-3.0 — [full text](https://github.com/devdownin/SpectraLLM/blob/main/LICENSE).
 

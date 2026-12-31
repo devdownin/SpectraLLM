@@ -201,4 +201,109 @@ class SpectraMcpToolsTest {
         assertThat(next.chunks().getFirst().text()).hasSize(full.length() - 256);
         assertThat(next.nextCursor()).isNull();
     }
+
+    @Test
+    void searchScopesRetrievalFilterByArgosComponentIdAndDocType() {
+        var instances = mock(fr.spectra.sources.SourceInstanceRepository.class);
+        var docs = mock(fr.spectra.sources.SourceDocumentRepository.class);
+        tools.setSourceRepositories(instances, docs);
+
+        var src = new fr.spectra.sources.SourceInstance();
+        src.id = "src-arch";
+        src.collection = "docs";
+        when(instances.findAllByOrderByNameAsc()).thenReturn(List.of(src));
+
+        var dex = new fr.spectra.sources.SourceDocument();
+        dex.id = "doc-dex";
+        dex.sourceId = "src-arch";
+        dex.argosComponentId = "order-service";
+        dex.argosDocType = "DEX";
+        var dat = new fr.spectra.sources.SourceDocument();
+        dat.id = "doc-dat";
+        dat.sourceId = "src-arch";
+        dat.argosComponentId = "order-service";
+        dat.argosDocType = "DAT";
+        var other = new fr.spectra.sources.SourceDocument();
+        other.id = "doc-other";
+        other.sourceId = "src-arch";
+        other.argosComponentId = "billing-api";
+        other.argosDocType = "DEX";
+        when(docs.findBySourceIdInAndIndexedAtIsNotNull(List.of("src-arch"))).thenReturn(List.of(dex, dat, other));
+        when(ragService.retrieveContext(any(QueryRequest.class))).thenReturn(context(List.of(
+                new QueryResponse.Source("Relancer le consumer", dex.sourceKey(), 0.05))));
+
+        ArgumentCaptor<QueryRequest> captor = ArgumentCaptor.forClass(QueryRequest.class);
+        var result = tools.search("escalade lag", "docs", 5, "order-service", "dex", exchange);
+
+        verify(ragService).retrieveContext(captor.capture());
+        assertThat(captor.getValue().filter().sources()).containsExactly(dex.sourceKey());
+        assertThat(result.passages()).hasSize(1);
+    }
+
+    @Test
+    void searchReturnsDiagnosticNoteWhenNoIndexedArgosDocumentMatchesFilter() {
+        var instances = mock(fr.spectra.sources.SourceInstanceRepository.class);
+        var docs = mock(fr.spectra.sources.SourceDocumentRepository.class);
+        tools.setSourceRepositories(instances, docs);
+        when(instances.findAllByOrderByNameAsc()).thenReturn(List.of());
+
+        var result = tools.search("escalade", "docs", 5, "unknown-service", "DEX", exchange);
+
+        assertThat(result.passages()).isEmpty();
+        assertThat(result.note()).contains("unknown-service").contains("DEX").contains("docs");
+        verify(ragService, never()).retrieveContext(any(QueryRequest.class));
+    }
+
+    @Test
+    void searchScopesPostmortemAndRunbookAcrossMultipleSourcesInSameCollection() {
+        var instances = mock(fr.spectra.sources.SourceInstanceRepository.class);
+        var docs = mock(fr.spectra.sources.SourceDocumentRepository.class);
+        tools.setSourceRepositories(instances, docs);
+
+        var archSrc = new fr.spectra.sources.SourceInstance();
+        archSrc.id = "src-arch";
+        archSrc.collection = "docs";
+        var feedbackSrc = new fr.spectra.sources.SourceInstance();
+        feedbackSrc.id = "src-feedback";
+        feedbackSrc.collection = "docs";
+        when(instances.findAllByOrderByNameAsc()).thenReturn(List.of(archSrc, feedbackSrc));
+
+        var dex = new fr.spectra.sources.SourceDocument();
+        dex.id = "doc-dex";
+        dex.sourceId = "src-arch";
+        dex.argosComponentId = "order-service";
+        dex.argosDocType = "DEX";
+        var postmortem = new fr.spectra.sources.SourceDocument();
+        postmortem.id = "doc-pm";
+        postmortem.sourceId = "src-feedback";
+        postmortem.argosComponentId = "order-service";
+        postmortem.argosDocType = "POSTMORTEM";
+        var runbook = new fr.spectra.sources.SourceDocument();
+        runbook.id = "doc-rb";
+        runbook.sourceId = "src-feedback";
+        runbook.argosComponentId = null;
+        runbook.argosDocType = "RUNBOOK";
+        var prImpact = new fr.spectra.sources.SourceDocument();
+        prImpact.id = "doc-pr";
+        prImpact.sourceId = "src-arch";
+        prImpact.argosComponentId = "order-service";
+        prImpact.argosDocType = "PR_IMPACT";
+
+        when(docs.findBySourceIdInAndIndexedAtIsNotNull(List.of("src-arch", "src-feedback")))
+                .thenReturn(List.of(dex, postmortem, runbook, prImpact));
+        when(ragService.retrieveContext(any(QueryRequest.class))).thenReturn(context(List.of(
+                new QueryResponse.Source("Session 4821 terminée", postmortem.sourceKey(), 0.04))));
+
+        ArgumentCaptor<QueryRequest> captor = ArgumentCaptor.forClass(QueryRequest.class);
+        tools.search("verrou orders", "docs", 5, "order-service", "POSTMORTEM", exchange);
+        verify(ragService).retrieveContext(captor.capture());
+        assertThat(captor.getValue().filter().sources()).containsExactly(postmortem.sourceKey());
+
+        ArgumentCaptor<QueryRequest> rbCaptor = ArgumentCaptor.forClass(QueryRequest.class);
+        tools.search("procédure lag", "docs", 5, null, "RUNBOOK", exchange);
+        tools.search("changements PR", "docs", 5, "order-service", "PR_IMPACT", exchange);
+        verify(ragService, org.mockito.Mockito.times(3)).retrieveContext(rbCaptor.capture());
+        assertThat(rbCaptor.getAllValues().get(1).filter().sources()).containsExactly(runbook.sourceKey());
+        assertThat(rbCaptor.getAllValues().get(2).filter().sources()).containsExactly(prImpact.sourceKey());
+    }
 }

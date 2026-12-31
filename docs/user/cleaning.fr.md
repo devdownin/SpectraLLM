@@ -1,5 +1,7 @@
 # Module « Désherber » (Cleanup)
 
+> Guide d'[Argos RAG](../../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
+
 La page **Désherber** (`/cleanup`) permet d’analyser des dossiers locaux du serveur et des bibliothèques **SharePoint Online** afin d’identifier les **copies exactes**, les **quasi-copies texte** et les **anciennes versions**, puis de préparer un plan de tri exportable (`CSV`, `XLSX`, `archive.xlsx`).
 
 > 🌍 English version : **[cleaning.en.md](cleaning.en.md)**.

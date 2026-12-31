@@ -1,140 +1,189 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Spectra LLM — transformez n'importe quel document en IA experte" width="360">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rag-dark.svg">
+  <img src="docs/assets/brand/rag.svg" alt="Argos RAG" width="96">
+</picture>
 
-### Transformez vos documents en IA privée et fine-tunée avec une application tout en un.
+# Argos RAG
 
-**100 % local · Sans cloud · Sans clé API · Sans abonnement**
+### Une connaissance privée, avec ses sources
+
+**Interrogez vos propres documents. Vérifiez la source de chaque réponse. Gardez tout sur votre machine.**
 
 [![Java CI with Maven](https://github.com/devdownin/SpectraLLM/actions/workflows/ci.yml/badge.svg)](https://github.com/devdownin/SpectraLLM/actions/workflows/ci.yml)
 [![Code Coverage](https://codecov.io/gh/devdownin/SpectraLLM/branch/main/graph/badge.svg)](https://codecov.io/gh/devdownin/SpectraLLM)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/devdownin/SpectraLLM/badge)](https://securityscorecards.dev/viewer/?uri=github.com/devdownin/SpectraLLM)
 [![Docker Hub](https://img.shields.io/docker/v/compagnonsdudev/spectrallm?logo=docker&logoColor=white&label=Docker%20Hub&sort=semver)](https://hub.docker.com/r/compagnonsdudev/spectrallm)
 [![Java 25](https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white)](backend/pom.xml)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![Licence : AGPL v3](https://img.shields.io/badge/License-AGPL_v3-6D4AFF.svg)](LICENSE)
 
-[Site web](https://devdownin.github.io/SpectraLLM/) · [Démarrage rapide](#-démarrage-rapide) · [Pourquoi Spectra](#-pourquoi-spectra) · [Comment ça marche](#-comment-ça-marche) · [Documentation](#-documentation) · [Écosystème](#-écosystème) · [English](./README.md)
-
-<img src="docs/assets/dashboard.png" alt="Spectra — l'atelier local pour transformer vos documents en modèle" width="100%">
+[Site web](https://devdownin.github.io/SpectraLLM/) · [Ce que vous pouvez faire](#ce-que-vous-pouvez-faire) · [Démarrage rapide](#démarrage-rapide) · [Visite guidée](#visite-guidée) · [Pour vos agents IA](#vos-documents-pour-vos-agents-ia) · [Sous le capot](#sous-le-capot) · [Documentation](#documentation) · [English](README.md)
 
 </div>
 
 ---
 
-Le savoir de votre organisation vit dans des PDF, des documents Word, des wikis et des exports. Les LLM généralistes n'en connaissent rien — et envoyer vos documents internes à une API cloud est souvent exclu.
+La réponse existe. Elle est page 47 d'un contrat, dans un mode opératoire que personne n'a ouvert depuis mars, ou dans la troisième version d'un fichier Word. Une IA publique ne l'a jamais vue, et vous n'avez pas le droit de la lui envoyer.
 
-> **Spectra lit vos documents, y répond à vos questions, puis fine-tune un modèle local qui connaît définitivement votre domaine — exporté en un fichier unique, exécutable partout, même hors ligne.**
+Argos RAG lit ces documents sur votre propre matériel et répond à vos questions en citant les passages utilisés. Pour aller plus loin, il entraîne un modèle local à votre vocabulaire et vous le remet en un seul fichier.
 
-La plupart des outils vous donnent le RAG *ou* le fine-tuning, et vous laissent l'intégration. Spectra fait tout le parcours — automatiquement, sur votre matériel :
+![Playground d'Argos RAG : une question, la réponse et les trois documents dont elle provient](docs/assets/playground.png)
 
-```mermaid
-flowchart LR
-  A["📄 Documents<br/>PDF · DOCX · HTML · wikis<br/>local · S3 · web · SharePoint"] --> B["Ingestion<br/>parsing · chunks · embeddings"]
-  B --> C[("Qdrant + BM25<br/>GED")]
-  C --> D["RAG cité<br/>hybride · reranker"]
-  C --> E["Dataset<br/>Q&R · DPO"]
-  E --> F["Fine-tuning<br/>QLoRA / DPO"]
-  F --> G["Modèle GGUF<br/>llama.cpp · air-gap"]
-  G --> D
-```
+## Ce que vous pouvez faire
 
-Un seul `docker compose up`. Une interface web pour tout le parcours. Vos données ne quittent jamais votre machine.
+| Vous voulez… | Argos RAG vous donne |
+|---|---|
+| Trouver une réponse dans des centaines de fichiers | Une recherche par le sens et par les mots exacts à la fois, avec les passages sources sous chaque réponse |
+| Reprendre l'existant | PDF, Word, HTML, Markdown, CSV, JSON, XML, Avro, archives ZIP et adresses web |
+| Garder le tout à jour | Des dossiers locaux, espaces S3 ou MinIO, sites web et sites SharePoint Online synchronisés |
+| Comprendre une mauvaise réponse | La durée et l'effet de chaque étape, des comparaisons côte à côte et des conseils tirés des votes |
+| Obtenir un modèle qui parle votre langue | Un jeu d'entraînement issu de vos documents, puis un modèle spécialisé exporté en un seul fichier GGUF |
+| Trier des années de copies | Une analyse facultative, en lecture seule, qui repère doublons et anciennes versions sans jamais supprimer un fichier |
 
-## 🚀 Démarrage rapide
+## Démarrage rapide
+
+Il faut Docker avec Compose v2, 16 Go de mémoire et environ 5 Go de disque pour les modèles par défaut. Une carte graphique aide, sans être obligatoire.
 
 ```bash
 git clone https://github.com/devdownin/SpectraLLM.git && cd SpectraLLM
-./scripts/start.sh --first-run --hub      # Windows : scripts\start.bat --first-run --hub
+git switch --detach v0.30.0             # la version dont sont issues les images publiées
+./scripts/start.sh --first-run --hub    # télécharge modèles et images, puis ouvre le navigateur
 ```
 
-Spectra télécharge les modèles par défaut (**~4,8 Go** — 4,7 Go pour le modèle de chat, 81 Mo pour l'embedding), démarre la stack et ouvre l'interface sur **http://localhost**. Déposez un PDF sur la page Ingestion et posez vos questions. Un téléchargement interrompu reprend où il s'est arrêté : relancez la même commande.
+Déposez un PDF sur la page **Ingestion**, puis posez votre première question dans le **Playground**. Sur processeur seul, comptez 20 à 60 secondes par réponse.
 
-> **`--hub` tire les images publiées** ([`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) et [`spectrallm-frontend`](https://hub.docker.com/r/compagnonsdudev/spectrallm-frontend), `amd64` + `arm64`) au lieu de les construire : ni `mvn package`, ni build Vite sur votre machine — et plus d'échec derrière un réseau qui filtre Maven Central ou le registre npm. Retirez le drapeau pour construire depuis les sources, ce qu'il faut faire dès que vous modifiez le code.
+Les ports restent sur votre machine par défaut. Avant de partager l'instance, renseignez `SPECTRA_API_KEY` dans `.env` : sans cette clé, il n'y a aucune authentification. Sous Windows, utilisez `scripts\start.bat`.
 
-> **Prérequis :** Docker Engine 25+ (Compose v2) et 16 Go de RAM. GPU optionnel — NVIDIA, AMD/ROCm et Vulkan supportés, détection automatique. Vous préférez le pas-à-pas ? → **[Architecture § construction et démarrage](docs/ARCHITECTURE.md#15-construction-tests-et-livraison)**
+## Visite guidée
 
-> **Fine-tuning :** ajoutez `--trainer` pour qu'il soit disponible (`./scripts/start.sh --trainer`). Le moteur d'entraînement vit dans une image dédiée — plusieurs Go, torch compris — que la stack par défaut ne démarre pas. Sans ce drapeau, une soumission est refusée avec la marche à suivre.
+**Voir comment une réponse a été construite.** La trace montre chaque étape, mesurée par le serveur : reformulation de la question, recherche, tri, rédaction.
 
-## 🏆 Pourquoi Spectra
+![Algorithm Trace : durée de chaque étape et passages retenus](docs/assets/playground-trace.png)
 
-| | Spectra | LangChain | Haystack | Open WebUI |
-|---|:--------:|:---------:|:---------:|:---------:|
-| Plateforme de bout en bout | ✅ | ❌ | ❌ | ❌ |
-| RAG hybride avancé | ✅ | ⚠️ | ✅ | ❌ |
-| RAG agentique | ✅ | ⚠️ | ⚠️ | ❌ |
-| Génération de dataset synthétique | ✅ | ❌ | ❌ | ❌ |
-| Fine-tuning QLoRA | ✅ | ❌ | ❌ | ❌ |
-| DPO / apprentissage continu | ✅ | ❌ | ❌ | ❌ |
-| Évaluation de modèles intégrée | ✅ | ❌ | ❌ | ❌ |
-| Déploiement GGUF en un fichier | ✅ | ❌ | ❌ | ⚠️ |
-| 100 % local | ✅ | ✅ | ✅ | ✅ |
+**Changer un réglage, comparer le résultat.** Deux configurations répondent à la même question côte à côte, et vous votez pour la meilleure.
 
-> ✅ Intégré &nbsp; ⚠️ Intégration à développer &nbsp; ❌ Indisponible
+![Deux configurations répondent à la même question](docs/assets/rag-ab-comparison.png)
 
-Construire cela vous-même, c'est assembler un framework d'orchestration, une base vectorielle, un chunker, un serveur d'embeddings, un pipeline de fine-tuning, un harnais d'évaluation et un frontend — chacun avec sa configuration et ses modes de panne. Spectra livre le tout, intégré.
+**Laisser les votes guider les réglages.** Le conseiller relie les réponses mal notées à l'étape en cause et propose le réglage à changer.
 
-## ⚙️ Comment ça marche
+![RAG Advisor : analyse du corpus, votes par module et réglages conseillés](docs/assets/rag-advisor-feedback.png)
 
-Quatre étapes, un flux continu — le tout piloté par une interface web guidée (FR/EN) :
+## Privé par conception
 
-- **📥 Ingestion** — PDF, DOCX, HTML, Markdown, CSV, JSON, XML, Avro, TXT, ZIP, URLs, et même des flux Kafka en continu. Le parsing préserve tableaux et titres.
-- **🔌 Sources synchronisées** — dossiers locaux, buckets S3/MinIO et sites web/sitemaps, avec configuration guidée, planification, suivi des documents et reprise persistante. Voir le [guide des connecteurs](docs/user/data-sources.fr.md).
-- **🔍 Questions** — Recherche hybride (mots-clés + vecteurs) avec re-ranking et **sources citées**. Six stratégies de récupération choisies adaptativement par question — jusqu'à une boucle agentique ReAct pour le raisonnement multi-étapes. **Voyez exactement comment chaque réponse a été construite** : étapes du pipeline en direct, timeline mesurée côté serveur, interrupteurs par module et comparaison A/B d'un module en un clic.
-- **🎓 Fine-tuning** — Spectra construit un dataset d'entraînement à partir de votre corpus, puis grave le savoir dans les poids du modèle (QLoRA/DPO, CPU ou GPU). Les réponses approuvées alimentent une boucle d'apprentissage continu.
-- **📦 Déploiement** — En sortie, un fichier GGUF unique, exécutable partout (llama.cpp, Ollama, LM Studio…). Évaluation intégrée, comparaison A/B et benchmarks d'ablation prouvent le gain à chaque étape.
-- **🧹 Désherber (Cleanup)** — Module optionnel 100 % lecture seule (`/cleanup`) analysant les dossiers locaux du serveur et **SharePoint Online** pour repérer copies exactes, quasi-copies texte (MinHash LSH) et anciennes versions, avec révision sécurisée, annulation atomique et export streaming `archive.xlsx`. Voir le [guide Désherber](docs/user/cleaning.fr.md) ([EN](docs/user/cleaning.en.md)).
+- **Les modèles tournent à côté des documents.** Questions, documents et réponses ne partent vers aucun service hébergé.
+- **Il peut fonctionner sans aucune sortie.** Un mode isolé place les conteneurs sur un réseau sans accès à internet, et [`scripts/privacy_audit.py`](scripts/privacy_audit.py) le vérifie.
+- **Les citations sont contrôlées.** Argos RAG compare ce que cite une réponse aux passages qui lui ont été fournis.
+- **Les sources sont seulement lues.** Les connecteurs et l'analyse de tri ne modifient jamais vos fichiers d'origine.
 
-| | |
-|:---:|:---:|
-| <img src="docs/assets/playground.png" alt="Dialoguer avec vos documents, réponses sourcées" width="100%"> | <img src="docs/assets/training.png" alt="Fine-tuner un modèle local sur votre corpus" width="100%"> |
-| **Interrogez** vos documents — réponses avec sources citées | **Fine-tunez** un modèle local qui garde le savoir |
+Pour le mode isolé, téléchargez d'abord les modèles, puis démarrez avec :
 
-*Curieux du fonctionnement réel de la fusion hybride, du re-ranking et de la compression de contexte — et du **pourquoi** ? → **[Architecture › RAG](docs/ARCHITECTURE.md#5-recherche-augmentée-rag)***
+```bash
+docker compose --project-directory . -f deploy/docker/docker-compose.yml \
+  -f deploy/docker/docker-compose.airgap.yml up -d
+```
 
-## 📚 Documentation
+## Un modèle à vous
 
-| Document | Contenu |
+La recherche trouve le bon passage. Le fine-tuning va plus loin : le modèle apprend vos termes et votre façon de répondre.
+
+```mermaid
+flowchart LR
+    D["Vos documents"] --> Q["Questions et réponses<br/>générées en local"]
+    V["Réponses approuvées<br/>par vos utilisateurs"] --> Q
+    Q --> T["Fine-tuning<br/>QLoRA ou DPO"]
+    T --> G["Un fichier GGUF<br/>avec son historique"]
+    G --> P["Essai dans le<br/>Playground"]
+    P -.-> V
+```
+
+Démarrez le service d'entraînement avec `./scripts/start.sh --trainer`. Un processeur suffit pour un premier essai, une carte graphique le rend praticable. Le fichier s'utilise dans llama.cpp et les outils compatibles, et garde la trace des documents et réglages qui l'ont produit.
+
+## Vos documents, pour vos agents IA
+
+Deux portes, toutes deux sous votre contrôle :
+
+- **Un serveur MCP, en lecture seule et désactivé par défaut.** Six outils permettent à un assistant de chercher, interroger, lister et lire les documents, avec leurs citations. Des ressources donnent l'état du service et les collections, et deux prompts guident une réponse sourcée. Chaque appelant peut avoir sa clé, ses collections et sa limite de débit, et une page de navigateur est refusée tant que vous n'autorisez pas son origine. Activez-le avec `SPECTRA_MCP_ENABLED=true` et une clé d'API.
+- **Une passerelle compatible OpenAI sur `/v1`.** Vos outils internes utilisent le modèle local par une adresse limitée en débit et mesurée, sans atteindre directement le serveur de modèles.
+
+## Sous le capot
+
+```mermaid
+flowchart LR
+    SRC["Fichiers, dossiers, S3,<br/>sites web, SharePoint"] --> ING
+    subgraph RAG["Argos RAG"]
+        UI["Interface React<br/>:80"] --- API["API Spring Boot<br/>:8080"]
+        ING["Extraction, nettoyage,<br/>découpage"] --> IDX["Vecteurs Qdrant<br/>+ mots-clés BM25"]
+        IDX --> API
+        API --- LLM["Deux serveurs llama.cpp<br/>dialogue et embeddings"]
+        API -. "facultatif" .-> TR["Service d'entraînement"]
+    end
+    AG["Agents IA"] -- "MCP en lecture seule" --> API
+    APP["Outils internes"] -- "/v1" --> API
+```
+
+| Couche | Technologies |
 |---|---|
-| **[Architecture](docs/ARCHITECTURE.md)** | La référence technique unique : services, ingestion, pipeline RAG, GED, fine-tuning, sécurité, exploitation |
-| **[Évolutions](docs/EVOLUTIONS.md)** · **[CHANGELOG](CHANGELOG.md)** | Ce qui est prévu, et ce qui est livré |
-| **[Manuel utilisateur](docs/user/user-manual.fr.md)** ([EN](docs/user/user-manual.en.md)) | Parcours complet de l'interface web |
-| **[Module « Désherber »](docs/user/cleaning.fr.md)** ([EN](docs/user/cleaning.en.md)) | Analyse lecture seule : doublons, quasi-copies, anciennes versions et SharePoint Online |
-| **[Sources synchronisées](docs/user/data-sources.fr.md)** | Dossiers locaux, S3/MinIO et sites web |
-| **[`.env.example`](.env.example)** | Chaque réglage, avec son défaut et son effet |
-| **[Sécurité](SECURITY.md)** | Politique de sécurité |
+| **Backend** | Java 25, Spring Boot 4.1, Spring AI 2.0 (MCP), H2, Micrometer |
+| **Recherche** | Qdrant 1.21, BM25 persisté, fusion RRF, reclassement ONNX dans la JVM |
+| **Modèles** | llama.cpp, Qwen2.5-7B-Instruct et nomic-embed-text par défaut, Unsloth ou PEFT pour l'entraînement |
+| **Interface** | React 19, TypeScript, Vite, Tailwind CSS, en français et en anglais |
 
-Les anciens guides, audits et outils de banc sont conservés tels quels dans [`archives/`](archives/README.md).
+La recherche hybride et le reclassement sont actifs dès le départ. Les stratégies plus lourdes (recherche agentique, évaluation corrective, compression, requêtes multiples) sont facultatives : mesurez-les sur votre corpus avant de les garder.
 
-**Stack :** Java 25 / Spring Boot 4 · React 19 · llama.cpp · Qdrant · Python (fine-tuning, parsing, re-ranking) — détaillée dans [Architecture](docs/ARCHITECTURE.md).
+**Ce qu'il laisse aux autres.** Argos RAG n'entraîne pas de modèle à partir de zéro, n'agit pas sur vos systèmes et ne lit pas de métriques en direct. Il tourne en une seule instance.
 
-Qdrant conserve les vecteurs dans `data/qdrant` ; `scripts/qdrant-upgrade.sh` migre un stockage existant d'une version à l'autre.
+## Feuille de route
 
-## Cycle de vie GED, archivage et conservation de l'audit
+| Statut | Capacité |
+|---|---|
+| **Implémenté** | Tout ce qui est décrit ci-dessus |
+| **En cours** | Mesure de la qualité de recherche sur un corpus réel ; essai de l'analyse de tri sur un vrai site SharePoint |
+| **Planifié** | Comptes, rôles et droits par document ; connecteurs Confluence, Google Drive et OneDrive |
+| **À l'étude** | Plusieurs instances, espaces d'équipe, recherche dans les images et les schémas |
 
-- **Archivage (`ARCHIVED`) :** un document archivé conserve sa fiche et ses chunks, mais est **exclu de toutes les réponses RAG** (dense, BM25, hybride, long contexte, agentique), des **nouveaux datasets de fine-tuning** et des **brouillons de benchmark**. Sa réactivation (`ARCHIVED → INGESTED`) le rend immédiatement visible sans réingestion. Les paires déjà générées et les modèles déjà entraînés ne changent pas (régénérer le dataset ou réentraîner si nécessaire).
-- **Audit conservé après suppression :** la suppression d'un document conserve son historique `ged_audit_log` et enregistre un événement `DELETED` (avec le nom de fichier par défaut, désactivable via `SPECTRA_GED_AUDIT_KEEP_FILE_NAME=false` — attention aux données personnelles éventuelles dans les noms de fichiers). L'audit d'un document supprimé est conservé **10 ans** après son dernier événement `DELETED` (`SPECTRA_GED_AUDIT_RETENTION_YEARS`, `0` = sans limite) puis purgé par lots. Tant que les comptes utilisateurs ne sont pas activés, l'acteur enregistré reste indicatif.
-- **Purge automatique par ancienneté (`RetentionPolicyService`) :** désactivée par défaut (`0`). Lorsqu'elle est activée, elle ne purge que la fiche GED et les index — elle **ne touche jamais aux fichiers sources** et **n'a aucune valeur de règle légale**. Avec l'exclusion de `ARCHIVED`, l'archivage automatique retire aussi les documents des réponses RAG.
+Aujourd'hui, une seule clé partagée protège toute l'instance : il n'y a pas encore de comptes. Détail dans [`docs/EVOLUTIONS.md`](docs/EVOLUTIONS.md).
 
-## Accès MCP pour les agents
+## Documentation
 
-Activez `SPECTRA_MCP_ENABLED=true` et configurez `SPECTRA_API_KEY` pour exposer le serveur Streamable HTTP en lecture seule sur `/mcp`. Les résultats de recherche fournissent une référence que l’agent peut passer à `spectra_read_document` pour relire la révision citée et continuer avec un curseur. `spectra_ask` fournit le rapport de citations lorsqu’il est disponible.
+| Je veux… | Lire |
+|---|---|
+| Utiliser l'interface | [`docs/user/user-manual.fr.md`](docs/user/user-manual.fr.md) |
+| Brancher des dossiers, S3, un site ou SharePoint | [`docs/user/data-sources.fr.md`](docs/user/data-sources.fr.md) |
+| Trier doublons et anciennes versions | [`docs/user/cleaning.fr.md`](docs/user/cleaning.fr.md) |
+| Comprendre la conception | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| Voir tous les réglages | [`.env.example`](.env.example) |
+| L'exploiter sans risque | [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 
-Sur une instance partagée, `SPECTRA_MCP_CALLERS_JSON` attribue à chaque appelant une clé et des collections autorisées. Voir [Architecture › Serveur MCP](docs/ARCHITECTURE.md#9-serveur-mcp).
+## Contribuer
+
+Commencez par [`CONTRIBUTING.md`](CONTRIBUTING.md) et le [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), et lancez `./scripts/verify.sh` avant d'ouvrir une pull request. Les README français et anglais doivent garder les mêmes titres : un test le vérifie.
+
+## Licence et statut
+
+Développement actif, dernière version `v0.30.0`, images pour `linux/amd64` et `linux/arm64`. [GNU Affero General Public License v3.0](LICENSE). Argos RAG s'appelait SpectraLLM : le dépôt, les images `spectrallm`, les outils `spectra_*` et les réglages `SPECTRA_*` gardent ce nom.
+
+---
+
+Argos RAG fonctionne seul. Dans la [suite ARGOS](https://github.com/devdownin/Argos), il est la mémoire documentaire : Argos Supervisor l'interroge pendant une enquête.
+
+<details>
+<summary><strong>Le lancer avec Argos Explorer et Argos Supervisor</strong></summary>
 
 <!-- ecosystem:start -->
-## 🧩 Écosystème
+### Pile rapide Docker Hub
 
-Trois projets open source, publiés sous le même espace Docker Hub, utilisables seuls et branchés entre eux par MCP :
+Trois images MCP `compagnonsdudev` reliées entre elles (au sein de la [suite ARGOS](https://github.com/devdownin/Argos) à 6 applications) :
 
 | Projet | Ce qu'il fait | Image | Licence |
 |---|---|---|---|
-| [Kafka SQL Explorer](https://github.com/devdownin/Kafkaexplorer) | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
-| **SpectraLLM** *(ce projet)* | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
+| [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) | Explorer Kafka, l'interroger en Flink SQL, l'auditer avec l'IA — et le servir aux agents en serveur MCP en lecture seule | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
+| **Argos RAG** *(ce projet)* | Transformer vos documents en IA privée et fine-tunée — RAG local, fine-tuning, et un serveur MCP sur le corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
+| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | Un agent IA gouverné qui agit par des outils MCP — supervision, validations humaines, piste d'audit | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-Comment ils s'emboîtent : Kex-anHarness lit Kafka par le serveur MCP de Kafka SQL Explorer et cherche dans les documents par celui de SpectraLLM ; Kafka SQL Explorer peut prendre SpectraLLM comme fournisseur de LLM privé.
+Supervisor lit Kafka via le MCP d'Explorer et interroge les documents via celui de RAG ; Explorer peut utiliser RAG comme LLM privé.
 
-**Les trois ensemble**, depuis les images publiées — rien n'est construit :
+**Lancer les trois depuis les images publiées** (sans build) :
 
 ```bash
 git clone https://github.com/devdownin/Kafkaexplorer.git && cd Kafkaexplorer
@@ -142,21 +191,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Les ports, un seul plan pour les trois : **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** interface / API SpectraLLM · **9092** Kafka. La stack propre de SpectraLLM garde 80 / 8080 quand elle tourne seule ; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` la place à côté des deux autres.
+Ports : **8080** Explorer · **8081** Supervisor · **8088**/**8089** RAG UI/API (`SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089`) · **9092** Kafka. Pile complète : [Argos Portal](https://github.com/devdownin/Argos).
 <!-- ecosystem:end -->
 
-## 🤝 Contribuer
-
-Issues et pull requests bienvenues — voir [CONTRIBUTING.md](CONTRIBUTING.md). Curieux de la suite ? → **[Évolutions](docs/EVOLUTIONS.md)**. Si Spectra vous est utile, une ⭐ aide les autres à le découvrir.
-
-## 📄 Licence
-
-**GNU AGPL-3.0** — utilisez, modifiez et auto-hébergez librement, en production, sur site ou hors ligne. L'AGPL est un copyleft fort : si vous exploitez une version modifiée comme service réseau, vous devez rendre les sources correspondantes accessibles à ses utilisateurs. Texte complet dans [LICENSE](LICENSE).
-
----
-
-<div align="center">
-
-*De vos documents bruts à l'expertise métier — le tout sur votre matériel.*
-
-</div>
+</details>

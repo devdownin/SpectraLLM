@@ -15,6 +15,29 @@ entre parenthèses, car les notes de release v0.5 à v0.7 y font référence :
 
 ## [Non publié]
 
+## [0.30.0] — 2026-12-29
+
+### Ajouté — Serveur MCP
+
+- **Ressources et prompts :** `spectra://status`, `spectra://collections` et `spectra://collections/{collection}/documents` ; prompts `spectra_ground_answer` et `spectra_argos_lookup` (#577).
+- **Contrôle de l'`Origin` :** 403 pour une origine de navigateur absente de `SPECTRA_MCP_ALLOWED_ORIGINS` (#577).
+- **Débit par appelant :** chaque clé de `SPECTRA_MCP_CALLERS_JSON` a son propre seau (#574, #577).
+
+### Ajouté — Suite ARGOS
+
+- **Passerelle compatible OpenAI (`/v1`) :** `GET /v1/models` et `POST /v1/chat/completions`, authentifiés et limités en débit ; nginx relaie aussi `/mcp` (#574).
+- **Documents ARGOS :** en-tête `argos-rag-doc/v1` lu à l'ingestion, `spectra_search` filtre par `componentId` et `docType`, synchronisation facultative sur `argos.manifests.published`, fraîcheur sur `GET /api/sources/argos-freshness` (#571, #572, #573).
+- **SpectraLLM s'affiche Argos RAG**, avec le thème et le sélecteur de la suite. Dépôt, images, outils et réglages gardent leur nom (#570, #576).
+
+### Corrigé — Documentation
+
+- **README anglais :** l'avertissement sur l'absence d'authentification et la section « License and status », effacés par #577, sont rétablis ; le plan est de nouveau celui du README français.
+
+### Modifié — Qdrant 1.21.0
+
+- **Qdrant passe de v1.20.3 à v1.21.0** (Compose, overlay pilote, CI, `scripts/qdrant-upgrade.sh`). Depuis la 1.20, `start.sh` laisse Qdrant migrer au démarrage, **sans sauvegarde** : copier `data/qdrant` avant, ou lancer `./scripts/qdrant-upgrade.sh`, qui la fait.
+- **`QDRANT_INDEXING_EFFORT` (défaut `high`) :** la 1.21 construit les grands segments avec PiPNN, qui ignore `ef_construct`. Au défaut de Qdrant (`medium`), le rappel@10 mesuré avec TurboQuant 4 bits tombait de 0,999 à 0,986 (40 000 vecteurs synthétiques) ; avec `high`, 0,996. Les collections nouvelles héritent du réglage du serveur ; les collections existantes sans valeur la reçoivent à leur première ouverture.
+
 ### Corrigé & ajouté — Clôture audit des évolutions (Lots 1, 2 et 3)
 
 - **Lot 1 — Correctifs P0/P1 exploitation, sécurité & Qdrant :**

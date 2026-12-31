@@ -1,4 +1,6 @@
-# Évolutions de Spectra
+# Évolutions d'Argos RAG (anciennement SpectraLLM)
+
+> Guide d'[Argos RAG](../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
 
 Ce document décrit ce qui est **prévu ou envisagé**. Ce qui est **livré** figure dans le
 [CHANGELOG](../CHANGELOG.md), qui reste la source de vérité ; le fonctionnement actuel est décrit
@@ -7,7 +9,7 @@ dans [ARCHITECTURE.md](ARCHITECTURE.md).
 Il remplace l'ancienne `ROADMAP.fr.md` et les propositions d'évolution (Qdrant, ingestion Kafka),
 conservées dans [`archives/`](../archives/README.md). Les points déjà livrés depuis
 (connecteurs S3/MinIO et web, SharePoint pour le module Désherber, limite de débit MCP,
-Qdrant 1.20, ingestion Kafka par upsert) en ont été retirés.
+Qdrant 1.21, ingestion Kafka par upsert) en ont été retirés.
 
 Les horizons sont des intentions, pas des dates. Les sections « Reste à faire » viennent d'un audit
 du code (décembre 2026) : une fonction livrée y figure quand elle ne tient pas encore toute sa promesse.

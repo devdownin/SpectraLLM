@@ -7,6 +7,8 @@ import { useStatus } from '../hooks/useStatus';
 import { useSession } from '../hooks/useSession';
 import { modelPhase } from '../lib/uiStatus';
 import { StatusBadge } from './ui';
+import ArgosSwitcher from './ArgosSwitcher';
+import { useArgosTheme, type ArgosTheme } from '../lib/argosPrefs';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -20,10 +22,23 @@ interface ServiceInfo {
   details?: { activeModel?: string; activeModelLoaded?: boolean };
 }
 
+const THEME_ICON: Record<ArgosTheme, string> = {
+  system: 'contrast',
+  light: 'light_mode',
+  dark: 'dark_mode',
+};
+
+const THEME_LABEL_KEY: Record<ArgosTheme, string> = {
+  system: 'header.themeSystem',
+  light: 'header.themeLight',
+  dark: 'header.themeDark',
+};
+
 const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { theme, cycleTheme } = useArgosTheme();
   const navItem = NAV_BY_PATH[location.pathname];
   const pageName = navItem ? t(navItem.nameKey, navItem.name) : '';
 
@@ -39,6 +54,9 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
   const statusTitle = (label: string, service?: ServiceInfo) =>
     `${label} · ${t(`ui.status.model.${modelPhase(service)}`)} · ${service?.details?.activeModel || t('ui.unknown')}`;
 
+  const themeLabel = t(THEME_LABEL_KEY[theme], theme);
+  const themeButtonLabel = t('header.switchTheme', { theme: themeLabel });
+
   return (
     <header className="header-border flex justify-between items-center px-4 md:px-6 h-14 sticky top-0 z-30 bg-surface/80 backdrop-blur-md">
       <div className="flex items-center gap-2 min-w-0">
@@ -51,7 +69,7 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
           <span aria-hidden="true" className="material-symbols-outlined text-[22px]">menu</span>
         </button>
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] text-on-surface-variant select-none">Spectra</span>
+          <span className="text-[13px] text-on-surface-variant select-none">Argos RAG</span>
           {pageName && (
             <>
               <span aria-hidden="true" className="text-outline-variant text-[13px]">/</span>
@@ -102,6 +120,8 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
 
         <TaskCenter />
 
+        <ArgosSwitcher />
+
         {navItem?.docSection && (
           <button
             type="button"
@@ -113,6 +133,17 @@ const Header: FC<HeaderProps> = ({ onMenuClick, onSearchClick }) => {
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">help</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={cycleTheme}
+          aria-label={themeButtonLabel}
+          title={themeButtonLabel}
+          className="flex items-center gap-1 px-2 py-1.5 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors"
+        >
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{THEME_ICON[theme]}</span>
+          <span className="hidden lg:inline text-[12px] font-medium">{themeLabel}</span>
+        </button>
 
         <button
           type="button"

@@ -53,7 +53,7 @@ const LoginScreen: FC<LoginScreenProps> = ({ expired = false, onSuccess }) => {
         className="w-full max-w-sm rounded-xl border border-outline-variant bg-surface-container p-6 space-y-5"
       >
         <div className="space-y-1.5">
-          <p className="text-[13px] text-on-surface-variant">Spectra</p>
+          <p className="text-[13px] text-on-surface-variant">Argos RAG</p>
           <h1 id="login-title" className="text-xl font-semibold text-on-surface">
             {t(expired ? 'auth.expiredTitle' : 'auth.title')}
           </h1>

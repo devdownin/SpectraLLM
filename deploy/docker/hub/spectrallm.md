@@ -1,4 +1,4 @@
-<!-- short: SpectraLLM — turn your documents into a private, fine-tuned AI. 100% local. -->
+<!-- short: Argos RAG (formerly SpectraLLM) — private local RAG, fine-tuning and MCP server. -->
 <!--
   Page de présentation Docker Hub de compagnonsdudev/spectrallm.
   Poussée par .github/workflows/docker-publish.yml (job « describe »).
@@ -8,34 +8,38 @@
   Les liens et images sont ABSOLUS : Docker Hub ne résout aucun chemin relatif.
 -->
 
-<img src="https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/logo.png" alt="Spectra LLM" width="320">
+<img src="https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/brand/rag.svg" alt="Argos RAG" width="96">
+
+# Argos RAG
 
 ### Turn your documents into a private, fine-tuned AI — in one application.
 
 **100% local · No cloud · No API keys · No subscriptions**
 
-[GitHub](https://github.com/devdownin/SpectraLLM) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
+> **Argos RAG is the new name of SpectraLLM.** The `devdownin/SpectraLLM` repository, `compagnonsdudev/spectrallm` images and `SPECTRA_*` settings keep their technical identifiers.
 
-![Spectra dashboard](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/dashboard.png)
+[GitHub](https://github.com/devdownin/SpectraLLM) · [Website](https://devdownin.github.io/SpectraLLM/) · [Argos suite](https://devdownin.github.io/Argos/) · [Documentation](https://github.com/devdownin/SpectraLLM/blob/main/docs/ARCHITECTURE.md) · [Français](https://github.com/devdownin/SpectraLLM/blob/main/README.fr.md) · AGPL-3.0
+
+![Argos RAG Playground](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png)
 
 Your organization's knowledge lives in PDFs, Word docs, wikis and exports. Generic LLMs know none of it — and shipping internal documents to a cloud API is often a non-starter.
 
-> **Spectra reads your documents, answers questions from them, then fine-tunes a local model that permanently knows your domain — exported as a single file you can run anywhere, even air-gapped.**
+> **Argos RAG reads your documents, answers questions from them, then fine-tunes a local model that permanently knows your domain — exported as a single file you can run anywhere, even air-gapped.**
 
 ---
 
 ## What this image is
 
-`compagnonsdudev/spectrallm` is the **backend**: Java 25 / Spring Boot — the REST API, the ingestion pipeline, the document store, the hybrid RAG engine and the fine-tuning orchestration. It listens on **8080**.
+`compagnonsdudev/spectrallm` is the **backend** of **Argos RAG**: Java 25 / Spring Boot — the REST API, the ingestion pipeline, the document store, the hybrid RAG engine, the read-only MCP server and the fine-tuning orchestration. It listens on **8080**.
 
 It is one of **two** images published for this project:
 
 | Image | Role | Port |
 |---|---|---|
-| **`compagnonsdudev/spectrallm`** | Backend — API, RAG pipeline, document store, fine-tuning | 8080 |
+| **`compagnonsdudev/spectrallm`** | Backend — API, RAG pipeline, document store, MCP server, fine-tuning | 8080 |
 | **`compagnonsdudev/spectrallm-frontend`** | Web interface — React served by Nginx | 80 |
 
-Neither runs alone. A working Spectra stack is five containers: these two, a vector store (**Qdrant** on the current source branch), and **two llama.cpp servers** — one for chat, one for embeddings. The Compose file below wires all five together.
+Neither runs alone. A working Argos RAG stack is five containers: these two, a vector store (**Qdrant** on the current source branch), and **two llama.cpp servers** — one for chat, one for embeddings. The Compose file below wires all five together.
 
 ---
 
@@ -75,8 +79,8 @@ and its storage layout depend on that release. Qdrant uses `data/qdrant` on a fr
 | Tag | Meaning |
 |---|---|
 | `latest` | The most recent release. |
-| `0.22` | The 0.22 series — patches, without the surprises of a version bump. |
-| `0.22.0` | An exact version. **Pin this in production.** |
+| `0.30` | The 0.30 series — patches, without the surprises of a version bump. |
+| `0.30.0` | An exact version. **Pin this in production.** |
 
 Release candidates (`1.0.0-rc1`) are published as-is and never carry `latest`.
 
@@ -120,22 +124,22 @@ Full list: [`.env.example`](https://github.com/devdownin/SpectraLLM/blob/main/.e
 
 **Volume.** This image reads and writes `/app/data` — the document store, the H2 database, the GGUF models, the fine-tuning jobs and the logs. In the stack it is bind-mounted to `./data`, alongside the vector index: one directory, one backup, one reset. The container runs as the non-root user `spectra`, so that directory must be writable by others.
 
-**Ports.** By default every port is published on the loopback only. The web UI (80) and the API (8080) are the two you need; 8000/8091/8092 are there for diagnostics. `SPECTRA_UI_PORT`, `SPECTRA_API_PORT`, `SPECTRA_LLM_CHAT_PORT` and `SPECTRA_LLM_EMBED_PORT` move them — `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` runs Spectra beside Kafka SQL Explorer and Kex-anHarness.
+**Ports.** By default every port is published on the loopback only. The web UI (80) and the API (8080) are the two you need; 8000/8091/8092 are there for diagnostics. `SPECTRA_UI_PORT`, `SPECTRA_API_PORT`, `SPECTRA_LLM_CHAT_PORT` and `SPECTRA_LLM_EMBED_PORT` move them — `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` runs it beside Argos Explorer and Argos Supervisor.
 
 ---
 
 ## What you get
 
 - **📥 Ingest** — PDF, DOCX, HTML, Markdown, CSV, JSON, XML, Avro, TXT, ZIP, URLs, even live Kafka streams. Layout-aware parsing keeps tables and headings intact.
-- **🔍 Ask** — Hybrid search (keyword + vector) with reranking and **cited sources**. Six retrieval strategies, picked adaptively per question, up to an agentic ReAct loop for multi-hop reasoning — with a live view of how each answer was built.
+- **🔍 Ask** — Hybrid search (keyword + vector) with in-JVM ONNX reranking and **cited sources**. Three adaptive routing strategies (`DIRECT`, `STANDARD`, `AGENTIC`) plus composable pipeline modules — with a live view of how each answer was built.
 - **🎓 Fine-tune** — Spectra builds a training dataset from your own corpus, then bakes the knowledge into the model's weights (QLoRA/DPO, CPU or GPU). Approved answers feed a continuous-learning loop.
 - **📦 Deploy** — Out comes a single GGUF file, runnable anywhere (llama.cpp, Ollama, LM Studio…), with built-in evaluation and A/B comparison to prove the gain.
 - **🧹 Clean up** *(optional, off by default)* — A read-only analysis of server folders and **SharePoint Online** libraries finds exact copies, near-copies and old versions, honours M365 retention labels and synced OneDrive folders, and exports a reviewable plan (CSV, XLSX, `archive.xlsx`). It never deletes or moves a file. [Cleanup guide](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md).
 
 | | |
 |:---:|:---:|
-| ![Ask your documents](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground.png) | ![Fine-tune a local model](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/training.png) |
-| **Ask** your documents — answers with cited sources | **Fine-tune** a model that keeps the knowledge |
+| ![Algorithm Trace](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/playground-trace.png) | ![RAG A/B Comparison](https://raw.githubusercontent.com/devdownin/SpectraLLM/main/docs/assets/rag-ab-comparison.png) |
+| **Trace** every retrieval and grading stage in real time | **Compare** pipeline optimizations side by side |
 
 ---
 
@@ -161,20 +165,22 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml \
 | [User Manual](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/user-manual.en.md) | Complete walkthrough of the web interface |
 | [Cleanup module](https://github.com/devdownin/SpectraLLM/blob/main/docs/user/cleaning.en.md) | Read-only duplicate, near-copy and old-version analysis, SharePoint Online included |
 
-<!-- ecosystem:start -->
-## 🧩 Ecosystem
+## Run it with Argos Explorer and Argos Supervisor
 
-Three open-source projects, published under the same Docker Hub namespace, each usable on its own and wired to the others through MCP:
+<!-- ecosystem:start -->
+### Quick-Launch Docker Hub Stack
+
+Three `compagnonsdudev` MCP images wired together (part of the 6-app [ARGOS suite](https://github.com/devdownin/Argos)):
 
 | Project | What it does | Image | License |
 |---|---|---|---|
-| [Kafka SQL Explorer](https://github.com/devdownin/Kafkaexplorer) | Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
-| **SpectraLLM** *(this project)* | Turn your documents into a private, fine-tuned AI — local RAG, fine-tuning, and an MCP server over the corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
-| [Kex-anHarness](https://github.com/devdownin/Kex-anHarness) | A governed AI agent that works through MCP tools — supervision, human approvals, audit trail | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
+| [Argos Explorer](https://github.com/devdownin/Kafkaexplorer) | Explore Kafka, query it in Flink SQL, audit it with AI — and serve it to agents as a read-only MCP server | [`compagnonsdudev/kafkaexplorer`](https://hub.docker.com/r/compagnonsdudev/kafkaexplorer) | AGPL-3.0-or-later |
+| **Argos RAG** *(this project)* | Turn your documents into a private, fine-tuned AI — local RAG, fine-tuning, and an MCP server over the corpus | [`compagnonsdudev/spectrallm`](https://hub.docker.com/r/compagnonsdudev/spectrallm) | AGPL-3.0-or-later |
+| [Argos Supervisor](https://github.com/devdownin/Kex-anHarness) | A governed AI agent that works through MCP tools — supervision, human approvals, audit trail | [`compagnonsdudev/kex-agent-ai`](https://hub.docker.com/r/compagnonsdudev/kex-agent-ai) | GPL-3.0-or-later |
 
-How they fit: Kex-anHarness reads Kafka through Kafka SQL Explorer's MCP server and searches documents through SpectraLLM's; Kafka SQL Explorer can use SpectraLLM as its private LLM provider.
+Supervisor reads Kafka via Explorer's MCP and searches docs via RAG's; Explorer can use RAG as its private LLM.
 
-**All three together**, from published images — nothing is built:
+**Launch all three from published images** (no build):
 
 ```bash
 git clone https://github.com/devdownin/Kafkaexplorer.git && cd Kafkaexplorer
@@ -182,7 +188,7 @@ docker compose -f compose/spectra-hub.yml -f compose/spectra-hub.mcp.yml \
   -f compose/ecosystem.yml up -d
 ```
 
-Ports, one plan for the three: **8080** Kafka SQL Explorer · **8081** Kex-anHarness · **8088** / **8089** SpectraLLM UI / API · **9092** Kafka. SpectraLLM's own stack keeps 80 / 8080 when it runs alone; `SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089` puts it beside the other two.
+Ports: **8080** Explorer · **8081** Supervisor · **8088**/**8089** RAG UI/API (`SPECTRA_UI_PORT=8088 SPECTRA_API_PORT=8089`) · **9092** Kafka. Full 6-app stack: [Argos Portal](https://github.com/devdownin/Argos).
 <!-- ecosystem:end -->
 
 ---

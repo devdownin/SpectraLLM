@@ -65,15 +65,23 @@ public class McpCallJournal {
     }
 
     /**
-     * Passe la limite de débit, exécute {@code work} et consigne l'appel, que l'outil réponde,
-     * lève ou soit refusé. Le point d'entrée unique de chaque outil : c'est ce qui garantit
-     * qu'aucun appel n'échappe ni à la limite ni au journal.
+     * Passe la limite de débit (seau par défaut), exécute {@code work} et consigne l'appel.
+     * Préférer {@link #record(String, String, Map, Supplier)} lorsqu'un appelant MCP est identifié.
      */
     public <T> T record(String tool, Map<String, ?> arguments, Supplier<T> work) {
+        return record(McpCaller.LEGACY.id(), tool, arguments, work);
+    }
+
+    /**
+     * Passe la limite de débit propre à {@code callerId}, exécute {@code work} et consigne l'appel,
+     * que l'outil réponde, lève ou soit refusé. Le point d'entrée unique de chaque outil : c'est ce
+     * qui garantit qu'aucun appel n'échappe ni au quota par appelant ni au journal.
+     */
+    public <T> T record(String callerId, String tool, Map<String, ?> arguments, Supplier<T> work) {
         Instant at = Instant.now();
         long start = System.nanoTime();
         try {
-            rateLimiter.acquire(tool);
+            rateLimiter.acquire(callerId, tool);
             T result = work.get();
             add(at, tool, arguments, Outcome.OK, start, null);
             return result;

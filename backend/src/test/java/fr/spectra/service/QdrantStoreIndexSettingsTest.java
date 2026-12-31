@@ -34,6 +34,13 @@ class QdrantStoreIndexSettingsTest {
     }
 
     @Test
+    void effortDIndexationInconnuRefuse() {
+        store.configureIndexingEffort(" XHigh ");
+        assertThatThrownBy(() -> store.configureIndexingEffort("max")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.configureIndexingEffort("")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void comparaisonDeVersionPourLaRechercheDeSousChaine() {
         assertThat(QdrantStore.atLeast("1.20.3", 1, 20)).isTrue();
         assertThat(QdrantStore.atLeast("1.21.0-rc1", 1, 20)).isTrue();

@@ -73,4 +73,16 @@ class McpCallJournalTest {
         assertThat(journal.recent(Integer.MAX_VALUE)).hasSize(McpCallJournal.CAPACITY);
         assertThat(journal.recent(1).getFirst().arguments()).containsEntry("n", String.valueOf(McpCallJournal.CAPACITY + 4));
     }
+
+    @Test
+    void rateLimitIsIsolatedPerAuthenticatedCaller() {
+        McpRateLimiter strict = new McpRateLimiter(1, 1, () -> 1_000_000L);
+        McpCallJournal scopedJournal = new McpCallJournal(new SimpleMeterRegistry(), strict);
+
+        assertThat(scopedJournal.record("alice", "spectra_search", Map.of(), () -> "ok")).isEqualTo("ok");
+        assertThatThrownBy(() -> scopedJournal.record("alice", "spectra_search", Map.of(), () -> "blocked"))
+                .isInstanceOf(McpRateLimiter.McpRateLimited.class);
+        // Bob garde son propre seau malgré l'épuisement de celui d'Alice.
+        assertThat(scopedJournal.record("bob", "spectra_search", Map.of(), () -> "ok-bob")).isEqualTo("ok-bob");
+    }
 }

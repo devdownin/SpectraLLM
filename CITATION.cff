@@ -9,8 +9,8 @@ type: software
 url: "https://github.com/devdownin/spectrallm"
 repository-code: "https://github.com/devdownin/spectrallm"
 license: AGPL-3.0-or-later
-version: 0.22.0
-date-released: "2026-12-17"
+version: 0.30.0
+date-released: "2026-12-29"
 authors:
   - name: "The SpectraLLM contributors"
 

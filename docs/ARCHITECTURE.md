@@ -1,6 +1,8 @@
-# Architecture de Spectra
+# Architecture d'Argos RAG (anciennement SpectraLLM)
 
-Ce document est la **référence technique unique** de Spectra. Il décrit ce qui tourne, ce que fait
+> Guide d'[Argos RAG](../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
+
+Ce document est la **référence technique unique** d'Argos RAG (dépôt `SpectraLLM`). Il décrit ce qui tourne, ce que fait
 chaque composant et comment les données circulent. L'historique des changements est dans le
 [CHANGELOG](../CHANGELOG.md) et le cap à venir dans [EVOLUTIONS.md](EVOLUTIONS.md). La valeur par
 défaut de chaque variable est commentée dans [`.env.example`](../.env.example) et
@@ -15,16 +17,16 @@ ingestion → recherche augmentée (RAG) citée → génération de dataset → 
 modèle GGUF servi par llama.cpp. Aucun appel à une API LLM externe n'est nécessaire.
 
 ```
-                 Navigateur                         Agents (MCP)
-                     │ HTTP :80                          │ /mcp (Streamable HTTP)
-            ┌────────▼─────────┐                         │
-            │ frontend (nginx) │── /api, /api/sse ──┐    │
-            │ React 19 + Vite  │                    │    │
-            └──────────────────┘           ┌────────▼────▼──────────────────────────┐
+                 Navigateur                     Agents (MCP) / Clients OpenAI
+                     │ HTTP :80                      │ /mcp · /v1/chat/completions
+            ┌────────▼─────────┐                     │ (X-API-Key ou Bearer)
+            │ frontend (nginx) │─ /api, /mcp, /v1 ─┐ │
+            │ React 19 + Vite  │  (/api/sse)       │ │
+            └──────────────────┘           ┌───────▼─▼──────────────────────────────┐
                                            │ spectra-api  :8080                     │
                                            │ Spring Boot 4.1 · Java 25 · H2 fichier │
                                            │ ingestion · RAG · GED · dataset ·      │
-                                           │ fine-tuning · sources · Désherber · MCP│
+                                           │ fine-tuning · sources · MCP · /v1 LLM  │
                                            └──┬────────┬────────┬────────┬─────────┘
                                               │        │        │        │
                         ┌─────────────────────▼┐ ┌─────▼────┐ ┌─▼──────┐ ┌▼───────────────┐
@@ -43,11 +45,11 @@ par nom de service sur le réseau Compose.
 
 | Service | Image / build | Rôle | Démarrage |
 |---|---|---|---|
-| `spectra-api` | `deploy/docker/Dockerfile` | Backend : toute la logique métier, API REST, SSE, MCP | toujours |
-| `frontend` | `frontend/Dockerfile` | nginx : SPA React et relais `/api` (SSE sans tampon) | toujours |
+| `spectra-api` | `deploy/docker/Dockerfile` | Backend : logique métier, API REST, SSE, MCP (limitation par appelant) et passerelle OpenAI gouvernée (`/v1/models`, `/v1/chat/completions`, `X-API-Key` ou `Bearer`) | toujours |
+| `frontend` | `frontend/Dockerfile` | nginx : SPA React et relais `/api`, `/api/sse`, `/mcp` et `/v1/` (sans tampon pour SSE/air-gap) | toujours |
 | `llm-chat` | `ghcr.io/ggml-org/llama.cpp:server-b12110` | Inférence de chat (OpenAI-compatible), port interne 8081 | toujours |
 | `llm-embed` | même image | Embeddings (`nomic-embed-text` par défaut), port interne 8082 | toujours |
-| `qdrant` | `qdrant/qdrant:v1.20.3` | Base vectorielle, réseau interne uniquement | toujours |
+| `qdrant` | `qdrant/qdrant:v1.21.0` | Base vectorielle, réseau interne uniquement | toujours |
 | `docparser` | `services/docparser` | PDF → Markdown structuré (PyMuPDF4LLM, Docling en option) | profil `layout-parser` |
 | `reranker` | `services/reranker` | Cross-encoder HTTP (Python), en cours de retrait au profit d'ONNX | profil `reranker` |
 | `trainer` | `services/trainer` | Moteur QLoRA/DPO (Unsloth / PEFT) exposé en HTTP | profil `trainer` |
@@ -77,13 +79,13 @@ Spring Boot 4.1 sur Java 25, threads virtuels pour les tâches asynchrones. Code
 
 | Paquet | Contenu |
 |---|---|
-| `controller` | API REST : `/api/documents`, `/api/query`, `/api/dataset`, `/api/fine-tuning`, `/api/ged`, `/api/evaluation`, `/api/ablation`, `/api/benchmark`, `/api/quality-benchmark`, `/api/config`, `/api/metrics`, `/api/status`, `/api/health`, `/api/sse` |
+| `controller` | API REST : `/api/documents`, `/api/query`, `/api/dataset`, `/api/fine-tuning`, `/api/ged`, `/api/evaluation`, `/api/ablation`, `/api/benchmark`, `/api/quality-benchmark`, `/api/config`, `/api/metrics`, `/api/status`, `/api/health`, `/api/sse`, ainsi que la passerelle OpenAI gouvernée (`OpenAiGatewayController` : `/v1/models`, `/v1/chat/completions`) |
 | `service` | Cœur métier : ingestion, RAG, embeddings, registre de modèles, orchestration llama.cpp, évaluation |
 | `service/extraction` | Extracteurs par format : PDF (PDFBox ou docparser), DOCX/DOC (POI), HTML (jsoup), JSON, XML, Avro, TXT |
 | `service/reranker` | Cross-encoder exécuté dans la JVM (ONNX Runtime) et métriques |
 | `service/training` | `TrainingRunner` : exécution locale (`process`) ou distante (`http`, service `trainer`) |
 | `service/dataset` | Génération de paires SFT et DPO, export JSONL |
-| `sources` | Connecteurs synchronisés : dossier local, S3/MinIO, site web/sitemap |
+| `sources` | Connecteurs synchronisés : dossier local, S3/MinIO, site web/sitemap et SharePoint Online (`SharePointSourceConnector`), plus parseur `argos-rag-doc/v1` et synchronisation Kafka ARGOS |
 | `cleaning` | Module « Désherber » : copies exactes, quasi-copies, versions, plan de tri |
 | `mcp` | Serveur MCP en lecture seule et son journal d'appels |
 | `persistence` | Entités JPA et dépôts (H2) |
@@ -300,8 +302,26 @@ sources par Spectra.
 `spectra_search`, `spectra_ask`, `spectra_list_documents`, `spectra_preview_document`,
 `spectra_read_document` et `spectra_status`. Activation par `SPECTRA_MCP_ENABLED`, et seulement si
 `SPECTRA_API_KEY` est défini (sinon `/mcp` répond 503). `SPECTRA_MCP_CALLERS_JSON` donne à chaque
-appelant sa clé et ses collections autorisées ; un seau à jetons limite le débit ; les 500 derniers
-appels sont consultables sur `GET /api/mcp/calls`.
+appelant sa clé et ses collections autorisées ; un seau à jetons par appelant limite le débit (un seul
+seau pour l'instance en mode clé unique) ; les 500 derniers appels sont consultables sur
+`GET /api/mcp/calls`.
+
+Trois ressources, au même périmètre et au même quota que les outils (`SpectraMcpResources`) :
+
+| URI | Contenu |
+|---|---|
+| `spectra://status` | État du modèle, des embeddings, du magasin vectoriel et des services facultatifs |
+| `spectra://collections` | Collections visibles par l'appelant |
+| `spectra://collections/{collection}/documents` | Documents d'une collection autorisée et leur nombre de chunks |
+
+Deux prompts (`SpectraMcpPrompts`), qui n'appellent pas le modèle : `spectra_ground_answer(question,
+collection?)` pour une réponse sourcée, `spectra_argos_lookup(componentId, docType?)` pour les
+documents ARGOS d'un composant.
+
+Toute requête portant un en-tête `Origin` absent de `spectra.mcp.allowed-origins` reçoit un 403
+(protection contre le DNS rebinding) ; un client sans `Origin` n'est pas concerné. La liste se règle
+par `SPECTRA_MCP_ALLOWED_ORIGINS`, séparée par des virgules et vide par défaut. Le fichier Compose ne
+transmet pas encore cette variable au conteneur : l'ajouter à `environment` dans une surcouche.
 
 ---
 
@@ -372,7 +392,11 @@ résultats incohérents. On monte donc en charge **verticalement** (CPU, RAM,
 être externalisés (`SPECTRA_QDRANT_BASE_URL`, `SPECTRA_QDRANT_API_KEY`).
 
 Qdrant ne saute pas de version mineure : [`scripts/qdrant-upgrade.sh`](../scripts/qdrant-upgrade.sh)
-migre un stockage existant étape par étape, et `start.sh` refuse un écart de plus d'une mineure.
+migre un stockage existant étape par étape, et `start.sh` refuse un écart de plus d'une mineure. Pour une seule mineure d'écart, Qdrant migre au
+démarrage **sans sauvegarde** : copier `data/qdrant` avant, ou lancer le script, qui la fait.
+
+Depuis Qdrant 1.21, les grands segments sont construits par PiPNN, que `ef_construct` ne règle pas :
+`QDRANT_INDEXING_EFFORT` (défaut `high`) fixe leur précision, pour les collections nouvelles et existantes.
 
 ---
 

@@ -43,6 +43,7 @@ final class QdrantStore {
     private final AtomicLong mutation = new AtomicLong();
     private final ThreadLocal<Cursor> cursor = new ThreadLocal<>();
     private volatile Boolean substringMatch;
+    private volatile String serverVersion;
 
     QdrantStore(@Qualifier("qdrantWebClient") WebClient http,
                 @Value("${spectra.qdrant.base-url:http://qdrant:6333}") String baseUrl,
@@ -65,8 +66,7 @@ final class QdrantStore {
     private boolean substringMatch() {
         Boolean known = substringMatch;
         if (known == null) {
-            Map<?, ?> root = http.get().uri("/").retrieve().bodyToMono(Map.class).block(TIMEOUT);
-            String version = root == null ? "" : String.valueOf(root.get("version"));
+            String version = serverVersion();
             known = atLeast(version, 1, 20);
             if (!known && !atLeast(version, 1, 19) && !version.isEmpty()) {
                 log.info("Qdrant {} : recherche de sous-chaîne par match.text", version);
@@ -74,6 +74,16 @@ final class QdrantStore {
                 log.warn("Qdrant {} : match.text n'est plus une recherche de sous-chaîne ; passer en 1.20 ou plus", version);
             }
             substringMatch = known;
+        }
+        return known;
+    }
+
+    private String serverVersion() {
+        String known = serverVersion;
+        if (known == null) {
+            Map<?, ?> root = http.get().uri("/").retrieve().bodyToMono(Map.class).block(TIMEOUT);
+            known = root == null ? "" : String.valueOf(root.get("version"));
+            serverVersion = known;
         }
         return known;
     }
@@ -94,8 +104,28 @@ final class QdrantStore {
         if (backing(alias) == null) {
             String physical = create(stamp, 0);
             switchAlias(alias, null, physical);
+        } else {
+            adoptIndexingEffort(name);
         }
         return info(name);
+    }
+
+    /**
+     * Depuis Qdrant 1.21, PiPNN construit les grands segments et ignore {@code ef_construct} : seul
+     * {@code indexing_effort} règle leur précision. Une collection créée avant n'en porte pas et ses
+     * segments seraient refaits en {@code medium}. Une valeur déjà posée est respectée, et un échec
+     * n'empêche pas de servir la collection.
+     */
+    private void adoptIndexingEffort(String name) {
+        try {
+            if (!atLeast(serverVersion(), 1, 21)) return;
+            var hnsw = object(object(object(call("GET", path(name), null)).get("config")).get("hnsw_config"));
+            if (hnsw.get("indexing_effort") != null) return;
+            call("PATCH", path(name), Map.of("hnsw_config", Map.of("indexing_effort", indexingEffort)));
+            log.info("Qdrant : indexing_effort={} posé sur la collection {}", indexingEffort, name);
+        } catch (RuntimeException e) {
+            log.warn("Qdrant : indexing_effort non posé sur la collection {}", name, e);
+        }
     }
 
     List<Map<String, Object>> collections() {
@@ -220,6 +250,7 @@ final class QdrantStore {
     private double oversampling = 2.0;
     private int hnswM;
     private int hnswEfConstruct = 200;
+    private String indexingEffort = "high";
 
     private boolean formulaEnabled;
     private double currentWeight = 0.25;
@@ -381,6 +412,16 @@ final class QdrantStore {
         }
         this.hnswM = m;
         this.hnswEfConstruct = efConstruct;
+    }
+
+    /** Effort posé sur les collections antérieures à Qdrant 1.21 ; les nouvelles héritent du serveur. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureIndexingEffort(@Value("${spectra.qdrant.indexing-effort:high}") String effort) {
+        String value = effort.strip().toLowerCase(java.util.Locale.ROOT);
+        if (!List.of("low", "medium", "high", "xhigh").contains(value)) {
+            throw new IllegalArgumentException("Qdrant indexing effort must be low, medium, high or xhigh");
+        }
+        this.indexingEffort = value;
     }
 
     /** {@code hnsw_config} d'une nouvelle collection ; {@code m} omis laisse Qdrant choisir. */

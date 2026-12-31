@@ -1,0 +1,9 @@
+{
+  "mode": "local",
+  "displayName": "Local user",
+  "roles": [
+    "admin"
+  ],
+  "sessionExpiresAt": null,
+  "features": []
+}

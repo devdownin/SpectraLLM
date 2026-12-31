@@ -57,4 +57,6 @@ public final class SourceModels {
                          Instant lastSuccessAt, Instant nextSyncAt, String lastError, Run lastRun) {}
     public record Document(String id, String externalId, String title, String sourceUrl, String revision,
                            Instant indexedAt, Instant lastSeenAt, String status, String error) {}
+    public record ArgosComponentFreshness(String componentId, String collection, String latestCommitSha,
+                                          List<String> docTypes, int documentCount, Instant latestIndexedAt) {}
 }

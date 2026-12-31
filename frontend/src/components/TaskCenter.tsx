@@ -29,7 +29,7 @@ import { apiErrorMessage } from '../lib/apiError';
  *    (la page concernée affiche déjà son propre toast, on évite le doublon).
  */
 
-const BASE_TITLE = 'Spectra | AI Architect';
+const BASE_TITLE = 'Argos RAG';
 const NOTIFY_STORAGE_KEY = 'spectra-task-notifications';
 
 const STATUS_ICON: Record<GlobalTaskStatus, string> = {

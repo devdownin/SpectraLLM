@@ -41,6 +41,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
             pattern("/api/query"), ApiRateLimiter.Bucket.QUERY,
             pattern("/api/query/stream"), ApiRateLimiter.Bucket.QUERY,
             pattern("/api/query/retrieve"), ApiRateLimiter.Bucket.QUERY,
+            pattern("/v1/chat/completions"), ApiRateLimiter.Bucket.QUERY,
             pattern("/api/dataset/generate"), ApiRateLimiter.Bucket.DATASET,
             pattern("/api/dataset/dpo/generate"), ApiRateLimiter.Bucket.DATASET,
             pattern("/api/ingest"), ApiRateLimiter.Bucket.INGEST,

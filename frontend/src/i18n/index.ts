@@ -3,13 +3,15 @@ import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import en from './en.json';
 import fr from './fr.json';
+import { getArgosLangCookie, setArgosLang } from '../lib/argosPrefs';
 
 /**
- * Internationalisation FR/EN. Migration progressive : les clés non encore
- * traduites retombent sur l'anglais (fallbackLng) sans casser l'affichage.
- * La langue choisie est mémorisée (localStorage, clé i18nextLng) ; à défaut,
- * la langue du navigateur est utilisée.
+ * Internationalisation FR/EN synchronisée sur le cookie partagé `argos_lang`
+ * (et localStorage `i18nextLng` en repli) pour harmoniser la langue sur tous
+ * les ports de la suite ARGOS.
  */
+const initialArgosLang = getArgosLangCookie();
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -18,6 +20,7 @@ i18n
       en: { translation: en },
       fr: { translation: fr },
     },
+    lng: initialArgosLang ?? undefined,
     fallbackLng: 'en',
     supportedLngs: ['en', 'fr'],
     interpolation: { escapeValue: false }, // React échappe déjà
@@ -26,5 +29,12 @@ i18n
       caches: ['localStorage'],
     },
   });
+
+i18n.on('languageChanged', (lng) => {
+  const short = lng.slice(0, 2);
+  if (short === 'en' || short === 'fr') {
+    setArgosLang(short);
+  }
+});
 
 export default i18n;

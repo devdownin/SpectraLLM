@@ -18,6 +18,9 @@ public class SourceDocument {
     public String seenRun;
     public String status;
     @Column(length=1000) public String error;
+    @Column(name="argos_component_id", length=128) public String argosComponentId;
+    @Column(name="argos_doc_type", length=32) public String argosDocType;
+    @Column(name="argos_commit_sha", length=128) public String argosCommitSha;
     public SourceDocument() {}
     public SourceModels.Document toDto() {
         return new SourceModels.Document(id, externalId, title, sourceUrl, revision, indexedAt, lastSeenAt, status, error);

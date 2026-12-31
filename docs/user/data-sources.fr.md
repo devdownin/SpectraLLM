@@ -1,5 +1,7 @@
 # Sources de données synchronisées
 
+> Guide d'[Argos RAG](../../README.fr.md), de la [suite ARGOS](https://devdownin.github.io/Argos/).
+
 La page **Données → Connecteurs** (`/sources`) alimente le RAG depuis un dossier du serveur, un bucket S3/MinIO ou un site web. L'ingestion ponctuelle de fichiers et d'URL reste disponible dans **Ingestion**.
 
 ## Connecter une source

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { NAV_ITEMS, DOCUMENTATION_ITEM } from '../navigation';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useArgosTheme } from '../lib/argosPrefs';
 
 interface Command {
   id: string;
@@ -34,6 +35,7 @@ function fold(s: string): string {
 const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose }) => {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const { cycleTheme } = useArgosTheme();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,6 +44,10 @@ const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose }) => {
 
   const commands = useMemo<Command[]>(() => {
     const go = (path: string) => () => { navigate(path); onClose(); };
+    const openSuite = (url: string) => () => {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      onClose();
+    };
     const pages: Command[] = [...NAV_ITEMS, DOCUMENTATION_ITEM].map((item) => ({
       id: `page:${item.path}`,
       section: 'pages',
@@ -76,6 +82,17 @@ const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose }) => {
         run: go('/comparison'),
       },
       {
+        id: 'action:theme',
+        section: 'actions',
+        label: t('palette.switchTheme', 'Switch theme (System / Light / Dark)'),
+        keywords: 'theme light dark clair sombre systeme apparence',
+        icon: 'contrast',
+        run: () => {
+          cycleTheme();
+          onClose();
+        },
+      },
+      {
         id: 'action:language',
         section: 'actions',
         label: t('palette.switchLanguage', 'Switch language (FR/EN)'),
@@ -86,9 +103,33 @@ const CommandPalette: FC<CommandPaletteProps> = ({ open, onClose }) => {
           onClose();
         },
       },
+      {
+        id: 'suite:explorer',
+        section: 'actions',
+        label: 'Argos Explorer (EXP)',
+        keywords: 'argos suite explorer kafka flink sql topics',
+        icon: 'apps',
+        run: openSuite('http://localhost:8080/'),
+      },
+      {
+        id: 'suite:supervisor',
+        section: 'actions',
+        label: 'Argos Supervisor (SUP)',
+        keywords: 'argos suite supervisor incidents amis agent',
+        icon: 'apps',
+        run: openSuite('http://localhost:8081/'),
+      },
+      {
+        id: 'suite:architect',
+        section: 'actions',
+        label: 'Argos Architect Studio (ARC)',
+        keywords: 'argos suite architect audit dat manifests',
+        icon: 'apps',
+        run: openSuite('http://localhost:8765/'),
+      },
     ];
     return [...pages, ...actions];
-  }, [navigate, onClose, t, i18n]);
+  }, [navigate, onClose, t, i18n, cycleTheme]);
 
   const filtered = useMemo(() => {
     const q = fold(query.trim());
