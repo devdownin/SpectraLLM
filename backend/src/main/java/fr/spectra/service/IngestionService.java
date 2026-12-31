@@ -205,6 +205,20 @@ public class IngestionService {
      * Les fichiers déjà ingérés sont ignorés sauf si {@code force=true}.
      */
     public String submit(List<MultipartFile> files, boolean force) {
+        return submit(files, force, null);
+    }
+
+    /**
+     * Comme {@link #submit(List, boolean)}, mais vers une collection ChromaDB nommée au lieu de la
+     * collection par défaut. {@code collection} vide ou {@code null} retombe sur {@link #defaultCollection}.
+     *
+     * <p>Sert à aligner l'ingestion sur la collection effectivement interrogée par un client (p. ex.
+     * Argos Explorer, qui lit et écrit via une seule variable {@code claude.collection}) : sans cela
+     * un document ingéré ici atterrit dans la collection par défaut des fichiers tandis que le
+     * retrieval vise la collection de streaming, et la boucle ne se referme jamais.
+     */
+    public String submit(List<MultipartFile> files, boolean force, String collection) {
+        String targetCollection = resolveCollection(collection);
         // Contre-pression : refuse une nouvelle soumission si trop de tâches sont déjà actives,
         // AVANT de copier quoi que ce soit sur le disque temporaire. Évite qu'un client sature
         // la mémoire/le disque de l'instance unique en empilant des centaines de tâches.
@@ -329,7 +343,7 @@ public class IngestionService {
         tasks.put(taskId, IngestionTask.pending(taskId, allFileNames)
                 .withFileErrors(prepErrors)
                 .withSkipped(skippedAlreadyPresent, skippedArchived));
-        executor.execute(taskId, toProcessNames, tempFiles, tasks, defaultCollection, tempFileToHash,
+        executor.execute(taskId, toProcessNames, tempFiles, tasks, targetCollection, tempFileToHash,
                 new IngestionTaskExecutor.IngestionCallback() {
                     @Override
                     public void beforeIndex(String hash, String fileName) {
@@ -351,7 +365,7 @@ public class IngestionService {
 
                     @Override
                     public void onIngested(String hash, String fileName, int chunks, boolean complete) {
-                        recordIngestion(hash, fileName, chunks, defaultCollection, complete);
+                        recordIngestion(hash, fileName, chunks, targetCollection, complete);
                         inFlightHashes.remove(hash); // libère la réservation : la dédup DB prend le relais
                         claimedHashes.remove(hash);
                     }
@@ -410,6 +424,11 @@ public class IngestionService {
             return inFlightHashes.replace(hash, prev, now);
         }
         return false;
+    }
+
+    /** Collection cible explicite, ou la collection par défaut quand l'appelant n'en nomme aucune. */
+    private String resolveCollection(String collection) {
+        return (collection != null && !collection.isBlank()) ? collection.strip() : defaultCollection;
     }
 
     /** Compatibilité ascendante — soumet sans forcer la ré-ingestion. */

@@ -60,12 +60,16 @@ public class IngestController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Upload et ingestion de documents (PDF, DOCX, JSON, XML, ZIP)")
     public Map<String, String> ingest(@RequestParam("files") List<MultipartFile> files,
-                                     @RequestParam(defaultValue = "false") boolean force) {
+                                     @RequestParam(defaultValue = "false") boolean force,
+                                     @RequestParam(required = false) String collection) {
         if (files.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aucun fichier fourni");
         }
 
-        String taskId = ingestionService.submit(files, force);
+        // Collection cible optionnelle : vide ou absente, l'ingestion vise la collection par défaut
+        // (rétro-compatible). Nommée, elle permet à un client d'aligner ce qu'il écrit sur ce qu'il
+        // interroge — c'est ce dont la boucle d'audit d'Argos Explorer a besoin.
+        String taskId = ingestionService.submit(files, force, collection);
         return Map.of("taskId", taskId, "status", "PENDING");
     }
 
